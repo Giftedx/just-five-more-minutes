@@ -56,7 +56,7 @@ export function proxyBox(w: number, h: number, d: number, at: Vec3): THREE.Mesh 
   return m;
 }
 
-export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed: boolean; bedUnmade: boolean; saturday?: boolean }): RoomWorld {
+export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed: boolean; bedUnmade: boolean; day?: number }): RoomWorld {
   const root = new THREE.Group();
   const colliders: Collider[] = [];
   const hotspots: Hotspot[] = [];
@@ -159,7 +159,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   still.join(trim);
 
   // ----- outside
-  const weather = WEEK_WEATHER[opts.saturday ? 5 : opts.night]!;
+  const weather = WEEK_WEATHER[opts.day ?? opts.night]!;
   const outside = buildOutside(weather, { w: win.w, h: win.y1 - win.y0 });
   const { sky, pane } = outside;
   sky.position.set(X + 4, 2.1, 0.5);
@@ -372,7 +372,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   spot('heights', 'Height Chart', 'heights', [0.3, 0.86, 0.04], [-1.42, 1.2, 1.98]);
   pin(tex.corkboard(), 0.84, 0.63, [-0.42, 1.52, -1.985], 0, 0, M.pine);
   spot('corkboard', 'Corkboard', 'corkboard', [0.88, 0.66, 0.05], [-0.42, 1.52, -1.98]);
-  pin(tex.calendar(opts.saturday ? 5 : opts.night), 0.235, 0.303, [1.86, 1.42, -1.99], 0, -0.02);
+  pin(tex.calendar(opts.day ?? opts.night), 0.235, 0.303, [1.86, 1.42, -1.99], 0, -0.02);
   spot('calendar', 'Calendar', 'calendar', [0.26, 0.32, 0.05], [1.86, 1.42, -1.98]);
   pin(tex.bandPoster(), 0.62, 0.62, [-1.6, 1.62, -1.99], 0, 0.025);
   spot('bandPoster', 'Poster', 'bandPoster', [0.64, 0.64, 0.05], [-1.6, 1.62, -1.98]);

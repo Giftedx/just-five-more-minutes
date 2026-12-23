@@ -1,6 +1,4 @@
 /** The paperwork. Filled in by Mum, at the kitchen table, in red. */
-import type { essay } from '../dialogue/saturday';
-import { MARKED } from '../dialogue/saturday';
 import type { Snap } from '../score/fridge';
 import type { ReportHistorySummary } from '../score/history';
 import type { Subject } from '../score/remarks';
@@ -30,12 +28,28 @@ export interface ReportView {
   filing: string | null;
 }
 
-function sheet(kind: string, titleId: string, ...children: (Node | string)[]): HTMLElement {
+export function sheet(kind: string, titleId: string, ...children: (Node | string)[]): HTMLElement {
   const root = el('main', `report ${kind}`, el('article', 'paper', ...children));
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-labelledby', titleId);
   return root;
+}
+
+export function subjectTable(rows: readonly { name: string; mark: string; remark: string }[]): HTMLElement {
+  const head = el('tr', '', ...['Subject', 'Mark', 'Comments'].map((t) => {
+    const th = el('th', '', t);
+    th.scope = 'col';
+    return th;
+  }));
+  const body = el('tbody', '', ...rows.map(({ name, mark, remark }, i) => {
+    const th = el('th', '', name);
+    th.scope = 'row';
+    const tr = el('tr', '', th, el('td', 'mark', mark), el('td', 'biro', remark));
+    tr.style.setProperty('--i', String(i));
+    return tr;
+  }));
+  return el('table', 'subjects', el('thead', '', head), body);
 }
 
 export function showReport(parent: HTMLElement, v: ReportView, onNext: () => void): HTMLElement {
@@ -45,22 +59,6 @@ export function showReport(parent: HTMLElement, v: ReportView, onNext: () => voi
   const grade = el('strong', 'grade', gradeFor(v.total));
   grade.setAttribute('aria-label', `Grade ${gradeFor(v.total)}`);
 
-  const table = el('table', 'subjects');
-  const head = el('tr', '', ...['Subject', 'Mark', 'Comments'].map((t) => {
-    const th = el('th', '', t);
-    th.scope = 'col';
-    return th;
-  }));
-  table.append(el('thead', '', head));
-  const body = el('tbody', '');
-  v.subjects.forEach((s, i) => {
-    const th = el('th', '', s.name);
-    th.scope = 'row';
-    const tr = el('tr', '', th, el('td', 'mark', `${s.score}/${s.max}`), el('td', 'biro', s.remark));
-    tr.style.setProperty('--i', String(i));
-    body.append(tr);
-  });
-  table.append(body);
 
   const notes = el('ul', 'incidents');
   for (const n of v.notes.length ? v.notes : ['None. Which is, frankly, suspicious in itself.']) notes.append(el('li', 'biro', n));
@@ -68,7 +66,7 @@ export function showReport(parent: HTMLElement, v: ReportView, onNext: () => voi
   const best = v.history?.isNewBest && v.history.runNumber > 1 ? el('span', 'best', 'Best yet') : '';
   const root = sheet('nightly', heading.id,
     el('header', '', el('div', '', heading, el('p', 'typed', `${v.day}. Re: the five minutes before dinner.`)), grade),
-    table,
+    subjectTable(v.subjects.map((s) => ({ name: s.name, mark: `${s.score}/${s.max}`, remark: s.remark }))),
     el('div', 'evidence',
       el('div', '', el('h2', '', 'Other incidents'), notes, el('p', 'typed tally', v.tally.join('  /  '))),
       v.exhibit ? el('div', 'exhibit', print(v.exhibit, `Exhibit A, ${v.day}`, v.night + 1), el('p', 'typed', 'Exhibit A')) : '',
@@ -101,27 +99,6 @@ export function showVerdict(parent: HTMLElement, v: WeekVerdict, endings: { foun
     el('p', 'typed tally', `${v.weekTotal}/500  /  ending ${endings.found} of ${endings.of}`),
     v.stamps.length ? stamps : '',
     el('footer', '', button('go', 'Another week', onNewWeek), button('go hers', 'Saturday. You be Mum.', onSaturday), bothyLink()),
-  );
-  parent.append(root);
-  heading.focus({ preventScroll: true });
-  return root;
-}
-
-/** His, for once. It was due on Monday. */
-export function showEssay(parent: HTMLElement, v: ReturnType<typeof essay>, snap: Snap, onDone: () => void): HTMLElement {
-  const heading = el('h1', '', v.title);
-  heading.id = 'essay-title';
-  heading.tabIndex = -1;
-  const mark = el('strong', 'grade', 'B+');
-  mark.setAttribute('aria-label', 'Grade B plus');
-  const root = sheet('essay', heading.id,
-    el('header', '', el('div', '', el('p', 'typed', 'homework.doc'), heading, el('p', 'typed', `By Mike. History, 8C. ${v.words} words, which is over.`)), mark),
-    el('div', 'evidence',
-      el('div', 'typed prose', ...v.body.map((p) => el('p', '', p))),
-      el('div', 'exhibit', print(snap, 'Saturday', 2), el('p', 'typed', 'Fig. 1. My mum\'s photo')),
-    ),
-    el('p', 'biro remark', MARKED),
-    el('footer', '', button('go', 'Put it on the fridge', onDone), bothyLink()),
   );
   parent.append(root);
   heading.focus({ preventScroll: true });

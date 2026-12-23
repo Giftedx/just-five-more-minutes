@@ -14,6 +14,8 @@ export interface TitleView {
   hasCareer: boolean;
   /** He has got to the end of a week, so she has too. */
   saturday: boolean;
+  /** And once she has seen what he sees in it. */
+  sunday: boolean;
   volume: number;
 }
 
@@ -23,6 +25,7 @@ export interface TitleHandlers {
   onReset: () => void;
   onFridge: () => void;
   onSaturday: () => void;
+  onSunday: () => void;
 }
 
 export function showTitle(parent: HTMLElement, view: TitleView, on: TitleHandlers): { root: HTMLElement; leave: () => void } {
@@ -66,6 +69,7 @@ export function showTitle(parent: HTMLElement, view: TitleView, on: TitleHandler
     el('p', 'tonight', `${view.day}: ${view.title}`),
     begin,
     view.saturday ? button('quiet saturday', 'or Saturday, and you be Mum', () => on.onSaturday()) : '',
+    view.sunday ? button('quiet saturday', 'or Sunday, and Mum has an account', () => on.onSunday()) : '',
     footer,
   );
   const root = el('main', 'title-screen', note);

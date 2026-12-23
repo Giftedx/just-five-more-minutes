@@ -8,7 +8,6 @@ import { Sound } from './audio/sound';
 import { KEY } from './audio/tune';
 import { Controls } from './controls';
 import { Conversation, type MumMood } from './dialogue/conversation';
-import { essay, type EssayFacts } from './dialogue/saturday';
 import { epilogueScript } from './dialogue/converse';
 import { BLACK_GLASS, HOMEWORK_LINES, HUMMING, NOTES } from './dialogue/script';
 import { SESSION_LENGTH } from './director/director';
@@ -22,12 +21,13 @@ import type { SimEvent } from './mmo/sim/types';
 import {
   CAREER_KEY, completeWeek, favouriteExcuse, hasTornCareer, loadCareer, movedOn, recordNight, saveCareer, TORN_KEY, weekComplete, type Career,
 } from './score/career';
-import { FRIDGE_KEY, loadFridge, pinEnding, pinNight, saveFridge, type Snap } from './score/fridge';
+import { FRIDGE_KEY, loadFridge, pinEnding, pinNight, saveFridge, type Day, type Snap } from './score/fridge';
 import { recordReport, type ReportHistorySummary } from './score/history';
 import { subjects } from './score/remarks';
 import { computeScore } from './score/score';
 import { collectedEndingCount, ENDING_ARCHIVE, endingGallery, gradeFor, weekVerdict } from './score/week';
-import { Saturday } from './saturday';
+import type { Home, Saturday } from './saturday';
+import type { Sunday, Upstairs } from './sunday';
 import { createSessionSeed, formatSessionSeed } from './session';
 import { drawer } from './save';
 import { showFridge } from './ui/fridge';
@@ -35,7 +35,7 @@ import { fingersOnly } from './ui/gate';
 import { Overlay, type OnGlass, type OverlayView } from './ui/overlay';
 import { LANDING, type Corner } from './ui/sheet';
 import { showPause } from './ui/pause';
-import { showEssay, showReport, showVerdict } from './ui/report';
+import { showReport, showVerdict } from './ui/report';
 import type { ThumbsView } from './ui/thumbs';
 import { showTitle } from './ui/title';
 import { ChatHeads } from './world/chathead';
@@ -63,7 +63,9 @@ export interface GameOptions {
   night?: number;
   low?: boolean;
   /** The other side of the door. */
-  saturday?: boolean;
+  saturday?: (home: Home) => Saturday;
+  /** The other end of the cable. */
+  sunday?: (home: Upstairs) => Sunday;
 }
 
 type State = 'title' | 'playing' | 'dinner' | 'report' | 'epilogue' | 'verdict' | 'saturday';
@@ -121,6 +123,7 @@ export class Game {
   private hat: THREE.Object3D | null = null;
   readonly spots: Hotspot[] = [];
   readonly saturday: Saturday | null = null;
+  readonly sunday: Sunday | null = null;
   readonly door = new THREE.Vector3(DOOR.x, 1.45, DOOR.z);
   private readonly tmp = new THREE.Vector3();
   private readonly undo: (() => void)[] = [];
@@ -175,16 +178,16 @@ export class Game {
   private hints = { sit: 0, stand: 0 };
   private readonly pacer = new Pace();
 
-  constructor(readonly root: HTMLElement, private readonly opts: GameOptions, private readonly onRestart: (saturday?: boolean) => void) {
+  constructor(readonly root: HTMLElement, private readonly opts: GameOptions, private readonly onRestart: (day?: Day) => void) {
     this.career = loadCareer(drawer);
     this.practice = opts.night !== undefined;
-    this.spec = nightSpec(opts.saturday ? 0 : opts.night ?? this.career.week.night);
+    this.spec = nightSpec(opts.saturday || opts.sunday ? 0 : opts.night ?? this.career.week.night);
     this.seed = opts.seed ?? createSessionSeed();
     const { character, week } = this.career;
 
     this.client = new MudwickClient({
       seed: this.seed, speed: opts.speed, night: this.spec.night, character, doubleXp: this.spec.beats.doubleXp ?? false,
-      goal: gearById(this.spec.goal).price, goalGear: this.spec.goal,
+      ...(!opts.sunday && { goal: gearById(this.spec.goal).price, goalGear: this.spec.goal }),
     });
     this.client.sim.awayPlan = { ...character.awayPlan };
     this.client.loginSubtitle = this.spec.beats.doubleXp ? 'DOUBLE XP TONIGHT ONLY' : `World 1. ${NIGHTS[this.spec.night]!.day}.`;
@@ -203,7 +206,7 @@ export class Game {
     this.renderer.shadowMap.enabled = !opts.low;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     const physical = Object.values(this.spec.slots).map((c) => c.id);
-    this.room = buildRoom({ night: this.spec.night, phone: true, curtainsClosed: physical.includes('curtains'), bedUnmade: physical.includes('bed'), saturday: opts.saturday ?? false });
+    this.room = buildRoom({ night: this.spec.night, phone: true, curtainsClosed: physical.includes('curtains'), bedUnmade: physical.includes('bed'), ...(opts.saturday ? { day: 5 } : opts.sunday ? { day: 6 } : {}) });
     this.crt = buildCrt(this.client.canvas);
     this.crt.root.position.set(...CRT_AT);
     this.crt.root.rotation.x = -0.045;
@@ -213,7 +216,7 @@ export class Game {
     this.scene.add(this.mirror.self.root);
     const made = buildKeepsakes(this.room, this.crt.root, character.gear);
     this.hat = made.hat;
-    this.clutter = new Clutter(this.room, this.spec);
+    this.clutter = new Clutter(this.room, this.spec, opts.sunday !== undefined);
     this.stage = new Stage(this.room, this.mum);
     this.rig = new Rig(window.innerWidth / window.innerHeight, this.crt, () => this.room.colliders);
     this.scene.add(this.room.root, this.rig.camera);
@@ -238,8 +241,9 @@ export class Game {
       gear: character.gear,
       items: [...this.clutter.items, ...this.clutter.tugs].map((i) => ({ id: i.id, chore: i.chore })),
     });
-    this.talk = opts.saturday ? new Conversation() : this.evening.talk;
-    if (opts.saturday) this.saturday = new Saturday(this);
+    this.talk = opts.saturday || opts.sunday ? new Conversation() : this.evening.talk;
+    this.saturday = opts.saturday?.(this) ?? null;
+    this.sunday = opts.sunday?.(this) ?? null;
     this.hear(this.talk);
     this.hands = new Hands(this);
     this.controls = new Controls(this);
@@ -263,6 +267,12 @@ export class Game {
       this.post.fade = 0;
       this.saturday.begin();
       this.takeOver();
+    } else if (this.sunday) {
+      this.state = 'playing';
+      this.post.fade = 0;
+      this.sunday.begin();
+      this.takeOver();
+      this.intoTheChair();
     } else if (!this.practice && weekComplete(this.career)) {
       // He went to bed. There is still a light on under his own door.
       if (drawer.getItem(LATE_FRIDAY) !== null) {
@@ -296,10 +306,12 @@ export class Game {
       endings: { found: collectedEndingCount(this.career.gallery), of: ENDING_ARCHIVE.length }, volume: this.sound.getVolume(),
       hasCareer: week.reports.length > 0 || this.career.gallery.length > 0 || this.career.character.gear.length > 0,
       saturday: this.career.weeksCompleted.length > 0 || this.career.gallery.length > 0,
+      sunday: loadFridge(drawer).saturday !== undefined,
       torn: week.reports.length === 0 && this.career.weeksCompleted.length === 0 && hasTornCareer(drawer),
     }, {
       onFridge: () => this.openFridge(),
-      onSaturday: () => this.onRestart(true),
+      onSaturday: () => this.onRestart('saturday'),
+      onSunday: () => this.onRestart('sunday'),
       onBegin: () => this.begin(),
       onVolume: (v) => this.setVolume(v),
       onReset: () => {
@@ -311,12 +323,12 @@ export class Game {
 
   private openFridge(): void {
     const { root } = this.title!;
-    const { week, kept, saturday = null } = loadFridge(drawer);
+    const { week, kept, saturday = null, sunday = null } = loadFridge(drawer);
     root.inert = true;
     showFridge(this.root, {
       endings: endingGallery(this.career.gallery).map((e) => ({ ...e, snap: kept[e.id] ?? null })),
       week: week.slice(0, this.career.week.reports.length),
-      saturday,
+      weekend: [saturday, sunday],
     }, () => {
       root.inert = false;
       root.querySelector<HTMLElement>('.endings')?.focus({ preventScroll: true });
@@ -343,6 +355,10 @@ export class Game {
     this.title = null;
     this.takeOver();
     this.controls.fillPhone();
+    this.intoTheChair();
+  }
+
+  private intoTheChair(): void {
     this.rig.sitSeconds = 2.7 / Math.min(4, this.opts.speed);
     this.rig.sitDown();
     window.setTimeout(() => this.disposed || this.sound.chair(true), 1100);
@@ -437,6 +453,10 @@ export class Game {
 
   homework(): void {
     if (this.state !== 'playing' || !this.rig.seated || this.client.screen !== 'game') return;
+    if (this.sunday) {
+      this.overlay.say(this.sunday.handedIn);
+      return;
+    }
     const on = this.client.homework === null;
     this.client.talk(false);
     this.client.homework = on ? HOMEWORK_LINES[Math.min(this.essay++, HOMEWORK_LINES.length - 1)]! : null;
@@ -507,13 +527,15 @@ export class Game {
 
   private hear(talk: Conversation): void {
     talk.onLetter = (who, letter, line) => {
-      this.sound.letter(who, letter, line.muffled ?? line.thought ?? false, line.offstage ?? false);
+      if (line.typed) this.sound.key();
+      else this.sound.letter(who, letter, line.muffled ?? line.thought ?? false, line.offstage ?? false);
       const l = letter.toLowerCase();
       this.mouthWant = 'aeiou'.includes(l) ? (l === 'a' || l === 'o' ? 1 : 0.7) : 'mbp'.includes(l) ? 0 : 0.3;
     };
     talk.onLine = (line) => {
       if (line.who === 'mum') this.mood = line.mood ?? 'warm';
-      if (!line.muffled) this.overlay.announce(`${this.saturday?.speaker(line).name ?? (line.who === 'mum' ? 'Mum' : 'Mike')}: ${line.text}`);
+      this.sunday?.spoken(line);
+      if (!line.muffled) this.overlay.announce(`${(this.saturday ?? this.sunday)?.speaker(line).name ?? (line.who === 'mum' ? 'Mum' : 'Mike')}: ${line.text}`);
     };
   }
 
@@ -806,16 +828,16 @@ export class Game {
     this.post.fade = to;
   }
 
-  /** He finished it. Nobody is to make a fuss. */
-  finish(facts: EssayFacts, snap: Snap): void {
+  /** Somebody has finished something. Nobody is to make a fuss. */
+  finish(day: Day, snap: Snap, better: boolean, card: (root: HTMLElement, leave: (to?: Day) => void) => HTMLElement): void {
     this.state = 'report';
     this.overlay.hush();
     this.controls.release();
     this.post.fade = 0.3;
     const fridge = loadFridge(drawer);
-    if (!this.practice && (facts.photo === 'face' || !fridge.saturday)) this.pin({ ...fridge, saturday: snap });
+    if (!this.practice && (better || !fridge[day])) this.pin({ ...fridge, [day]: snap });
     this.sound.paper();
-    this.card = showEssay(this.root, essay(facts), snap, () => this.onRestart());
+    this.card = card(this.root, (to) => this.onRestart(to));
   }
 
   private verdict(): void {
@@ -832,14 +854,14 @@ export class Game {
     const next = completeWeek(this.career, v.endingId, v.weekTotal);
     const fridge = loadFridge(drawer);
     this.sound.paper();
-    const file = (saturday: boolean) => (): void => {
+    const file = (day?: Day) => (): void => {
       if (!movedOn(this.career, loadCareer(drawer))) {
         this.pin(pinEnding(fridge, v.endingId, fridge.week[5] ?? fridge.week[4] ?? null));
         saveCareer(drawer, next);
       }
-      this.onRestart(saturday);
+      this.onRestart(day);
     };
-    this.card = showVerdict(this.root, v, { found: collectedEndingCount(next.gallery), of: ENDING_ARCHIVE.length }, fridge.week, file(false), file(true));
+    this.card = showVerdict(this.root, v, { found: collectedEndingCount(next.gallery), of: ENDING_ARCHIVE.length }, fridge.week, file(), file('saturday'));
   }
 
   /** She sleeps on it, so the file only keeps half. */
@@ -911,13 +933,16 @@ export class Game {
     if (rig.sit >= 1 && rig.sitSeconds > 1.2) rig.sitSeconds = 1.15;
 
     if (this.state === 'playing') {
-      this.connect(fast);
+      if (this.sunday) this.sunday.step(fast);
+      else this.connect(fast);
       if (rig.onScreen && !this.wasOnScreen) client.movePointer(rig.gaze.cursor.x, rig.gaze.cursor.y);
       if (!rig.onScreen && this.wasOnScreen) client.letGo();
       this.wasOnScreen = rig.onScreen;
       if (this.clock) this.direct(evening.update(fast, this.witness()));
-      client.dinnerIn = evening.remaining;
-      client.overtime = evening.overtime;
+      if (!this.sunday) {
+        client.dinnerIn = evening.remaining;
+        client.overtime = evening.overtime;
+      }
     } else if (this.state === 'dinner') {
       evening.update(fast, this.witness());
       this.dinner(dt * Math.min(4, this.opts.speed));
@@ -1016,7 +1041,7 @@ export class Game {
       return;
     }
     const mum = line.who === 'mum';
-    const hers = this.saturday?.speaker(line);
+    const hers = (this.saturday ?? this.sunday)?.speaker(line);
     const faceless = line.muffled || line.offstage || hers?.face === false;
     if (!faceless) this.heads.update(dt, line.who, mum ? this.mood : 'warm', this.mouth, this.time);
     const v: DialogueView = this.view ?? { speaker: '', text: '', shown: 0, options: [], hover: -1, timeLeft: null, head: null, headRight: false };
@@ -1071,7 +1096,7 @@ export class Game {
   private lights(dt: number): void {
     const { room, evening, lamp } = this;
     const late = this.state === 'epilogue' || this.state === 'verdict';
-    const dusk = late ? 1 : this.saturday ? this.saturday.gone * 0.8 : clamp01(evening.t / SESSION_LENGTH) ** 1.15;
+    const dusk = late ? 1 : this.saturday ? this.saturday.gone * 0.8 : this.sunday ? this.sunday.gone01 : clamp01(evening.t / SESSION_LENGTH) ** 1.15;
     room.setTime(dusk, this.clutter.daylight);
     if (evening.t >= 210 || this.saturday?.lit) lamp.on = true;
     lamp.k += ((lamp.on ? 1 : 0) - lamp.k) * ease(dt, 16);
@@ -1081,7 +1106,7 @@ export class Game {
     if (big === 1 && this.big < 0.01) this.sound.lamp();
     this.big += (big - this.big) * ease(dt, big ? 22 : 4);
     room.setBigLight(this.big);
-    const minutes = late ? 21 * 60 + 52 : 17 * 60 + 55 + Math.floor(this.saturday ? this.saturday.gone * 5 : evening.t / 60);
+    const minutes = late ? 21 * 60 + 52 : 17 * 60 + 55 + Math.floor(this.saturday ? this.saturday.gone * 5 : this.sunday ? this.sunday.gone01 * 5 : evening.t / 60);
     room.setClock(`${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`);
   }
 
@@ -1160,7 +1185,8 @@ export class Game {
     const lost = rig.seated && !rig.onScreen && this.away > 1.5;
     const saturday = this.state === 'saturday' ? this.saturday : null;
     let hint: OverlayView['hint'] = saturday && !this.talk.current ? saturday.hint(this.controls.touch) : null;
-    if (this.state === 'playing' && !this.talk.current) {
+    if (this.sunday) hint = this.state === 'playing' && this.talk.options.length === 0 ? this.sunday.hint(this.controls.touch, rig.onScreen) : null;
+    else if (this.state === 'playing' && !this.talk.current) {
       if (rig.onScreen && this.hints.stand > 0 && this.hints.stand < 90) {
         this.hints.stand -= dt;
         hint = [this.controls.touch ? ['Get up', 'then tap what she wants'] : ['E', 'stand up']];
@@ -1181,9 +1207,9 @@ export class Game {
       lift: this.lift,
       dialogue: this.view && this.state !== 'report' ? this.view : null,
       menu: this.controls.menu ? { labels: this.controls.menu.choices, hover: this.controls.menu.hover, at: this.controls.menu.at } : null,
-      dinnerIn: saturday ? saturday.left : this.state === 'playing' && this.clock ? evening.remaining : null,
+      dinnerIn: saturday ? saturday.left : this.sunday ? this.state === 'playing' ? this.sunday.left : null : this.state === 'playing' && this.clock ? evening.remaining : null,
       overtime: saturday?.over ?? evening.overtime,
-      quests: saturday?.list ?? evening.list,
+      quests: (saturday ?? this.sunday)?.list ?? evening.list,
       hint,
       crosshair: inRoom && !this.controls.touch,
       cross: inRoom ? this.hands.crossed() : null,
@@ -1194,7 +1220,7 @@ export class Game {
     const { rig, client, talk } = this;
     return {
       live: this.playable && !this.shelved, seated: rig.seated, chair: this.state === 'playing', away: rig.seated && !rig.onScreen && !rig.glancing,
-      online: client.screen === 'game', essay: client.homework !== null, typing: client.typing,
+      online: client.screen === 'game', essay: client.homework !== null, handedIn: this.sunday !== null, typing: client.typing,
       replies: talk.options, paper: this.overlay.papered, patience: this.state === 'playing' ? this.evening.patience : null,
     };
   }

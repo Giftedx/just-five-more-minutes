@@ -46,6 +46,15 @@ describe('the fridge', () => {
     expect('saturday' in loadFridge(shelf('{"saturday":{"src":"javascript:alert(1)","caption":"","alt":""}}'))).toBe(false);
   });
 
+  it('has room for Sunday next to it, and one does not depend on the other', () => {
+    const s = shelf();
+    const full = { ...bareFridge(), saturday: snap(6), sunday: snap(7) };
+    saveFridge(s, full);
+    expect(loadFridge(s)).toEqual(full);
+    expect(loadFridge(shelf(JSON.stringify({ sunday: snap(7), saturday: 'gone' })))).toEqual({ ...bareFridge(), sunday: snap(7) });
+    expect('sunday' in loadFridge(shelf('{"sunday":{"src":"javascript:alert(1)","caption":"","alt":""}}'))).toBe(false);
+  });
+
   it('does not make a fuss when it is full', () => {
     expect(saveFridge({ getItem: () => null, setItem: () => { throw new Error('quota'); } }, bareFridge())).toBe(false);
     expect(loadFridge({ getItem: () => { throw new Error('no'); }, setItem: () => undefined })).toEqual(bareFridge());

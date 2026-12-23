@@ -15,6 +15,10 @@ export interface Line {
   thought?: boolean;
   /** Shouted from another room, so no face goes with it. */
   offstage?: boolean;
+  /** Said with a keyboard, inside Mudwick. */
+  typed?: boolean;
+  /** Somebody else entirely, who has a name but not a face. */
+  as?: string;
   /** Seconds to leave it up once it is all out. */
   hold?: number;
 }

@@ -17,6 +17,8 @@ export interface ThumbsView {
   /** Mudwick is up, so there is an essay to hide behind and people to talk to. */
   online: boolean;
   essay: boolean;
+  /** It has been done, and is on the fridge. */
+  handedIn: boolean;
   /** Halfway through saying something to Mudwick. */
   typing: boolean;
   replies: readonly string[];
@@ -108,7 +110,7 @@ export class Thumbs {
     };
     put(this.chair, v.seated ? 'Get up' : 'Sit down', v.chair);
     put(this.door, v.away ? 'Screen' : 'Door', v.seated);
-    put(this.essay, v.essay ? 'Goblins' : 'Essay', v.seated && !v.away && v.online && !asking);
+    put(this.essay, v.essay ? 'Goblins' : 'Essay', v.seated && !v.away && v.online && !v.handedIn && !asking);
     put(this.talk, 'Say', v.seated && !v.away && v.online && !v.essay && !asking);
     if (!v.typing && !this.say.hidden) {
       this.say.hidden = true;

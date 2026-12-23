@@ -1,5 +1,6 @@
 import './ui/style.css';
 import { Game, type GameOptions } from './game';
+import type { Day } from './score/fridge';
 import { parseNightOverride, parseSessionSeed } from './session';
 import { explainNoWebGL, installGate, type DeviceBlockReason } from './ui/gate';
 
@@ -11,7 +12,6 @@ const options: GameOptions = {
   startAt: Math.max(0, Number(params.get('t') ?? '0') || 0),
   skipTitle: params.get('skipTitle') === '1',
   low: params.get('quality') === 'low',
-  ...(params.get('saturday') === '1' ? { saturday: true, night: 0 } : {}),
   ...(seed === undefined ? {} : { seed }),
   ...(night === undefined ? {} : { night }),
 };
@@ -21,14 +21,25 @@ if (!app) throw new Error('missing #app');
 
 const debug = window as unknown as Record<string, unknown>;
 let game: Game | null = null;
+/** The weekend is fetched when somebody gets that far. Most people are still on Monday. */
+const WEEKEND: Record<Day, () => Promise<Partial<GameOptions>>> = {
+  saturday: async () => {
+    const { Saturday } = await import('./saturday');
+    return { saturday: (home) => new Saturday(home) };
+  },
+  sunday: async () => {
+    const { Sunday } = await import('./sunday');
+    return { sunday: (home) => new Sunday(home) };
+  },
+};
 /** Whose turn it is next. */
-let again = false;
+let extra: Partial<GameOptions> = {};
 let blocked: DeviceBlockReason | null = null;
 
 const start = (): void => {
   if (game || blocked !== null) return;
   try {
-    game = new Game(app, again ? { ...options, saturday: true } : options, restart);
+    game = new Game(app, { ...options, ...extra }, (day) => void restart(day));
   } catch (error) {
     document.getElementById('boot')?.remove();
     app.replaceChildren();
@@ -45,11 +56,39 @@ const stop = (): void => {
   delete debug['__game'];
   current?.dispose();
 };
-const restart = (saturday = false): void => {
-  stop();
-  again = saturday;
-  start();
+/** So that it is already there when somebody presses it. */
+const warm = (): void => {
+  if (document.querySelector('.title-screen .saturday')) for (const day of Object.values(WEEKEND)) void day().catch(() => undefined);
 };
+
+const restart = async (day?: Day): Promise<void> => {
+  const leaving = game;
+  let next: Partial<GameOptions>;
+  try {
+    next = day ? await WEEKEND[day]() : {};
+  } catch {
+    // The line is engaged. Wherever they are is still a perfectly good place to be.
+    const sorry = document.createElement('p');
+    sorry.className = 'engaged';
+    sorry.role = 'alert';
+    sorry.textContent = 'The weekend would not load. Somebody may be on the phone. Refresh the page and have another go.';
+    app.append(sorry);
+    window.setTimeout(() => sorry.remove(), 6000);
+    return;
+  }
+  // Pressed twice, or gone while it was being fetched.
+  if (game !== leaving) return;
+  extra = next;
+  stop();
+  start();
+  warm();
+};
+
+const rehearsing = (['saturday', 'sunday'] as const).find((day) => params.get(day) === '1');
+if (rehearsing) {
+  options.night = 0;
+  extra = await WEEKEND[rehearsing]().catch(() => ({}));
+}
 
 const removeGate = installGate(document.body, (reason) => {
   blocked = reason;

@@ -407,6 +407,9 @@ export interface Outfit {
   top: string;
   legs: string;
   gear?: readonly GearId[];
+  /** A bob, or a plait: anything that comes down past the ears. */
+  long?: boolean;
+  glasses?: boolean;
   /** Green, short, ambitious. */
   goblin?: GoblinTier;
 }
@@ -418,7 +421,7 @@ export const PERSON_H = 36;
 
 /** One 34x36 figure; feet rest at y=33, centred on x=17. */
 export function person(outfit: Outfit, facing: Facing, frame: number, tool: Tool, swing: number): HTMLCanvasElement {
-  const key = `p${outfit.skin}${outfit.hair}${outfit.top}${outfit.legs}${(outfit.gear ?? []).join()}${outfit.goblin ?? ''}|${facing}${frame}${tool}${swing}`;
+  const key = `p${outfit.skin}${outfit.hair}${outfit.top}${outfit.legs}${(outfit.gear ?? []).join()}${outfit.goblin ?? ''}${outfit.long ? 'L' : ''}${outfit.glasses ? 'G' : ''}|${facing}${frame}${tool}${swing}`;
   return cached(key, PERSON_W, PERSON_H, (ctx) => {
     const flip = facing === 'left';
     if (flip) {
@@ -559,6 +562,17 @@ export function person(outfit: Outfit, facing: Facing, frame: number, tool: Tool
           px(ctx, '#201408', hx0 + 7, top + 4, 1, 2);
           px(ctx, shade(outfit.skin, -0.3), hx0 + 4, top + 8, 3, 1);
         }
+      }
+      if (outfit.long) {
+        const under = shade(outfit.hair, -0.2);
+        if (back) px(ctx, under, hx0 - 1, top + 2, hw + 2, 10);
+        else if (side) px(ctx, under, hx0 - 1, top + 1, 5, 10);
+        else for (const x of [hx0 - 1, hx0 + hw - 1]) px(ctx, x < 17 ? outfit.hair : under, x, top, 2, 10);
+      }
+      if (outfit.glasses && !back) {
+        // Up there, where she can never find them.
+        px(ctx, '#3a1a1c', hx0 + (side ? 6 : 2), top, side ? 5 : 7, 2);
+        for (const x of side ? [8] : [2, 6]) px(ctx, '#cfe2ee', hx0 + x, top, side ? 2 : 3, 2);
       }
       if (gear.includes('hat')) {
         px(ctx, '#8a3fb0', hx0 - 1, top - 3, hw + 2, 4);

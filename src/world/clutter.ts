@@ -164,7 +164,7 @@ export class Clutter {
   /** A thrown thing has landed: in the bin, or in the way. */
   onLanded: ((item: ItemProp, inTarget: Target | null) => void) | null = null;
 
-  constructor(private readonly room: RoomWorld, spec: NightSpec) {
+  constructor(private readonly room: RoomWorld, spec: NightSpec, tidied = false) {
     for (const slot of ['mugs', 'wrappers', 'laundry'] as const) {
       const c = spec.slots[slot];
       if (c.id === 'bed' || c.id === 'curtains') {
@@ -179,6 +179,8 @@ export class Clutter {
         }
         continue;
       }
+      // She has been in.
+      if (tidied) continue;
       const def = ITEM[c.id];
       for (let i = 0; i < c.count; i++) {
         const root = def.make(i);

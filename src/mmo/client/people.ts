@@ -6,7 +6,7 @@ import { Rng } from '../sim/rng';
 import { bfsPath } from '../sim/path';
 import type { Point, WorldEventKind } from '../sim/types';
 import type { Outfit, Tool } from './art';
-import { answerTo, calling, dress, STRANGERS, type Said } from './chat';
+import { answerTo, calling, dress, STRANGERS, type Said, type Stranger } from './chat';
 
 export interface Ghost {
   id: string;
@@ -20,6 +20,17 @@ export interface Ghost {
   say: Said | null;
   sayUntil: number;
   idleTicks: number;
+  /** Somebody else decides where this one goes, a tick at a time. */
+  led?: () => void;
+  /** Not one of the regulars, so Mudwick needs telling. */
+  about?: Stranger;
+  /** Clicking on them does this. */
+  poke?: () => void;
+  health?: { is: number; of: number };
+  /** There is a yellow arrow over their head. */
+  wanted?: boolean;
+  /** Whatever they are doing, they are getting on with it. */
+  busy?: boolean;
 }
 
 const CHATTER: readonly string[] = [
@@ -78,6 +89,7 @@ export class Crowd {
       g('PrincessGem', { x: 15, y: 17 }, '#d070a8', '#8a4a20', 'axe', '#8a3f70'),
       g('candle_linda', { x: 20, y: 5 }, '#7ab0a0', '#b06a3a', 'none', '#6a5a80'),
     ];
+    for (const one of this.ghosts) if (one.name === 'PrincessGem' || one.name === 'candle_linda') one.outfit.long = true;
     if (night === 4) this.ghosts.push(g('derek_h', { x: 8, y: 20 }, '#8fb0d8', '#8a8276', 'none', '#2e4470'));
   }
 
@@ -86,6 +98,10 @@ export class Crowd {
       const next = g.path.shift();
       if (next) {
         g.pos = next;
+        continue;
+      }
+      if (g.led) {
+        g.led();
         continue;
       }
       if (g.idleTicks-- > 0) continue;
@@ -100,7 +116,8 @@ export class Crowd {
     for (const g of this.ghosts) if (g.say && now > g.sayUntil) g.say = null;
     if (now < this.nextChatAt) return null;
     this.nextChatAt = now + (event ? 2600 : 5200) + this.rng.int(0, 4200);
-    const g = this.ghosts[this.rng.int(0, this.ghosts.length - 1)]!;
+    const locals = this.ghosts.filter((x) => !x.about);
+    const g = locals[this.rng.int(0, locals.length - 1)]!;
     const own = g.name === 'derek_h' ? DEREK : g.name === 'candle_linda' ? LINDA : null;
     // An event has a few good lines in it. After that it is back to flax.
     const fresh = [own ?? [], own || !event ? [] : EVENT_CHATTER[event], own ? [] : CHATTER].map((p) => p.filter((l) => !this.told.includes(l))).find((p) => p.length);
@@ -122,7 +139,7 @@ export class Crowd {
 
   /** Someone nearby always has an opinion. */
   react(text: string, now: number): { name: string; text: string } | null {
-    const quiet = this.ghosts.filter((g) => !g.say && g.name !== 'candle_linda');
+    const quiet = this.ghosts.filter((g) => !g.say && !g.about && g.name !== 'candle_linda');
     const g = quiet[this.rng.int(0, Math.max(0, quiet.length - 1))];
     return g ? this.speak(g, text, now) : null;
   }

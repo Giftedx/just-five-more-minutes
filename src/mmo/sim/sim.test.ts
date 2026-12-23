@@ -164,6 +164,19 @@ describe('combat', () => {
     expect(dead.hp).toBe(3);
     expect(dead.pos).toEqual(dead.home);
   });
+
+  it('one that has been let out can be seen to, once', () => {
+    const sim = new MudwickSim(7);
+    const { x, y } = sim.player.pos;
+    const stray = sim.letOut({ x: x + 1, y });
+    const pen = sim.goblins.length;
+    const fight = sim.optionsAt(stray.pos.x, stray.pos.y).find((o) => o.label.startsWith('Attack'))!;
+    sim.invoke(fight);
+    stepUntil(sim, () => !stray.alive);
+    for (let i = 0; i < GOBLIN_RESPAWN_TICKS * 3; i++) sim.step();
+    expect(stray.alive).toBe(false);
+    expect(sim.goblins).toHaveLength(pen);
+  });
 });
 
 describe('woodcutting and flax', () => {

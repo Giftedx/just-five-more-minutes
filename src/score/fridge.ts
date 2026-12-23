@@ -10,6 +10,9 @@ export const FRIDGE_KEY = 'j5mm-fridge-v1';
 /** Nobody's photograph is this big. */
 const TOO_BIG = 400_000;
 
+/** The two that do not count, and are remembered for longer. */
+export type Day = 'saturday' | 'sunday';
+
 export interface Snap {
   /** A JPEG, border and all. */
   src: string;
@@ -24,6 +27,8 @@ export interface Fridge {
   kept: Record<string, Snap>;
   /** The front of his head. */
   saturday?: Snap;
+  /** Everybody, from Mudwick. */
+  sunday?: Snap;
 }
 
 export const bareFridge = (): Fridge => ({ week: [], kept: {} });
@@ -48,7 +53,8 @@ export function loadFridge(storage: ReportHistoryStorage): Fridge {
       if (snap) kept[endingId] = snap;
     }
     const saturday = parseSnap(raw['saturday']);
-    return { ...(saturday && { saturday }), week: (Array.isArray(raw['week']) ? raw['week'].slice(0, 6) : []).map(parseSnap), kept };
+    const sunday = parseSnap(raw['sunday']);
+    return { ...(saturday && { saturday }), ...(sunday && { sunday }), week: (Array.isArray(raw['week']) ? raw['week'].slice(0, 6) : []).map(parseSnap), kept };
   } catch {
     return bareFridge();
   }

@@ -321,3 +321,5 @@ button.print:is(:hover, :focus-visible) { z-index: 1; scale: 1.05; rotate: 0deg;
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
 }
+.engaged { position: fixed; inset: auto 0 28px; z-index: 9; width: fit-content; max-width: 90vw; margin: 0 auto; padding: 10px 20px; font-size: 1.2rem; color: var(--ink); background: var(--paper); box-shadow: 0 6px 24px #000a; }
+.signed { margin-top: 10px; font-size: 1.3rem; color: var(--biro); }

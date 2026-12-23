@@ -266,6 +266,13 @@ export class MudwickSim {
     };
   }
 
+  /** One that ought to be in the pen, and is not. It does not come back for another go. */
+  letOut(at: Point): Goblin {
+    const goblin = this.spawnGoblin('stray', 'goblin', at);
+    this.goblins.push(goblin);
+    return goblin;
+  }
+
   get bridgePass(): boolean {
     return this.bridgePassHeld;
   }
@@ -1175,7 +1182,7 @@ export class MudwickSim {
     const tier = TIER_STATS[g.tier];
     g.alive = false;
     g.aggro = false;
-    g.respawnTick = this.tick + GOBLIN_RESPAWN_TICKS;
+    g.respawnTick = g.id === 'stray' ? Number.POSITIVE_INFINITY : this.tick + GOBLIN_RESPAWN_TICKS;
     const drop = this.rng.int(tier.dropMin, tier.dropMax);
     this.stats.kills++;
     if (g.tier === 'hobgoblin') {

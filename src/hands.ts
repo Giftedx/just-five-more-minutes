@@ -12,6 +12,7 @@ import type { Sound } from './audio/sound';
 import type { MudwickClient } from './mmo/client/client';
 import { CROSS_MS, type Label, type Tone } from './mmo/client/ui';
 import type { Saturday } from './saturday';
+import type { Sunday } from './sunday';
 import type { Overlay, OverlayView } from './ui/overlay';
 import { aimAt, lob, type Clutter, type ItemProp, type Target, type TugPoint } from './world/clutter';
 import type { Note, Notes } from './world/notes';
@@ -50,6 +51,7 @@ export interface Reach {
   readonly spots: readonly Hotspot[];
   /** Whose hands they are, if they are not his. */
   readonly saturday: Saturday | null;
+  readonly sunday: Sunday | null;
   sit(): void;
   stand(): void;
 }
@@ -160,6 +162,7 @@ export class Hands {
       const at = t!.spot.proxy.getWorldPosition(new THREE.Vector3());
       out.push({ label, tone, run: near ? run : () => this.go(at, run) });
     };
+    if (playing) this.house.sunday?.choices(t?.spot ?? null, offer);
     if (this.house.state === 'saturday') saturday?.choices(t?.spot ?? null, offer, out);
     const computer = !saturday && !this.house.rig.seated && (t?.spot.id === 'chair' || t?.spot.id === 'monitor');
     if (t?.spot.id === 'door' && playing && this.house.evening.dinnerSoon) offer('Go-down Stairs', () => {
@@ -193,7 +196,7 @@ export class Hands {
   }
 
   examine(id: ExamineId): void {
-    this.house.overlay.say(this.house.saturday?.look(id) ?? this.examiner.look(id, this.lately(id)));
+    this.house.overlay.say((this.house.saturday ?? this.house.sunday)?.look(id) ?? this.examiner.look(id, this.lately(id)));
     this.house.sound.mudwick('click');
   }
 

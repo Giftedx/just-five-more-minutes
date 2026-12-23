@@ -7,7 +7,7 @@ export interface FridgeView {
   endings: readonly { title: string; collected: boolean; snap: Snap | null }[];
   /** This week so far, from Monday. */
   week: readonly (Snap | null)[];
-  saturday: Snap | null;
+  weekend: readonly (Snap | null)[];
 }
 
 /** Red, blue, yellow, green. The other Es were lost in the move. */
@@ -61,7 +61,8 @@ export function showFridge(parent: HTMLElement, v: FridgeView, onClose: () => vo
   const root = el('main', 'fridge', letters('FIVE MORE MINS'));
   const week = v.week.flatMap((s, i) => (s ? [print(s, DAYS[i]!, i)] : []));
   if (week.length) root.append(el('h2', '', 'This week'), el('div', 'prints', ...week));
-  if (v.saturday) root.append(el('h2', '', 'Saturday'), el('div', 'prints', print(v.saturday, 'Saturday', 2)));
+  const off = v.weekend.flatMap((s, i) => (s ? [print(s, i ? 'Sunday' : 'Saturday', i + 2)] : []));
+  if (off.length) root.append(el('h2', '', off.length > 1 ? 'Weekend' : 'Saturday'), el('div', 'prints', ...off));
   const list = el('ul', 'prints');
   v.endings.forEach((e, i) => {
     const face = e.snap && e.collected ? print(e.snap, e.title, i + 2) : el('div', 'print is-blank', el('span', '', e.collected ? BEFORE_CAMERA : ''));

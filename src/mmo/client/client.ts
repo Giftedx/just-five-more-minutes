@@ -147,6 +147,12 @@ export class MudwickClient {
   mumPlaying = false;
   /** It is his hand on the mouse, and somebody else is watching. */
   mikePlaying = false;
+  /** Who the box under the map is about, when nobody is saving up. */
+  company: { name: string; fill: number; text: string } | null = null;
+  /** Nobody wants their health bar in a photograph. */
+  private posing = false;
+  /** 1: somebody has just taken a photograph in here. */
+  flash = 0;
   /** Something is stuck to the monitor, and the cursor has gone behind it. */
   paper: string | null = null;
 
@@ -165,7 +171,7 @@ export class MudwickClient {
   private readonly speed: number;
   private terrain: HTMLCanvasElement | null = null;
   private miniTerrain: HTMLCanvasElement | null = null;
-  private readonly crowd: Crowd;
+  readonly crowd: Crowd;
   private rumours: { about: Gossip; at: number }[] = [];
   private acc = 0;
   private now = 0;
@@ -186,6 +192,8 @@ export class MudwickClient {
   private mumTypesAt = 1200;
   private levelFlash = -Infinity;
   private cam = { x: 0, y: 0 };
+  /** What is already written over people's heads, so that the next one goes above it. */
+  private words: { x: number; y: number; half: number }[] = [];
   private draft = '';
   private lastWords = false;
   private spoke: { said: Said; at: number } | null = null;
@@ -235,6 +243,49 @@ export class MudwickClient {
   gossip(about: Gossip, afterMs = 1500): void {
     this.hush(about);
     this.rumours.push({ about, at: this.now + afterMs });
+  }
+
+  /** Said out loud in Mudwick, by whoever is standing there with that name. */
+  sayAs(name: string | null, text: string): void {
+    const ghost = this.crowd.ghosts.find((g) => g.name === name);
+    if (ghost) this.crowd.sayAs(ghost, text, this.now);
+    else if (name === 'Trader Wyn') this.wyn = { said: dress(text), at: this.now };
+    else this.spoke = { said: dress(text), at: this.now };
+    this.say(text, C.blue, name ?? 'MikeTheMan91');
+  }
+
+  /** Something has connected with somebody. */
+  strike(by: string, on: string, damage: number): void {
+    this.splats.push({ target: on, damage, at: this.now });
+    this.swingAt.set(by, this.now);
+  }
+
+  /** Everybody look at the camera. What comes out is the village and not the furniture. */
+  printScreen(): HTMLCanvasElement {
+    for (const t of this.tracked.values()) {
+      t.facing = 'down';
+      t.from = { ...t.to };
+    }
+    const { pointer, dialogue } = this;
+    this.pointer = this.dialogue = null;
+    this.spoke = this.wyn = null;
+    this.xpDrops = [];
+    for (const g of this.crowd.ghosts) g.say = null;
+    this.posing = true;
+    this.render();
+    this.posing = false;
+    this.pointer = pointer;
+    this.dialogue = dialogue;
+    // Close enough to see who it is.
+    const w = 252;
+    const h = 157;
+    const me = this.tileToCanvas(this.sim.player.pos);
+    const x = Math.round(Math.max(VIEW.x, Math.min(VIEW.x + VIEW.w - w, me.x + 12 - w / 2)));
+    const y = Math.round(Math.max(VIEW.y + 20, Math.min(VIEW.y + VIEW.h - h, me.y - h / 2)));
+    const [print, ctx] = makeCanvas(w * 3, h * 3);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.canvas, x, y, w, h, 0, 0, w * 3, h * 3);
+    return print;
   }
 
   /** Never mind, he's back. */
@@ -302,9 +353,11 @@ export class MudwickClient {
   private strangers(tile: Point): Deed[] {
     const you = this.combatLevel;
     return this.crowd.ghosts.filter((g) => g.pos.x === tile.x && g.pos.y === tile.y).flatMap((ghost) => {
-      const { level, examine, trade } = STRANGERS[ghost.name]!;
+      const { level, examine, trade } = ghost.about ?? STRANGERS[ghost.name]!;
       const who = { tone: 'player', level: { is: level, you } } as const;
+      const { poke } = ghost;
       return [
+        ...(poke ? [{ label: `Talk-to ${ghost.name}`, ...who, run: poke }] : []),
         { label: `Trade-with ${ghost.name}`, ...who, run: () => {
           this.say('Sending trade offer...');
           this.incoming.push({ at: this.now + 1700, say: () => this.crowd.sayAs(ghost, trade, this.now) });
@@ -333,7 +386,7 @@ export class MudwickClient {
     }
     if (f.told || this.now - f.since < 9000) return;
     f.told = true;
-    const said = this.crowd.sayAs(f.ghost, STRANGERS[f.ghost.name]!.followed, this.now);
+    const said = this.crowd.sayAs(f.ghost, (f.ghost.about ?? STRANGERS[f.ghost.name]!).followed, this.now);
     this.say(said.text, C.blue, said.name);
   }
 
@@ -634,12 +687,18 @@ export class MudwickClient {
       this.openMenu(p.x, p.y, this.deedsAt(tile));
       return;
     }
+    const friend = this.friendAt(tile);
     const option = this.sim.defaultOptionAt(tile.x, tile.y);
-    if (option) this.choose(option);
+    if (friend && (option?.act.kind ?? 'walk') === 'walk') friend.poke!();
+    else if (option) this.choose(option);
     else {
       const examine = this.sim.optionsAt(tile.x, tile.y).find((o) => o.act.kind === 'examine');
       if (examine) this.choose(examine);
     }
+  }
+
+  private friendAt(tile: Point): Ghost | undefined {
+    return this.crowd.ghosts.find((g) => g.poke && g.pos.x === tile.x && g.pos.y === tile.y);
   }
 
   /** Everything on offer at a tile, best idea first, other people included. */
@@ -649,6 +708,8 @@ export class MudwickClient {
     }));
     const people = this.strangers(tile);
     if (people.length) deeds.splice(-2, 0, ...people);
+    // A friend is worth more than the grass they are standing on.
+    if (this.friendAt(tile) && (this.sim.defaultOptionAt(tile.x, tile.y)?.act.kind ?? 'walk') === 'walk') deeds.sort((a, b) => Number(b.label.startsWith('Talk-to')) - Number(a.label.startsWith('Talk-to')));
     return deeds;
   }
 
@@ -887,7 +948,7 @@ export class MudwickClient {
 
     queue.push({ y: TRADER_TILE.y * TILE_PX + 14, draw: () =>
       ctx.drawImage(person(WYN_OUTFIT, 'down', 0, 'none', 0), TRADER_TILE.x * TILE_PX - 5, TRADER_TILE.y * TILE_PX - 16) });
-    for (const g of this.crowd.ghosts) this.queuePerson(queue, g.id, g.pos, g.outfit, g.tool, g.path.length === 0 && g.tool !== 'none' && g.tool !== 'sword');
+    for (const g of this.crowd.ghosts) this.queuePerson(queue, g.id, g.pos, g.outfit, g.tool, g.busy ?? (g.path.length === 0 && g.tool !== 'none' && g.tool !== 'sword'));
     for (const g of sim.goblins) {
       if (g.alive) this.queuePerson(queue, g.id, g.pos, GOBLIN_OUTFITS[g.tier], g.tier === 'hobgoblin' ? 'sword' : 'none', false);
     }
@@ -898,9 +959,13 @@ export class MudwickClient {
     }
     queue.sort((a, b) => a.y - b.y);
     for (const q of queue) q.draw();
-    this.drawOverheads();
+    if (!this.posing) this.drawOverheads();
     ctx.restore();
 
+    if (this.flash > 0) {
+      ctx.fillStyle = `rgba(255,255,255,${this.flash})`;
+      ctx.fillRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h);
+    }
     this.drawEventBanner();
     this.drawXpDrops();
     this.drawActionText();
@@ -943,6 +1008,7 @@ export class MudwickClient {
 
   private drawOverheads(): void {
     const { ctx, sim } = this;
+    this.words = [];
     const bar = (id: string, pos: Point, hp: number, max: number): void => {
       const at = this.place(id, pos);
       ctx.fillStyle = '#c81e14';
@@ -952,11 +1018,12 @@ export class MudwickClient {
     };
     const maxHp = { goblin: 3, hobgoblin: 5, foreman: 9 } as const;
     for (const g of sim.goblins) if (g.alive && g.aggro) bar(g.id, g.pos, g.hp, maxHp[g.tier]);
+    for (const g of this.crowd.ghosts) if (g.health && g.health.is < g.health.of) bar(g.id, g.pos, g.health.is, g.health.of);
     if (this.inCombat || sim.player.hp < sim.player.maxHp) bar('player', sim.player.pos, sim.player.hp, sim.player.maxHp);
 
     this.splats = this.splats.filter((s) => this.now - s.at < 750);
     for (const s of this.splats) {
-      const pos = s.target === 'player' ? sim.player.pos : sim.goblinById(s.target)?.pos;
+      const pos = s.target === 'player' ? sim.player.pos : (sim.goblinById(s.target) ?? this.crowd.ghosts.find((g) => g.id === s.target))?.pos;
       if (!pos) continue;
       const at = this.place(s.target, pos);
       const cx = Math.round(at.x) + 12;
@@ -972,6 +1039,17 @@ export class MudwickClient {
       drawText(ctx, String(s.damage), cx + 1, cy - 3, { align: 'center' });
     }
     for (const g of this.crowd.ghosts) {
+      if (g.wanted && !g.say) {
+        // The big yellow arrow. It has never once been wrong.
+        const at = this.place(g.id, g.pos);
+        const x = Math.round(at.x) + 12;
+        const y = Math.round(at.y) - 32 + Math.round(Math.sin(this.now / 160) * 3);
+        for (const [dx, c] of [[1, '#17110a'], [0, '#ffd92a']] as const) {
+          ctx.fillStyle = c;
+          ctx.fillRect(x - 2 + dx, y - 8 + dx, 5, 7);
+          for (let i = 0; i < 6; i++) ctx.fillRect(x - 5 + i + dx, y - 1 + i + dx, 11 - i * 2, 1);
+        }
+      }
       if (!g.say) continue;
       const at = this.place(g.id, g.pos);
       this.drawSaid(g.say, at.x + 12, at.y - 24, g.sayUntil - this.now);
@@ -998,14 +1076,20 @@ export class MudwickClient {
 
   /** Words over a head, in whatever they were told to wear. */
   private drawSaid(said: Said, x: number, y: number, left: number): void {
-    const { ctx, now } = this;
+    const { ctx, now, cam } = this;
     const { text, motion } = said;
+    const w = textWidth(text);
+    if (x < cam.x - 12 || x > cam.x + VIEW.w + 12) return;
+    // Nobody talks over anybody, and nobody trails off the edge of the glass.
+    const half = Math.min(w, motion === 'scroll' ? 100 : w) / 2 + 3;
+    x = Math.max(cam.x + half, Math.min(cam.x + VIEW.w - half, x));
+    while (this.words.some((b) => Math.abs(b.x - x) < b.half + half && Math.abs(b.y - y) < 11)) y -= 1;
+    this.words.push({ x, y, half });
     const color = said.blink && Math.floor(now / 300) % 2 ? said.blink : said.color;
     if (motion === 'none') {
       drawText(ctx, text, x, y, { align: 'center', color });
       return;
     }
-    const w = textWidth(text);
     if (motion === 'scroll') {
       ctx.save();
       ctx.beginPath();
@@ -1155,6 +1239,12 @@ export class MudwickClient {
       progressBar(ctx, { x: box.x + 5, y: box.y + 14, w: box.w - 10, h: 9 }, f, owned ? '#3f9a3a' : '#c8921e');
       drawText(ctx, owned ? 'Yours. Obviously.' : f >= 1 ? 'Go and see Wyn!' : `${formatGp(sim.player.coins)} / ${g.price}`, box.x + box.w / 2, box.y + 15, { align: 'center' });
     }
+    if (this.company) {
+      const { name, fill, text } = this.company;
+      drawText(ctx, name, box.x + 5, box.y + 4, { color: C.cyan });
+      progressBar(ctx, { x: box.x + 5, y: box.y + 14, w: box.w - 10, h: 9 }, fill, fill > 0.35 ? '#3f9a3a' : '#b02018');
+      drawText(ctx, text, box.x + box.w / 2, box.y + 15, { align: 'center' });
+    }
     // Rounded up, like every other promise in this house.
     const left = Math.max(0, Math.ceil(this.dinnerIn));
     const m = Math.floor(left / 60);
@@ -1172,7 +1262,7 @@ export class MudwickClient {
       row(41, 'Mike: In bed', '0/1', C.yellow);
     } else {
       row(28, this.overtime ? 'Extra time' : 'Dinner', `${m}:${String(s).padStart(2, '0')}`, urgent && flash ? C.red : C.yellow, '#d8c8a0');
-      row(41, q ? `Mum: ${q.label}` : 'Mum: nothing. Yet.', q ? `${q.done}/${q.total}` : '', q ? C.yellow : '#9a8f78');
+      row(41, q ? this.company ? q.label : `Mum: ${q.label}` : 'Mum: nothing. Yet.', q ? `${q.done}/${q.total}` : '', q ? C.yellow : '#9a8f78');
     }
 
     const tw = PANEL.w / TABS.length;
@@ -1231,7 +1321,8 @@ export class MudwickClient {
     };
     for (const g of sim.goblins) if (g.alive) dot(g.pos, g.tier === 'foreman' ? C.orange : '#ffe93a');
     dot(TRADER_TILE, '#4ce0ff');
-    for (const g of this.crowd.ghosts) dot(g.pos, '#ffffff', 0);
+    for (const g of this.crowd.ghosts) if (!g.about) dot(g.pos, '#ffffff', 0);
+      else if (!g.wanted || Math.floor(this.now / 250) % 2) dot(g.pos, C.cyan);
     if (sim.gravestone) dot(sim.gravestone.pos, C.red);
     const goal = sim.player.path[sim.player.path.length - 1];
     if (goal) {

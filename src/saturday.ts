@@ -9,13 +9,14 @@ import type { Conversation, Line } from './dialogue/conversation';
 import { Examiner, type ExamineId } from './dialogue/examine';
 import {
   ATTEMPTS, DIED, FILM, HER_EXAMINE, HER_FIVE, HIS_FACE, KNOCK, LAST, ORDER, SATURDAY_PRINT, SATURDAY_SEEN, SHOT, TIDIED, TIDYING, TURNED, TURNS, VERDICT,
-  type EssayFacts,
+  essay, type EssayFacts,
 } from './dialogue/saturday';
 import { CHORES, type Evening } from './evening';
 import { MIKE_LEVEL, type Choice, type Hands } from './hands';
 import type { MudwickClient, MumQuest } from './mmo/client/client';
 import type { Tone } from './mmo/client/ui';
-import type { Snap } from './score/fridge';
+import type { Day, Snap } from './score/fridge';
+import { showEssay } from './ui/essay';
 import type { Overlay, OverlayView } from './ui/overlay';
 import { Boy } from './world/boy';
 import { wayTo } from './world/path';
@@ -38,7 +39,8 @@ export interface Home {
   photograph(caption: string, alt: string): Snap;
   /** 0..1: how much of the evening is left to see by. */
   dim(to: number): void;
-  finish(facts: EssayFacts, snap: Snap): void;
+  /** On the fridge, unless there is already a better one, and then the paperwork. */
+  finish(day: Day, snap: Snap, better: boolean, card: (root: HTMLElement, leave: (to?: Day) => void) => HTMLElement): void;
 }
 
 const LANDING = { x: DOOR.x - 0.02, z: 3.08, yaw: 0, pitch: -0.05 } as const;
@@ -326,7 +328,8 @@ export class Saturday {
       if (this.k >= 1 && this.snap) {
         const { snap } = this;
         this.snap = null;
-        home.finish(this.facts, snap);
+        const { facts } = this;
+        home.finish('saturday', snap, facts.photo === 'face', (root, leave) => showEssay(root, essay(facts), snap, () => leave(), () => leave('sunday')));
       }
     }
     this.noteTidying();

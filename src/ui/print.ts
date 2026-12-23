@@ -9,7 +9,7 @@ const EDGE = 22;
 const FOOT = 74;
 
 /** The finished article, border and all, as a JPEG. */
-export function develop(film: HTMLCanvasElement, night: number, caption: string): string {
+export function develop(film: HTMLCanvasElement, night: number, caption: string, inkjet = false): string {
   const w = W - EDGE * 2;
   const h = Math.round((w * film.height) / film.width);
   const print = document.createElement('canvas');
@@ -23,6 +23,7 @@ export function develop(film: HTMLCanvasElement, night: number, caption: string)
   ctx.rect(EDGE, EDGE, w, h);
   ctx.clip();
   ctx.drawImage(film, EDGE, EDGE, w, h);
+  if (inkjet) ctx.imageSmoothingEnabled = false;
   // Whitby has been in that drawer since the summer before last: milky shadows, warm everything else.
   const wash = (mode: GlobalCompositeOperation, fill: string | CanvasGradient): void => {
     ctx.globalCompositeOperation = mode;

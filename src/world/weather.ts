@@ -23,6 +23,8 @@ export const WEEK_WEATHER: readonly Weather[] = [
   { grey: 0, wind: 0.6, red: 0.25, sun: 1, fireworks: true },
   // Saturday. It would be, wouldn't it.
   { grey: 0.12, wind: 2, red: 0.1, sun: 1 },
+  // Sunday. Nobody has ever remembered what the weather did on one.
+  { grey: 0.55, wind: 1.5, red: 0, sun: 0.7 },
 ];
 
 /** Clouds in front of the sun, coming and going. 0..1. */

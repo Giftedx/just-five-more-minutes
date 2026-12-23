@@ -527,6 +527,69 @@ try {
       await page.getByRole('button', { name: /turned round for once/ }).waitFor();
       // And his week is exactly as he left it.
       assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('j5mm-career-v1'))), oldHand);
+      await page.getByRole('button', { name: 'Shut the fridge' }).click();
+      await page.getByRole('button', { name: 'or Sunday, and Mum has an account' }).waitFor();
+    }),
+
+    scenario('Sunday, and Mum has made an account', { night: null, seed: 7 }, {
+      storageState: { cookies: [], origins: [{ origin: new URL(process.env.SMOKE_URL ?? 'http://127.0.0.1:4173/').origin, localStorage: [
+        { name: 'j5mm-career-v1', value: JSON.stringify(oldHand) },
+        { name: 'j5mm-fridge-v1', value: JSON.stringify({ week: [], kept: {}, saturday: { src: 'data:image/jpeg;base64,/9j/2Q==', caption: 'him', alt: 'him' } }) },
+      ] }] },
+    }, async (page) => {
+      await page.getByRole('button', { name: 'or Sunday, and Mum has an account' }).click();
+      await until(page, 'the glass', (g) => g?.sunday && g.rig.onScreen);
+      const phase = (p) => skip(page, p, `(g) => g.sunday.phase === '${p}' && g.talk.idle`);
+      const answers = async (n) => {
+        await skip(page, 'something to say', (g) => g.talk.options.length > 0);
+        await page.keyboard.press(`${n}`);
+        await until(page, 'it said', (g) => g.talk.options.length === 0);
+      };
+      const walk = (x, y) => page.evaluate(([x, y]) => window.__game.client.sim.commandWalk({ x, y }), [x, y]);
+      await phase('find');
+      await walk(8, 21);
+      await answers(2);
+      await phase('tour');
+      for (const [x, y] of [[8, 23], [12, 21], [4, 12]]) {
+        await walk(x, y);
+        await skip(page, 'a look round', (g) => g.sunday.phase === 'stray' || (g.talk.idle && !g.client.sim.player.path.length && g.sunday.mum.pos && Math.abs(g.sunday.mum.pos.y - g.client.sim.player.pos.y) < 3));
+      }
+      await skip(page, 'an uninvited guest', (g) => g.sunday.phase === 'stray');
+      assert.ok(await page.evaluate(() => {
+        const { sim } = window.__game.client;
+        const { pos } = sim.goblinById('stray');
+        const fight = sim.optionsAt(pos.x, pos.y).find((o) => /^Attack/.test(o.label));
+        if (fight) sim.invoke(fight);
+        return !!fight;
+      }));
+      await answers(1);
+      await phase('gather');
+      await walk(8, 22);
+      await phase('trees');
+      await phase('six');
+      assert.equal(await read(page, (g) => g.client.dinnerIn), 0);
+      await page.keyboard.press('e');
+      await skip(page, 'his feet', (g) => !g.rig.seated);
+      for (let i = 0; i < 3; i++) {
+        await skip(page, 'the stairs', (g) => {
+          if (!g.talk.idle) return false;
+          g.rig.stand.x = -0.9;
+          g.rig.stand.z = 1.2;
+          g.rig.lookAt(g.door);
+          g.hands.look();
+          const c = g.hands.choices().find((x) => x.label === 'Shout-down Stairs');
+          c?.run();
+          return !!c;
+        });
+      }
+      await answers(1);
+      await skip(page, 'the paperwork', (g) => g.state === 'report');
+      assert.match(await page.locator('.incidents').innerText(), /beans on toast/);
+      await page.getByRole('button', { name: 'Put it on the fridge' }).click();
+      await page.getByRole('button', { name: /The fridge/ }).click();
+      await page.getByRole('heading', { name: 'Weekend' }).waitFor();
+      await page.getByRole('button', { name: /mustard cardigan is Mum/ }).waitFor();
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('j5mm-career-v1'))), oldHand);
     }),
 
     scenario('the graphics card goes to make a cup of tea', { skipTitle: 1, seed: 7 }, {}, async (page, problems) => {
