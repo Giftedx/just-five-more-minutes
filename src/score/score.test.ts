@@ -231,16 +231,17 @@ describe('Comedy facts (0-10)', () => {
       modemScream: true,
       oldestTrick: true,
       shrimpBurnt3: true,
+      rightBack: true,
     });
     const facts = comedyFacts(flags);
     for (const id of [
       'technicallyTrue', 'evidenceBased', 'archivist', 'doubleBereavement',
-      'modemScream', 'oldestTrick', 'shrimpBurnt3',
+      'modemScream', 'oldestTrick', 'shrimpBurnt3', 'rightBack',
     ] as const) {
       expect(facts).toContain(id);
       expect(COMEDY_NOTES[id].length).toBeGreaterThan(0);
     }
-    expect(scoreComedy(flags)).toBe(10); // 7 facts, capped
+    expect(scoreComedy(flags)).toBe(10); // 8 facts, capped
   });
 
   it('comedy score is 2 per fact capped at 10', () => {

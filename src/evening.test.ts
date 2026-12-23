@@ -3,7 +3,7 @@ import { Evening, type Cue, type EveningOpts, type Witness } from './evening';
 import { nightSpec } from './director/nights';
 import { SESSION_LENGTH, type ChoreId } from './director/director';
 import { MudwickSim } from './mmo/sim/sim';
-import { EXTRA, GIVEN, GRACE, OUTDOORS, THANKS, THROWN } from './dialogue/script';
+import { EXTRA, GIVEN, GRACE, OUTDOORS, READ_ALOUD, THANKS, THROWN } from './dialogue/script';
 import { computeScore } from './score/score';
 import { subjects } from './score/remarks';
 
@@ -67,6 +67,40 @@ describe('Evening', () => {
       return { ...playing, activity: 'away' };
     });
     expect(said.at(-1)!.text).toContain('not even AT the computer');
+  });
+
+  it('reads what he typed back to him, once', () => {
+    const e = evening(0);
+    e.noteSaid('mum is coming quick hide everything', 'mum');
+    const { said } = live(e, 130, (x) => {
+      if (x.t > 40 && x.t < 40.2) x.noteSaid('$& lol', 'plain');
+    });
+    const aloud = said.filter((s) => /I CAN read|Is that to me/.test(s.text));
+    expect(aloud.map((s) => s.text)).toEqual(["'mum is coming quick hide e…'. I CAN read, you know. I taught you."]);
+    // First the evidence, then the washing up.
+    expect(said[said.indexOf(aloud[0]!) + 1]).toMatchObject({ who: 'mum' });
+    expect(READ_ALOUD.plain[0]).toContain('{said}');
+  });
+
+  it('forgets what is not in front of her', () => {
+    const { said } = live(evening(1), 60, (x) => {
+      if (x.t < 0.2) x.noteSaid('brb', 'brb');
+      return { ...playing, activity: 'away' };
+    });
+    expect(said.some((s) => /RIGHT_BACK|right back/i.test(s.text))).toBe(false);
+  });
+
+  it('gives him the credit if he says he will be right back, and is', () => {
+    const back = (gap: number): boolean => {
+      const e = evening(0);
+      live(e, 20);
+      e.noteSaid('brb mum wants mugs', 'mum');
+      live(e, 20 + gap);
+      doChore(e, 'mugs');
+      return e.sessionData(new MudwickSim(1)).rightBack === true;
+    };
+    expect(back(20)).toBe(true);
+    expect(back(110)).toBe(false);
   });
 
   it('answers herself if he will not', () => {

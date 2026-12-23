@@ -3,17 +3,17 @@
  * interface, because by October 2004 it had stopped switching off.
  */
 import { icon, makeCanvas, type IconId } from '../mmo/client/art';
-import { drawActionLabel, type MumQuest } from '../mmo/client/client';
+import type { MumQuest } from '../mmo/client/client';
 import { drawText, textWidth, wrapText } from '../mmo/client/font';
-import { C, DIALOGUE_H, drawCross, drawDialogue, drawOptionMenu, optionMenuRect, type DialogueView } from '../mmo/client/ui';
+import { C, DIALOGUE_H, drawActionLabel, drawCross, drawDialogue, drawOptionMenu, optionMenuRect, type DialogueView, type Label } from '../mmo/client/ui';
 
-export interface RoomMenu { labels: readonly string[]; hover: number }
+export interface RoomMenu { labels: readonly Label[]; hover: number }
 
 export interface OverlayView {
   /** In the bedroom, as opposed to behind the glass. */
   inRoom: boolean;
   /** "Take Mug", and how many more things could be done to it. */
-  action: { label: string; more: number } | null;
+  action: (Label & { more: number }) | null;
   dialogue: DialogueView | null;
   menu: RoomMenu | null;
   dinnerIn: number | null;
@@ -102,7 +102,7 @@ export class Overlay {
         ctx.fillRect(cx - 1, cy - 1, 2, 2);
       }
       if (view.action && !view.menu) {
-        drawActionLabel(ctx, view.action.label, view.action.more > 0 ? ` / ${view.action.more} more option${view.action.more === 1 ? '' : 's'}` : '', 8, 8);
+        drawActionLabel(ctx, view.action, view.action.more, 8, 8);
       }
       if (view.dinnerIn !== null) this.drawList(view.overtime ? 'Extra' : 'Dinner', view.dinnerIn, view.quests);
     }

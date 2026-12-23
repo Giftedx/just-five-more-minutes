@@ -106,29 +106,73 @@ export function drawCross(ctx: Ctx, x: number, y: number, k: number, red: boolea
   ctx.lineWidth = 1;
 }
 
+// ----- what can be done to things ----------------------------------------------
+
+/** Yellow for people, orange for things that fit in a pocket, blue for everything bolted down. */
+export type Tone = 'npc' | 'item' | 'player';
+export interface Label { label: string; tone?: Tone | undefined; /** How hard it is, and what colour that should make him feel. */ level?: { is: number; you: number } | undefined }
+
+const TONES: Readonly<Record<Tone, string>> = { npc: C.yellow, item: '#ff9040', player: C.white };
+const levelText = (l: Label): string => (l.level ? ` (level-${l.level.is})` : '');
+export const labelWidth = (l: Label): number => textWidth(l.label + levelText(l)) + 3;
+
+/** White verb, coloured noun, and a warning. Returns where it stopped. */
+export function drawLabel(ctx: Ctx, l: Label, x: number, y: number, hot = false): number {
+  const put = (text: string, color: string): void => {
+    drawText(ctx, text, x, y, { color: hot && color === C.white ? C.yellow : color });
+    x += textWidth(text) + 1;
+  };
+  const [verb = '', ...rest] = l.label.split(' ');
+  // "here" is not a thing.
+  if (!rest.length || l.label === 'Walk here') {
+    put(l.label, C.white);
+    return x;
+  }
+  put(`${verb} `, C.white);
+  const [thing = '', target] = rest.join(' ').split(' -> ');
+  put(thing, l.tone ? TONES[l.tone] : C.cyan);
+  if (target) {
+    put(' -> ', C.white);
+    put(target, target === 'Mum' ? TONES.npc : C.cyan);
+  }
+  if (l.level) put(levelText(l), l.level.is > l.level.you + 3 ? C.red : l.level.is > l.level.you ? C.orange : l.level.is < l.level.you ? C.green : C.yellow);
+  return x;
+}
+
+/** "Attack Goblin (level-2) / 3 more options". The most important sentence in the world. */
+export function drawActionLabel(ctx: Ctx, l: Label, more: number, x: number, y: number): void {
+  x = drawLabel(ctx, l, x, y);
+  if (more > 0) drawText(ctx, ` / ${more} more option${more === 1 ? '' : 's'}`, x, y);
+}
+
+/** Black on cream, wherever the mouse has stopped. */
+export function drawTip(ctx: Ctx, lines: readonly string[], x: number, y: number, maxW: number, maxH: number): void {
+  const w = Math.max(...lines.map(textWidth)) + 8;
+  const h = lines.length * LINE_HEIGHT + 5;
+  const r: Rect = { x: Math.min(maxW - w - 2, Math.round(x)), y: Math.min(maxH - h - 2, Math.round(y)), w, h };
+  ctx.fillStyle = '#ffffa0';
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  bevel(ctx, r, '#000000', '#000000');
+  lines.forEach((line, i) => drawText(ctx, line, r.x + 4, r.y + 4 + i * LINE_HEIGHT, { color: '#000000', shadow: null }));
+}
+
 // ----- Choose Option -----------------------------------------------------------
 
 /** Where a right-click menu goes: under the cursor, but not off the edge. */
-export function optionMenuRect(labels: readonly string[], title: string, x: number, y: number, maxW: number, maxH: number): Rect {
-  const w = Math.max(textWidth(title), ...labels.map(textWidth)) + 12;
+export function optionMenuRect(labels: readonly Label[], title: string, x: number, y: number, maxW: number, maxH: number): Rect {
+  const w = Math.max(textWidth(title), ...labels.map(labelWidth)) + 9;
   const h = 17 + labels.length * 12;
   return { x: Math.max(2, Math.min(maxW - w - 2, Math.round(x - w / 2))), y: Math.max(2, Math.min(maxH - h - 2, Math.round(y))), w, h };
 }
 
-export function drawOptionMenu(ctx: Ctx, r: Rect, title: string, labels: readonly string[], hover: number): void {
+export function drawOptionMenu(ctx: Ctx, r: Rect, title: string, labels: readonly Label[], hover: number): void {
   ctx.fillStyle = '#5d5447';
   ctx.fillRect(r.x, r.y, r.w, r.h);
   ctx.fillStyle = '#000000';
   ctx.fillRect(r.x + 1, r.y + 1, r.w - 2, 12);
   bevel(ctx, r, '#000000', '#000000');
   drawText(ctx, title, r.x + 4, r.y + 4, { color: '#5d5447', shadow: null });
-  labels.forEach((label, i) => {
-    const y = r.y + 17 + i * 12;
-    const [verb = '', ...rest] = label.split(' ');
-    const hot = hover === i;
-    drawText(ctx, verb, r.x + 5, y, { color: hot ? C.yellow : C.white });
-    if (rest.length) drawText(ctx, rest.join(' '), r.x + 5 + textWidth(`${verb} `) + 1, y, { color: hot ? C.yellow : C.cyan });
-  });
+  labels.forEach((label, i) => void drawLabel(ctx, label, r.x + 5, r.y + 17 + i * 12, hover === i));
 }
 
 // ----- dialogue ------------------------------------------------------------------

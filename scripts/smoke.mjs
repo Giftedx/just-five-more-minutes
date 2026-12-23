@@ -170,6 +170,27 @@ try {
       await until(page, 'nothing to have happened, officer', (g) => g.rig.onScreen);
     }),
 
+    scenario('press Enter to say something', { skipTitle: 1, seed: 7, night: 1, t: 30 }, {}, async (page) => {
+      await until(page, 'the game', (g) => g?.rig.onScreen && g.rig.sit === 1 && !g.talk.current);
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('wave:we wanted a mumm');
+      await page.keyboard.press('Backspace');
+      assert.deepEqual(await read(page, (g) => [g.client.draft, g.rig.standing ?? !g.rig.seated]), ['wave:we wanted a mum', false], 'W is a letter');
+      await page.keyboard.press('Enter');
+      assert.deepEqual(await read(page, (g) => [g.client.typing, g.client.spoke.said.text, g.client.spoke.said.motion]), [false, 'we wanted a mum', 'wave']);
+      await skip(page, 'somebody to answer', (g) => g.client.chat.some((l) => l.who && l.who !== 'DanTheMan91'));
+      await skip(page, 'Mum to read it out', (g) => g.talk.current?.text.startsWith("'we wanted a mum'"));
+      await skip(page, 'her to finish', (g) => !g.talk.current && g.evening.mumAt === 'gone');
+      // The minimap is a map. It is also a button.
+      await read(page, (g) => { g.client.press('left'); g.client.movePointer(478, 70); g.client.press('left'); });
+      const from = await read(page, (g) => ({ at: g.client.sim.player.pos, to: g.client.sim.player.path.at(-1) }));
+      assert.ok(from.to, 'a flag on the minimap');
+      await skip(page, 'him to get there', (g) => g.client.sim.player.path.length === 0);
+      assert.deepEqual(await read(page, (g) => g.client.sim.player.pos), from.to);
+      await page.keyboard.press('w');
+      await until(page, 'W to be a leg again', (g) => !g.rig.seated);
+    }),
+
     scenario('right-click the bedroom', { skipTitle: 1, seed: 7 }, {}, async (page) => {
       await until(page, 'the game', (g) => g?.rig.onScreen);
       await page.keyboard.press('e');

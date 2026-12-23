@@ -138,6 +138,7 @@ export type SimEvent =
   | { type: 'gravestoneReclaimed'; itemCount: number }
   | { type: 'gravestoneLost'; itemCount: number }
   | { type: 'breadBought'; cost: number }
+  | { type: 'dropped'; item: ItemKind; count: number }
   | { type: 'loggedOut' }
   | { type: 'loggedIn' }
   | { type: 'ore'; star: boolean }
@@ -221,10 +222,14 @@ export type TileThing =
 export interface MenuOption {
   /** Shown in hover text / context menu, e.g. "Attack Goblin". */
   label: string;
+  /** A person, more or less. Their names come in yellow, and have a number after them. */
+  npc?: true;
+  level?: number;
   /** What invoking the option does. */
   act:
     | { kind: 'walk'; to: Point }
     | { kind: 'intent'; intent: Intent; approach: Point }
     | { kind: 'examine'; text: string }
+    | { kind: 'talk' }
     | { kind: 'none' };
 }

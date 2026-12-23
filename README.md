@@ -53,6 +53,9 @@ Each night ends with a **Household Incident Report**, marked in red. Friday ends
     <td align="center"><img src="docs/screenshots/plea.jpg" alt="Mudwick, mid-fight, as Mum shouts: DINNER! The bins are out, and so are your chances! The replies are: Just five more minutes, and: Coming." width="440"><br><sub>Worth a try</sub></td>
   </tr>
   <tr>
+    <td align="center" colspan="2"><img src="docs/screenshots/aloud.jpg" alt="Daniel has told Mudwick: brb my mum is coming. Mum, reflected in the glass behind him, reads it back: I CAN read, you know. I taught you. He is typing: she can READ." width="880"><br><sub>Mudwick has a chat box. Mum has her distance glasses on.</sub></td>
+  </tr>
+  <tr>
     <td align="center" colspan="2"><img src="docs/screenshots/weather.jpg" alt="The bedroom window on four evenings: broken cloud on Tuesday, rain on Wednesday, a red sky on Thursday with the curtains half shut, and a firework over the rooftops on Friday" width="880"><br><sub>Tuesday to Friday. High-resolution. No quests.</sub></td>
   </tr>
   <tr>
@@ -70,6 +73,7 @@ Each night ends with a **Household Incident Report**, marked in red. Friday ends
 | `E` | Stand up, sit down, pick up, put down |
 | `W` `A` `S` `D` | Walk, or change his mind about walking |
 | `Space` (hold) | Glance at the door |
+| `Enter` | Say something in Mudwick. People answer. So does Mum, who can read. |
 | `F` | `homework.doc` |
 | `1` to `4` | Answer your mother |
 | `Esc` | Pause. You can't pause gravy, but you can pause this. |
@@ -87,6 +91,8 @@ There are two worlds and no seam between them.
 **One mouse.** `src/world/gaze.ts` turns mouse movement into a cursor while he looks at the screen. Shove the cursor against the edge and, after a little resistance, the same movement turns his head. Look back and the cursor is already where he is looking.
 
 **One way of getting about.** Click on the carpet and there is a yellow cross; click on a sock and it is red. It is the same cross, drawn by the same function, in both worlds. `src/world/path.ts` finds the way round the bed.
+
+**One set of rules.** Mudwick is as it was in 2004. Click the minimap to walk there, put `wave:` in front of anything worth saying, follow a stranger until he complains. People are yellow, things are orange and furniture is blue, in Mudwick and in the bedroom. Goblins are level 2. Mum is level 126. What you type goes over your head in there and is read back to you out here.
 
 **One picture.** Mudwick is a 512×384 canvas used as the texture of a curved piece of glass. A shader in `src/world/crt.ts` keeps its pixels crisp up close and lets it look like a television from the door.
 
@@ -124,7 +130,7 @@ flowchart LR
 | `src/director/` | Timetable, the five night specs, chore tracking, Mum's suspicion |
 | `src/world/` | The bedroom, the camera, Mum, the monitor, things you can throw |
 | `src/mmo/sim/` | The Mudwick simulation: pure, seeded, tested |
-| `src/mmo/client/` | The Mudwick client: pixel font, sprites, minimap, menus |
+| `src/mmo/client/` | The Mudwick client: pixel font, sprites, minimap, menus, and what strangers say back |
 | `src/audio/` | Every sound, including one tune and an abridged 56k handshake |
 | `src/score/` | Report, week verdict, endings, the career file |
 | `src/ui/` | Paper (title, report, verdict) and the overlay |

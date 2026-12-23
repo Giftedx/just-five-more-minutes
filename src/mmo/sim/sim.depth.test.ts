@@ -240,6 +240,31 @@ describe('fishing and cooking', () => {
   });
 });
 
+describe('what the menu says about people', () => {
+  it('gives anybody with a face a colour, and anybody with a club a number', () => {
+    const sim = new MudwickSim(7);
+    const gob = sim.goblins.find((g) => g.tier === 'goblin')!;
+    expect(sim.optionsAt(gob.pos.x, gob.pos.y)[0]).toMatchObject({ label: 'Attack Goblin', npc: true, level: 2 });
+    const wyn = sim.optionsAt(TRADER_TILE.x, TRADER_TILE.y);
+    expect(wyn.map((o) => o.label)).toContain('Talk-to Trader Wyn');
+    expect(wyn[0]).toMatchObject({ npc: true });
+    expect(wyn[0]!.level).toBeUndefined();
+    expect(sim.optionsAt(OAK_TILES[0]!.x, OAK_TILES[0]!.y)[0]!.npc).toBeUndefined();
+  });
+});
+
+describe('dropping things', () => {
+  it('gets rid of the lot, which for burnt shrimp is the only way', () => {
+    const sim = new MudwickSim(7);
+    sim.player.inventory = ['shrimpBurnt', 'bread', 'shrimpBurnt'];
+    sim.drop('shrimpBurnt');
+    expect(sim.player.inventory).toEqual(['bread']);
+    expect(sim.drainEvents()).toContainEqual({ type: 'dropped', item: 'shrimpBurnt', count: 2 });
+    sim.drop('shrimpBurnt');
+    expect(sim.drainEvents()).toEqual([]);
+  });
+});
+
 describe('bread economy', () => {
   it('sells bread into the inventory for 3gp', () => {
     const sim = new MudwickSim(17);

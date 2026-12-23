@@ -139,10 +139,10 @@ function playerMaxHit(atkLevel: number): number {
   return Math.min(6, 2 + Math.floor((atkLevel - 1) / 2));
 }
 
-const TIER_STATS: Record<GoblinTier, { maxHp: number; maxHit: number; dropMin: number; dropMax: number; killXp: number }> = {
-  goblin: { maxHp: GOBLIN_MAX_HP, maxHit: 1, dropMin: GOBLIN_DROP_MIN, dropMax: GOBLIN_DROP_MAX, killXp: 12 },
-  hobgoblin: { maxHp: HOBGOBLIN_MAX_HP, maxHit: 2, dropMin: HOBGOBLIN_DROP_MIN, dropMax: HOBGOBLIN_DROP_MAX, killXp: 20 },
-  foreman: { maxHp: 9, maxHit: 1, dropMin: 80, dropMax: 120, killXp: 60 },
+const TIER_STATS: Record<GoblinTier, { maxHp: number; maxHit: number; dropMin: number; dropMax: number; killXp: number; level: number }> = {
+  goblin: { level: 2, maxHp: GOBLIN_MAX_HP, maxHit: 1, dropMin: GOBLIN_DROP_MIN, dropMax: GOBLIN_DROP_MAX, killXp: 12 },
+  hobgoblin: { level: 7, maxHp: HOBGOBLIN_MAX_HP, maxHit: 2, dropMin: HOBGOBLIN_DROP_MIN, dropMax: HOBGOBLIN_DROP_MAX, killXp: 20 },
+  foreman: { level: 13, maxHp: 9, maxHit: 1, dropMin: 80, dropMax: 120, killXp: 60 },
 };
 
 /** The kind of work "keep working" re-acquires while away. */
@@ -448,9 +448,10 @@ export class MudwickSim {
         ? this.player.pos
         : nearestApproach(this.player.pos, target, this.walkable);
 
+    const who: Pick<MenuOption, 'npc' | 'level'> = thing.kind === 'goblin' ? { npc: true, level: TIER_STATS[thing.goblin.tier].level } : thing.kind === 'trader' ? { npc: true } : {};
     const intentOpt = (label: string, intent: Intent, target: Point): void => {
       const approach = approachFor(target);
-      if (approach) out.push({ label, act: { kind: 'intent', intent, approach } });
+      if (approach) out.push({ label, ...who, act: { kind: 'intent', intent, approach } });
     };
 
     switch (thing.kind) {
@@ -476,6 +477,7 @@ export class MudwickSim {
         break;
       case 'trader':
         intentOpt('Trade Trader Wyn', { kind: 'trade' }, thing.pos);
+        out.push({ label: 'Talk-to Trader Wyn', ...who, act: { kind: 'talk' } });
         break;
       case 'bread':
         intentOpt('Eat Bread', { kind: 'eat' }, thing.pos);
@@ -510,7 +512,7 @@ export class MudwickSim {
     if (this.walkable(x, y)) {
       out.push({ label: 'Walk here', act: { kind: 'walk', to: { x, y } } });
     }
-    out.push({ label: `Examine ${thingName(thing)}`, act: { kind: 'examine', text: examineText(thing) } });
+    out.push({ label: `Examine ${thingName(thing)}`, ...who, act: { kind: 'examine', text: examineText(thing) } });
     out.push({ label: 'Cancel', act: { kind: 'none' } });
     return out;
   }
@@ -535,6 +537,7 @@ export class MudwickSim {
         this.commandIntent(opt.act.intent, opt.act.approach);
         break;
       case 'examine':
+      case 'talk':
       case 'none':
         break;
     }
@@ -642,6 +645,14 @@ export class MudwickSim {
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
     this.events.push({ type: 'eat' });
     return true;
+  }
+
+  /** On the ground, where it becomes somebody else's burnt shrimp. */
+  drop(kind: ItemKind): void {
+    const count = this.invCount(kind);
+    if (count === 0) return;
+    this.player.inventory = this.player.inventory.filter((i) => i !== kind);
+    this.events.push({ type: 'dropped', item: kind, count });
   }
 
   /**

@@ -6,6 +6,7 @@
 import { GEAR, gearById } from '../sim/gear';
 import { MAP_H, MAP_W, tileChar, TRADER_TILE } from '../sim/map';
 import { formatGp, levelOf, SKILL_NAMES, xpForLevel } from '../sim/osrs';
+import { bfsPath, chebyshev, nearestApproach } from '../sim/path';
 import { BREAD_PRICE, INVENTORY_SIZE, MudwickSim, type SimOpts } from '../sim/sim';
 import { MUM_ONLINE, type Activity } from '../../dialogue/script';
 import type { AwayPlan, ItemKind, MenuOption, MilestoneId, Point, SimEvent, SkillName, WorldEventKind } from '../sim/types';
@@ -13,12 +14,13 @@ import {
   cursorSprite, drawWaterGlints, GOBLIN_OUTFITS, hash, house, icon, makeCanvas, paintTerrain, person, PERSON_H,
   PERSON_W, PLAYER_OUTFIT, scenery, TILE_PX, WYN_OUTFIT, type Facing, type Outfit, type SceneryId, type Tool,
 } from './art';
+import { CHAT_MAX, clean, dress, STRANGERS, subjectOf, WYN_SAYS, type Said, type Subject } from './chat';
 import { drawText, LINE_HEIGHT, textWidth, wrapText } from './font';
-import { Crowd, type Gossip } from './people';
+import { Crowd, type Ghost, type Gossip } from './people';
 import { drawDisconnected, drawHomework, drawLogin, LOGIN_BUTTON, SCREEN_H, SCREEN_W } from './screens';
 import {
-  bevel, button, C, CROSS_MS, dialogueOptionAt, drawCross, drawDialogue, drawOptionMenu, inside, optionMenuRect, parchmentPanel, progressBar,
-  stonePanel, type DialogueView, type Rect,
+  bevel, button, C, CROSS_MS, dialogueOptionAt, drawActionLabel, drawCross, drawDialogue, drawOptionMenu, drawTip, inside, optionMenuRect, parchmentPanel,
+  progressBar, stonePanel, type DialogueView, type Label, type Rect,
 } from './ui';
 
 export { SCREEN_H, SCREEN_W };
@@ -30,6 +32,7 @@ const SIDE: Rect = { x: 368, y: 4, w: 140, h: 376 };
 const MAP_R = 48;
 const MAP_C = { x: SIDE.x + 84, y: SIDE.y + 54 };
 const TABS_Y = SIDE.y + 172;
+const MAP_K = 4;
 const PANEL: Rect = { x: SIDE.x + 4, y: TABS_Y + 24, w: SIDE.w - 8, h: SIDE.h - 200 };
 const SHOP: Rect = { x: 24, y: 14, w: 320, h: 244 };
 
@@ -97,7 +100,9 @@ interface ChatLine { text: string; color: string; who?: string }
 interface Tracked { from: Point; to: Point; facing: Facing; movedAt: number }
 interface Splat { target: string; damage: number; at: number }
 interface XpDrop { skill: SkillName; amount: number; at: number }
-interface Menu { rect: Rect; title: string; options: { label: string; run: () => void }[]; hover: number }
+/** Something that can be done, and doing it. */
+interface Deed extends Label { run: () => void }
+interface Menu { rect: Rect; title: string; options: Deed[]; hover: number }
 interface ShopRow { rect: Rect; label: string; disabled: boolean; run: () => void }
 
 export interface ClientOpts extends SimOpts {
@@ -134,6 +139,10 @@ export class MudwickClient {
   onSound: ((name: 'click' | 'confirm' | 'deny' | 'open') => void) | null = null;
   onReply: ((option: number) => void) | null = null;
   onLogin: (() => void) | null = null;
+  /** He has said something, to people who are not in the room. */
+  onSaid: ((text: string, about: Subject) => void) | null = null;
+  /** The keyboard is for talking, just now, and not for walking. */
+  typing = false;
 
   private readonly ctx: CanvasRenderingContext2D;
   private readonly speed: number;
@@ -159,6 +168,14 @@ export class MudwickClient {
   private mumTypesAt = 1200;
   private levelFlash = -Infinity;
   private cam = { x: 0, y: 0 };
+  private draft = '';
+  private spoke: { said: Said; at: number } | null = null;
+  private wyn: { said: Said; at: number } | null = null;
+  private wynSaid = 0;
+  /** Replies on their way down the phone line. */
+  private incoming: { at: number; say: () => { name: string; text: string } | null }[] = [];
+  private following: { ghost: Ghost; since: number; told: boolean } | null = null;
+  private tip: { lines: string[]; x: number; y: number } | null = null;
 
   constructor(opts: ClientOpts = {}) {
     this.sim = new MudwickSim(opts);
@@ -183,6 +200,7 @@ export class MudwickClient {
     if (this.screen !== 'game' || !sim.connected) return 'offline';
     if (sim.isInCombat()) return 'combat';
     if (this.shopOpen) return 'trade';
+    if ((this.typing && this.draft) || (this.spoke && this.now - this.spoke.at < 5000)) return 'chat';
     if (sim.player.path.length > 0) return 'walk';
     const kind = sim.player.intent?.kind;
     if (kind === 'chop' || kind === 'pick' || kind === 'mine' || kind === 'fish' || kind === 'cook' || kind === 'trade') return kind;
@@ -210,6 +228,94 @@ export class MudwickClient {
     this.pointer = null;
     this.menu = null;
     this.shopOpen = false;
+    this.typing = false;
+    this.following = null;
+  }
+
+  // ----- talking to people --------------------------------------------------------
+
+  /** Enter, or a click on the bottom line. Off again if he has nothing to say. */
+  talk(on = true): void {
+    this.typing = on && this.screen === 'game' && this.homework === null && !this.mumPlaying;
+    if (!this.typing) this.draft = '';
+  }
+
+  type(key: string): void {
+    if (this.draft.length < CHAT_MAX) this.draft += key;
+  }
+
+  erase(): void {
+    this.draft = this.draft.slice(0, -1);
+  }
+
+  send(): void {
+    const raw = this.draft.trim();
+    this.talk(false);
+    if (!raw) return;
+    if (!this.sim.connected) {
+      this.say('Nobody can hear you. The phone line is full of Carol.');
+      return;
+    }
+    const worn = dress(raw);
+    const seen = clean(worn.text);
+    if (!seen.text) return;
+    this.spoke = { said: { ...worn, text: seen.text }, at: this.now };
+    this.say(seen.text, C.blue, 'DanTheMan91');
+    if (seen.silly) this.say(`Mudwick has removed the word "${seen.silly}". There are children here.`);
+    this.incoming.push({ at: this.now + 1300 + hash(raw.length, Math.floor(this.now), 5) * 1400, say: () => this.crowd.answer(worn.text, this.now) });
+    if (seen.secret) this.incoming.push({ at: this.now + 4600, say: () => this.crowd.answer(worn.text, this.now) });
+    this.onSaid?.(seen.text, subjectOf(worn.text));
+  }
+
+  private deliver(): void {
+    const due = this.incoming.findIndex((m) => this.now >= m.at);
+    if (due < 0) return;
+    const [message] = this.incoming.splice(due, 1);
+    const said = this.sim.connected && !this.mumPlaying ? message!.say() : null;
+    if (said) this.say(said.text, C.blue, said.name);
+  }
+
+  private strangers(tile: Point): Deed[] {
+    const you = this.combatLevel;
+    return this.crowd.ghosts.filter((g) => g.pos.x === tile.x && g.pos.y === tile.y).flatMap((ghost) => {
+      const { level, examine, trade } = STRANGERS[ghost.name]!;
+      const who = { tone: 'player', level: { is: level, you } } as const;
+      return [
+        { label: `Trade-with ${ghost.name}`, ...who, run: () => {
+          this.say('Sending trade offer...');
+          this.incoming.push({ at: this.now + 1700, say: () => this.crowd.sayAs(ghost, trade, this.now) });
+        } },
+        { label: `Follow ${ghost.name}`, ...who, run: () => {
+          this.sim.player.intent = null;
+          this.following = { ghost, since: this.now, told: false };
+        } },
+        { label: `Examine ${ghost.name}`, ...who, run: () => this.say(examine) },
+      ];
+    });
+  }
+
+  /** At a respectful distance, for a disrespectful length of time. */
+  private tagAlong(): void {
+    const f = this.following;
+    if (!f) return;
+    const { player } = this.sim;
+    if (player.intent) {
+      this.following = null;
+      return;
+    }
+    if (chebyshev(player.pos, f.ghost.pos) > 1) {
+      const to = nearestApproach(player.pos, f.ghost.pos, this.sim.walkable);
+      if (to) this.sim.commandWalk(to);
+    }
+    if (f.told || this.now - f.since < 9000) return;
+    f.told = true;
+    const said = this.crowd.sayAs(f.ghost, STRANGERS[f.ghost.name]!.followed, this.now);
+    this.say(said.text, C.blue, said.name);
+  }
+
+  /** Two more than he deserves. */
+  private get combatLevel(): number {
+    return 2 + levelOf(this.sim.player.skills.attack);
   }
 
   // ----- time -------------------------------------------------------------------
@@ -226,6 +332,7 @@ export class MudwickClient {
         steps++;
         this.sim.step({ playerAway });
         this.crowd.tick();
+        this.tagAlong();
         this.lastTickAt = this.now - this.acc;
         this.trackEveryone();
       }
@@ -234,6 +341,7 @@ export class MudwickClient {
       if (this.mumPlaying) this.driveLikeMum();
       const heard = this.mumPlaying ? null : this.crowd.chatter(this.now, this.sim.worldEvent?.kind ?? null);
       if (heard && this.sim.connected) this.say(heard.text, C.blue, heard.name);
+      this.deliver();
       const due = this.rumours.findIndex((r) => this.now >= r.at);
       if (due >= 0) {
         const [rumour] = this.rumours.splice(due, 1);
@@ -317,6 +425,7 @@ export class MudwickClient {
       case 'gravestoneCreated': this.say(`Your ${e.itemCount} items are in a gravestone where you fell.`); break;
       case 'gravestoneReclaimed': this.say(`You reclaim ${e.itemCount} items from yourself.`); break;
       case 'gravestoneLost': this.say('Your gravestone crumbles. Someone is wearing your logs.'); break;
+      case 'dropped': this.say(`You drop the ${ITEM_NAMES[e.item].toLowerCase()}. ${e.item === 'shrimpBurnt' ? 'The ground looks away.' : 'Nobody saw.'}`); break;
       case 'breadBought': this.say('You buy bread. There is bread downstairs. It is free.'); break;
       case 'loggedOut': this.say('You have been disconnected.', '#8a1408'); break;
       case 'loggedIn': this.say('Reconnected. Nobody noticed you were gone. Steve noticed.', C.cyan); break;
@@ -421,6 +530,11 @@ export class MudwickClient {
         this.onReply?.(option + 1);
         return;
       }
+      // Click here to continue.
+      if (inside(CHAT, p.x, p.y)) {
+        this.onReply?.(0);
+        return;
+      }
     }
     if (this.screen === 'login') {
       if (inside(LOGIN_BUTTON, p.x, p.y)) this.onLogin?.();
@@ -436,6 +550,13 @@ export class MudwickClient {
       }
       if (button === 'left') return;
     }
+    if (inside(CHAT, p.x, p.y)) {
+      this.talk();
+      this.onSound?.('click');
+      return;
+    }
+    // He can stop talking whenever he likes, unless he is halfway through a word.
+    if (!this.draft) this.typing = false;
     if (inside(SIDE, p.x, p.y)) {
       this.pressSide(p.x, p.y, button);
       return;
@@ -448,7 +569,7 @@ export class MudwickClient {
     const tile = this.tileAt(p.x, p.y);
     if (button === 'right') {
       this.onSound?.('click');
-      this.openMenu(p.x, p.y, this.sim.optionsAt(tile.x, tile.y).map((o) => ({ label: o.label, run: () => this.choose(o) })));
+      this.openMenu(p.x, p.y, this.deedsAt(tile));
       return;
     }
     const option = this.sim.defaultOptionAt(tile.x, tile.y);
@@ -459,24 +580,59 @@ export class MudwickClient {
     }
   }
 
+  /** Everything on offer at a tile, best idea first, other people included. */
+  private deedsAt(tile: Point): Deed[] {
+    const deeds = this.sim.optionsAt(tile.x, tile.y).map((o): Deed => ({
+      label: o.label, tone: o.npc && 'npc', level: o.level ? { is: o.level, you: this.combatLevel } : undefined, run: () => this.choose(o),
+    }));
+    const people = this.strangers(tile);
+    if (people.length) deeds.splice(-2, 0, ...people);
+    return deeds;
+  }
+
   private choose(option: MenuOption): void {
     if (option.act.kind === 'none') return;
+    if (option.act.kind === 'talk') {
+      this.wyn = { said: dress(WYN_SAYS[this.wynSaid++ % WYN_SAYS.length]!), at: this.now };
+      this.say(this.wyn.said.text, C.blue, 'Trader Wyn');
+      this.onSound?.('click');
+      return;
+    }
     if (option.act.kind === 'examine') {
       this.say(option.act.text);
       this.onSound?.('click');
       return;
     }
+    this.following = null;
     const p = this.pointer;
     if (p) this.marker = { x: p.x + this.cam.x, y: p.y + this.cam.y, at: this.now, red: option.act.kind === 'intent' };
     this.sim.invoke(option);
     this.onSound?.('confirm');
   }
 
-  private openMenu(x: number, y: number, options: { label: string; run: () => void }[], title = 'Choose Option'): void {
-    this.menu = { title, options, hover: -1, rect: optionMenuRect(options.map((o) => o.label), title, x, y, SCREEN_W, SCREEN_H) };
+  private openMenu(x: number, y: number, options: Deed[], title = 'Choose Option'): void {
+    this.menu = { title, options, hover: -1, rect: optionMenuRect(options, title, x, y, SCREEN_W, SCREEN_H) };
+  }
+
+  /** The quickest way across Mudwick is to point at where you would rather be. */
+  private pressMap(x: number, y: number): void {
+    const me = this.place('player', this.sim.player.pos);
+    const to = { x: Math.floor((me.x + 12) / TILE_PX + (x - MAP_C.x) / MAP_K), y: Math.floor((me.y + 12) / TILE_PX + (y - MAP_C.y) / MAP_K) };
+    const spot = this.sim.walkable(to.x, to.y) && bfsPath(this.sim.player.pos, to, this.sim.walkable) ? to : nearestApproach(this.sim.player.pos, to, this.sim.walkable);
+    if (!spot || !this.sim.connected) {
+      this.onSound?.('deny');
+      return;
+    }
+    this.following = null;
+    this.sim.commandWalk(spot);
+    this.onSound?.('confirm');
   }
 
   private pressSide(x: number, y: number, button: 'left' | 'right'): void {
+    if (Math.hypot(x - MAP_C.x, y - MAP_C.y) < MAP_R) {
+      this.pressMap(x, y);
+      return;
+    }
     if (y >= TABS_Y && y < TABS_Y + 20) {
       const i = Math.floor((x - PANEL.x) / (PANEL.w / TABS.length));
       const tab = TABS[i];
@@ -500,9 +656,13 @@ export class MudwickClient {
       const item = slot === null ? undefined : this.packStacks()[slot];
       if (!item) return;
       const edible = item.kind === 'bread' || item.kind === 'shrimpCooked';
-      const eat = { label: `Eat ${ITEM_NAMES[item.kind]}`, run: () => this.eat(item.kind) };
-      const look = { label: `Examine ${ITEM_NAMES[item.kind]}`, run: () => this.say(ITEM_EXAMINE[item.kind]) };
-      if (button === 'right') this.openMenu(x, y, [...(edible ? [eat] : []), look, { label: 'Cancel', run: () => undefined }]);
+      const eat: Deed = { label: `Eat ${ITEM_NAMES[item.kind]}`, tone: 'item', run: () => this.eat(item.kind) };
+      const look: Deed = { label: `Examine ${ITEM_NAMES[item.kind]}`, tone: 'item', run: () => this.say(ITEM_EXAMINE[item.kind]) };
+      const drop: Deed = { label: `Drop ${ITEM_NAMES[item.kind]}`, tone: 'item', run: () => {
+        this.sim.drop(item.kind);
+        this.flush();
+      } };
+      if (button === 'right') this.openMenu(x, y, [...(edible ? [eat] : []), drop, look, { label: 'Cancel', run: () => undefined }]);
       else (edible ? eat : look).run();
       this.onSound?.('click');
     }
@@ -563,8 +723,10 @@ export class MudwickClient {
     this.drawWorld();
     this.drawSide();
     this.drawChat();
+    if (this.tip && !this.menu) drawTip(ctx, this.tip.lines, this.tip.x, this.tip.y, SCREEN_W, SCREEN_H);
+    this.tip = null;
     bevel(ctx, { x: VIEW.x - 1, y: VIEW.y - 1, w: VIEW.w + 2, h: VIEW.h + 2 }, '#17110a', '#6b5f4a');
-    if (this.menu) drawOptionMenu(ctx, this.menu.rect, this.menu.title, this.menu.options.map((o) => o.label), this.menu.hover);
+    if (this.menu) drawOptionMenu(ctx, this.menu.rect, this.menu.title, this.menu.options, this.menu.hover);
     this.drawCursor();
   }
 
@@ -750,8 +912,14 @@ export class MudwickClient {
     for (const g of this.crowd.ghosts) {
       if (!g.say) continue;
       const at = this.place(g.id, g.pos);
-      drawText(ctx, g.say, at.x + 12, at.y - 24, { align: 'center', color: C.yellow });
+      this.drawSaid(g.say, at.x + 12, at.y - 24, g.sayUntil - this.now);
     }
+    const overhead = (s: { said: Said; at: number } | null, x: number, y: number): void => {
+      if (s && this.now - s.at < 3600) this.drawSaid(s.said, x, y, 3600 - (this.now - s.at));
+    };
+    overhead(this.wyn, TRADER_TILE.x * TILE_PX + 12, TRADER_TILE.y * TILE_PX - 26);
+    const me = this.place('player', sim.player.pos);
+    overhead(this.spoke, me.x + 12, me.y - 24);
     if (this.now - this.levelFlash < 2600) {
       const at = this.place('player', sim.player.pos);
       const k = (this.now - this.levelFlash) / 2600;
@@ -764,6 +932,33 @@ export class MudwickClient {
       }
       ctx.globalAlpha = 1;
     }
+  }
+
+  /** Words over a head, in whatever they were told to wear. */
+  private drawSaid(said: Said, x: number, y: number, left: number): void {
+    const { ctx, now } = this;
+    const { text, motion } = said;
+    const color = said.blink && Math.floor(now / 300) % 2 ? said.blink : said.color;
+    if (motion === 'none') {
+      drawText(ctx, text, x, y, { align: 'center', color });
+      return;
+    }
+    const w = textWidth(text);
+    if (motion === 'scroll') {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x - 50, y - 2, 100, 14);
+      ctx.clip();
+      drawText(ctx, text, x + 50 - (1 - left / 3600) * (w + 100), y, { color });
+      ctx.restore();
+      return;
+    }
+    let cx = Math.round(x - w / 2);
+    [...text].forEach((c, i) => {
+      const dy = motion === 'wave' ? Math.sin(now / 130 - i * 0.7) * 3 : left > 2400 ? Math.sin(now / 24 + i * 9) * 2.4 : 0;
+      drawText(ctx, c, cx, y + dy, { color });
+      cx += textWidth(c) + 1;
+    });
   }
 
   private drawEventBanner(): void {
@@ -793,26 +988,30 @@ export class MudwickClient {
     }
   }
 
-  /** "Attack Goblin / 3 more options". The most important sentence in the world. */
   private drawActionText(): void {
     if (this.paper) {
-      drawActionLabel(this.ctx, this.paper, ' / 1 more option', VIEW.x + 6, VIEW.y + 6);
+      drawActionLabel(this.ctx, { label: this.paper }, 1, VIEW.x + 6, VIEW.y + 6);
       return;
     }
     const p = this.pointer;
     if (!p || !inside(VIEW, p.x, p.y) || this.shopOpen || this.menu || !this.sim.connected) return;
     const t = this.tileAt(p.x, p.y);
-    const options = this.sim.optionsAt(t.x, t.y);
-    const first = options[0];
-    if (!first) return;
-    const more = options.length - 2;
-    drawActionLabel(this.ctx, first.label, more > 0 ? ` / ${more} more option${more === 1 ? '' : 's'}` : '', VIEW.x + 6, VIEW.y + 6);
+    const deeds = this.deedsAt(t);
+    if (deeds[0]) drawActionLabel(this.ctx, deeds[0], deeds.length - 2, VIEW.x + 6, VIEW.y + 6);
   }
 
   private drawChat(): void {
     const { ctx } = this;
     if (this.dialogue) {
+      const { options, shown, text } = this.dialogue;
       drawDialogue(ctx, CHAT, this.dialogue);
+      if (!options.length && shown >= text.length) drawText(ctx, 'Click here to continue', CHAT.x + CHAT.w / 2, CHAT.y + CHAT.h - 14, { color: C.blue, shadow: null, align: 'center' });
+      // Whatever she is saying, he was halfway through saying something else.
+      if (this.typing) {
+        const strip: Rect = { x: CHAT.x, y: CHAT.y - 19, w: CHAT.w, h: 17 };
+        parchmentPanel(ctx, strip);
+        this.drawPrompt(strip.x + 8, strip.y + 5);
+      }
       return;
     }
     parchmentPanel(ctx, CHAT);
@@ -838,7 +1037,15 @@ export class MudwickClient {
     });
     ctx.fillStyle = '#8a744a';
     ctx.fillRect(CHAT.x + 6, CHAT.y + CHAT.h - 16, CHAT.w - 12, 1);
-    drawText(ctx, `DanTheMan91: *${Math.floor(this.now / 450) % 2 ? '|' : ''}`, CHAT.x + 8, CHAT.y + CHAT.h - 12, { color: C.ink, shadow: null });
+    this.drawPrompt(CHAT.x + 8, CHAT.y + CHAT.h - 12);
+  }
+
+  private drawPrompt(x: number, y: number): void {
+    const { ctx } = this;
+    drawText(ctx, 'DanTheMan91:', x, y, { color: C.ink, shadow: null });
+    const at = x + textWidth('DanTheMan91: ') + 1;
+    if (this.typing) drawText(ctx, `${this.draft}${Math.floor(this.now / 300) % 2 ? '*' : ''}`, at, y, { color: C.blue, shadow: null });
+    else drawText(ctx, 'Press Enter to say something', at, y, { color: '#8a744a', shadow: null });
   }
 
   private drawSide(): void {
@@ -910,7 +1117,7 @@ export class MudwickClient {
 
   private drawMinimap(): void {
     const { ctx, sim } = this;
-    const k = 4;
+    const k = MAP_K;
     if (!this.miniTerrain) {
       const [canvas, mini] = makeCanvas(MAP_W * k, MAP_H * k);
       mini.imageSmoothingEnabled = true;
@@ -954,6 +1161,15 @@ export class MudwickClient {
     dot(TRADER_TILE, '#4ce0ff');
     for (const g of this.crowd.ghosts) dot(g.pos, '#ffffff', 0);
     if (sim.gravestone) dot(sim.gravestone.pos, C.red);
+    const goal = sim.player.path[sim.player.path.length - 1];
+    if (goal) {
+      const x = Math.round(ox + (goal.x + 0.5) * k);
+      const y = Math.round(oy + (goal.y + 0.5) * k);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(x, y - 8, 1, 9);
+      ctx.fillStyle = C.red;
+      ctx.fillRect(x + 1, y - 8, 5, 4);
+    }
     dot(sim.player.pos, '#ffffff');
     const quarry = { x: 8, y: 25 };
     const flash = Math.floor(this.now / 250) % 2 === 0;
@@ -1022,7 +1238,12 @@ export class MudwickClient {
       drawText(ctx, SKILL_LABELS[skill], PANEL.x + 27, y + 1, { color: '#e8dcc0' });
       drawText(ctx, String(level), PANEL.x + PANEL.w - 7, y + 1, { align: 'right', color: C.yellow });
       const base = xpForLevel(level);
-      progressBar(ctx, { x: PANEL.x + 27, y: y + 11, w: PANEL.w - 34, h: 6 }, (xp - base) / Math.max(1, xpForLevel(level + 1) - base), '#3f9a3a');
+      const next = xpForLevel(level + 1);
+      progressBar(ctx, { x: PANEL.x + 27, y: y + 11, w: PANEL.w - 34, h: 6 }, (xp - base) / Math.max(1, next - base), '#3f9a3a');
+      const p = this.pointer;
+      if (p && inside({ x: PANEL.x, y: y - 3, w: PANEL.w, h: 24 }, p.x, p.y)) {
+        this.tip = { lines: [`${SKILL_LABELS[skill]} XP: ${formatGp(xp)}`, `Next level at: ${formatGp(next)}`, `Remainder: ${formatGp(next - xp)}`], x: p.x - 60, y: p.y + 18 };
+      }
       y += 24;
     }
     const total = SKILL_NAMES.reduce((sum, s) => sum + levelOf(sim.player.skills[s]), 0);
@@ -1105,17 +1326,4 @@ export class MudwickClient {
       }
     });
   }
-}
-
-/** White verb, coloured noun, white remainder. Used by both worlds. */
-export function drawActionLabel(ctx: CanvasRenderingContext2D, label: string, tail: string, x: number, y: number, noun: string = C.cyan): void {
-  const [verb = '', ...rest] = label.split(' ');
-  drawText(ctx, verb, x, y);
-  x += textWidth(`${verb} `) + 1;
-  if (rest.length) {
-    const name = rest.join(' ');
-    drawText(ctx, name, x, y, { color: noun });
-    x += textWidth(name) + 1;
-  }
-  if (tail) drawText(ctx, tail, x, y);
 }

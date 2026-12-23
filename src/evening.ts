@@ -10,7 +10,7 @@ import { Conversation, type Line, type MumMood } from './dialogue/conversation';
 import { exchangeFor, noticed, openerFor, reminderFor, repliesFor, retortFor } from './dialogue/converse';
 import {
   CAROL_CALL, DEATH_BARKS, DINNER, DOWNSTAIRS, EXTRA, FOUND_CARRYING, FOUND_DOING_IT, GIVEN, GOAL_BOUGHT, GRACE, HOLD_ON_CAROL, IGNORED, inWords, LAMP_ON, MISSING,
-  MODEM_BACK, OUTDOORS, PEELED, PHONE_RINGS, PLEA, PRE_EMPTED, SORRY_CAROL, STICKING, STICKING_AGAIN, STILL_CLICKING, THANKS, THROWN, type Activity, type InspectionState,
+  MODEM_BACK, OUTDOORS, PEELED, PHONE_RINGS, PLEA, PRE_EMPTED, READ_ALOUD, SORRY_CAROL, STICKING, STICKING_AGAIN, STILL_CLICKING, THANKS, THROWN, type Activity, type InspectionState,
 } from './dialogue/script';
 import type { MudwickSim } from './mmo/sim/sim';
 import type { GearId, WorldEventKind } from './mmo/sim/types';
@@ -66,6 +66,11 @@ const NOTE_REST = 11;
 /** Nobody hears "Dinner" through this much goblin. */
 const OBLIVIOUS = 0.45;
 const LAMP_AT = 210;
+/** How long what he said stays on the screen, and how much of it she bothers with. */
+const LEGIBLE = 75;
+const READS = 26;
+/** 'brb', as defined by the internet. */
+const RIGHT_BACK = 75;
 /** Seconds to answer "DINNER!", which is more than anybody else in the country gets. */
 const PLEA_TIME = 10;
 
@@ -125,6 +130,9 @@ export class Evening {
   private ignored = 0;
   private eventsStarted = 0;
   private lampOn = false;
+  /** The last thing he typed at anybody. */
+  private said: { text: string; about: keyof typeof READ_ALOUD; at: number } | null = null;
+  private brbAt = -Infinity;
   private inDanger = false;
   /**
    * After "DINNER!": waiting for an answer, hearing the verdict, or living
@@ -134,7 +142,7 @@ export class Evening {
   private over = false;
   private dinner: SessionData['dinner'];
   private inspectionFailed = false;
-  private readonly facts = { technicallyTrue: false, evidenceBased: false, archivist: false, modemScream: false, oldestTrick: false };
+  private readonly facts = { technicallyTrue: false, evidenceBased: false, archivist: false, modemScream: false, oldestTrick: false, rightBack: false };
 
   constructor(opts: EveningOpts) {
     this.spec = opts.spec;
@@ -203,6 +211,12 @@ export class Evening {
     this.seen = { ...this.seen, activity: on ? 'homework' : 'idle' };
   }
 
+  /** Said to Mudwick. Legible from the door. */
+  noteSaid(text: string, about: keyof typeof READ_ALOUD): void {
+    this.said = { text: text.length > READS ? `${text.slice(0, READS).trim()}…` : text, about, at: this.t };
+    if (/\b(?:brb|afk|bbl)\b/i.test(text)) this.brbAt = this.t;
+  }
+
   noteTrade(): void {
     this.lastTrade = this.t;
   }
@@ -253,6 +267,7 @@ export class Evening {
       else {
         this.director.noteChoreCompleted(e.chore);
         this.mum.onChoreCompleted();
+        if (this.t - this.brbAt < RIGHT_BACK) this.facts.rightBack = true;
         if (this.seen.inCombat || this.seen.hp <= 4) this.inDanger = true;
         this.cues.push({ type: 'choreDone', chore: e.chore });
         const dry = this.mum.tier >= 2;
@@ -414,7 +429,13 @@ export class Evening {
     }
     const invoice = reminderFor(night, lineId, this.weekDebt);
     say(openerFor(night, lineId, this.mum.tier >= 2));
+    const { said } = this;
+    // One thing at a time. The money comes first.
     if (invoice) lines.splice(lines.length - 1, 0, { who: 'mum', text: invoice, mood: 'dry', hold: 1.1 });
+    else if (said && !shouted && lineId !== 'inspect' && this.seen.activity !== 'away' && this.t - said.at < LEGIBLE && !this.spotted.has('read')) {
+      this.spotted.add('read');
+      lines.splice(lines.length - 1, 0, { who: 'mum', text: READ_ALOUD[said.about][night]!.replace('{said}', () => said.text), mood: 'amused', hold: 1.2 });
+    }
     this.talk.start(lines, { options: repliesFor(night, lineId), onAnswer: (option) => this.reply(lineId, option) });
   }
 

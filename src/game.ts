@@ -12,7 +12,7 @@ import { SESSION_LENGTH } from './director/director';
 import { NIGHTS, nightSpec, type NightSpec } from './director/nights';
 import { Evening, type Cue, type Witness } from './evening';
 import { MudwickClient } from './mmo/client/client';
-import { CROSS_MS, type DialogueView } from './mmo/client/ui';
+import { CROSS_MS, type DialogueView, type Label, type Tone } from './mmo/client/ui';
 import { gearById } from './mmo/sim/gear';
 import type { SimEvent } from './mmo/sim/types';
 import {
@@ -54,7 +54,7 @@ export interface GameOptions {
 }
 
 type State = 'title' | 'playing' | 'dinner' | 'report' | 'epilogue' | 'verdict';
-interface Choice { label: string; run: () => void }
+interface Choice extends Label { run: () => void }
 /** "Take Sock", from the far side of the room. */
 interface Errand {
   at: THREE.Vector3;
@@ -81,6 +81,8 @@ const LATE_FRIDAY = 'j5mm-late-friday';
 /** How long a boy looks at a screen that has gone off. */
 const STARE = 1.9;
 const AT_THE_DOOR = { x: -0.62, z: 1.42, yaw: -0.5, pitch: -0.17 } as const;
+/** 2004's idea of the hardest anybody could possibly be. */
+const MUM_LEVEL = { is: 126, you: 3 } as const;
 /** Friday, 21:52. Across the carpet towards the light. */
 const CREEP = [AT_THE_DOOR, { x: -0.3, z: 1 }, { x: 0.12, z: 0.62 }] as const;
 const DIGITS = ['Digit1', 'Digit2', 'Digit3', 'Digit4'] as const;
@@ -368,8 +370,12 @@ export class Game {
       if (this.menu) this.menu.hover = Math.max(0, Math.min(this.menu.choices.length - 1, this.menu.hover + Math.sign(e.deltaY)));
     });
     on<KeyboardEvent>(document, 'keydown', (e) => {
-      if (!this.playable || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.target instanceof HTMLInputElement) return;
+      if (!this.playable || e.ctrlKey || e.metaKey || e.target instanceof HTMLInputElement) return;
+      if (this.chat(e)) {
+        e.preventDefault();
+        return;
+      }
+      if (e.repeat || e.altKey) return;
       if (this.key(e.code)) e.preventDefault();
     });
     on<KeyboardEvent>(document, 'keyup', (e) => {
@@ -395,7 +401,8 @@ export class Game {
 
     const { client, rig, sound, clutter, stage } = this;
     client.onLogin = () => this.dial();
-    client.onReply = (option) => void this.talk.answer(option);
+    client.onReply = (option) => void (option ? this.talk.answer(option) : this.talk.hurry());
+    client.onSaid = (text, about) => this.evening.noteSaid(text, about);
     client.onSound = (name) => sound.mudwick(name);
     client.onEvents = (events) => this.report(events);
     rig.bounce = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1;
@@ -450,6 +457,22 @@ export class Game {
     choices[0]?.run();
   }
 
+  /** While he is talking to Mudwick, W is a letter. */
+  private chat(e: KeyboardEvent): boolean {
+    const { client, talk } = this;
+    // Mum does not stop him typing. Nothing stops him typing.
+    if (!client.typing || !this.rig.onScreen || (talk.options.length && /^\d$/.test(e.key)) || e.key.startsWith('Arrow')) return false;
+    this.sinceAct = 0;
+    if (e.key === 'Enter') {
+      if (e.repeat) return true;
+      client.send();
+    } else if (e.key === 'Backspace') client.erase();
+    else if (e.key.length === 1) client.type(e.key);
+    else return e.key === 'Dead';
+    this.sound.key();
+    return true;
+  }
+
   private key(code: string): boolean {
     this.sinceAct = 0;
     const answer = Math.max(DIGITS.indexOf(code as (typeof DIGITS)[number]), NUMPAD.indexOf(code as (typeof NUMPAD)[number]));
@@ -472,7 +495,11 @@ export class Game {
         return true;
       case 'KeyF': this.homework(); return true;
       case 'Space': this.rig.glance(true, this.glanceAt()); return true;
-      case 'Enter': this.talk.hurry(); return true;
+      case 'Enter':
+      case 'NumpadEnter':
+        if (this.rig.onScreen && this.rig.sit > 0.7) this.client.talk();
+        else this.talk.hurry();
+        return true;
       default: return false;
     }
   }
@@ -508,6 +535,7 @@ export class Game {
   private homework(): void {
     if (this.state !== 'playing' || !this.rig.seated || this.client.screen !== 'game') return;
     const on = this.client.homework === null;
+    this.client.talk(false);
     this.client.homework = on ? HOMEWORK_LINES[Math.min(this.essay++, HOMEWORK_LINES.length - 1)]! : null;
     this.evening.noteHomework(on);
     this.sound.key();
@@ -582,16 +610,16 @@ export class Game {
     const playing = this.state === 'playing';
     const { held } = this;
     /** If it is too far away, that is only a matter of walking. */
-    const offer = (label: string, run: () => void): void => {
+    const offer = (label: string, run: () => void, tone?: Tone): void => {
       const at = t!.spot.proxy.getWorldPosition(new THREE.Vector3());
-      out.push({ label, run: near ? run : () => this.go(at, run) });
+      out.push({ label, tone, run: near ? run : () => this.go(at, run) });
     };
     const computer = !this.rig.seated && (t?.spot.id === 'chair' || t?.spot.id === 'monitor');
     if (held && playing) {
       const target = t ? this.clutter.targets.find((x) => x.id === t.spot.id) : undefined;
-      if (target && !near && target.accepts === held.physical && target.id !== 'tray') out.push({ label: `Throw ${held.name} -> ${target.name}`, run: () => this.throwHeld(target) });
-      if (target) offer(`Put ${held.name} -> ${target.name}`, () => this.put(target));
-      else if (t?.spot.id === 'mum') out.push({ label: `Give ${held.name} -> Mum`, run: () => this.give(held) });
+      if (target && !near && target.accepts === held.physical && target.id !== 'tray') out.push({ label: `Throw ${held.name} -> ${target.name}`, tone: 'item', run: () => this.throwHeld(target) });
+      if (target) offer(`Put ${held.name} -> ${target.name}`, () => this.put(target), 'item');
+      else if (t?.spot.id === 'mum') out.push({ label: `Give ${held.name} -> Mum`, tone: 'item', run: () => this.give(held) });
       if (computer) offer('Sit-at Computer', () => this.sit());
     } else if (t && playing) {
       const { id } = t.spot;
@@ -599,14 +627,16 @@ export class Game {
       const tug = this.clutter.tugs.find((x) => x.id === id);
       const note = this.notes.list.find((n) => n.stuck && n.spot.id === id);
       if (note) offer('Peel-off Note', () => this.peel(note));
-      if (item) offer(`Take ${item.name}`, () => this.take(item));
+      if (item) offer(`Take ${item.name}`, () => this.take(item), 'item');
       else if (tug) offer(tug.physical === 'bed' ? 'Straighten Duvet' : 'Open Curtain', () => this.tug(tug));
       else if (computer) offer('Sit-at Computer', () => this.sit());
     }
     const { carpet } = this;
     if (carpet && playing) out.push({ label: 'Walk here', run: () => this.go(carpet, null) });
-    if (held && playing) out.push({ label: `${held.physical === 'mugs' ? 'Put-down' : 'Throw'} ${held.name}`, run: () => this.throwHeld(null) });
-    if (t) out.push({ label: `Examine ${t.spot.name}`, run: () => this.examine(t.spot.examine) });
+    if (held && playing) out.push({ label: `${held.physical === 'mugs' ? 'Put-down' : 'Throw'} ${held.name}`, tone: 'item', run: () => this.throwHeld(null) });
+    const mum = t?.spot.id === 'mum';
+    const tone = mum ? 'npc' : this.clutter.items.some((i) => i.id === t?.spot.id) ? 'item' : undefined;
+    if (t) out.push({ label: `Examine ${t.spot.name}`, tone, level: mum ? MUM_LEVEL : undefined, run: () => this.examine(t.spot.examine) });
     return out;
   }
 
@@ -1316,16 +1346,16 @@ export class Game {
         this.hints.sit -= dt;
         hint = this.hints.sit > 12
           ? [['Click', 'trees, flax, goblins'], ['Right-click', 'more options']]
-          : [['Space', 'look at the door'], ['F', 'homework.doc'], ['E', 'stand up']];
+          : [['Space', 'look at the door'], ['F', 'homework.doc'], ['Enter', 'chat'], ['E', 'stand up']];
       } else if (!rig.seated && this.spec.night === 0 && this.sinceAct > 3 && evening.choresDone === 0) {
         hint = [['Click', this.held ? 'where it goes' : 'walk there, pick it up'], ['Right-click', 'more options'], ['W A S D', 'walk']];
       }
     } else if (this.talk.options.length && this.view && !this.onGlass) hint = null;
     return {
       inRoom,
-      action: choices[0] ? { label: choices[0].label, more: choices.length - 1 } : null,
+      action: choices[0] ? { ...choices[0], more: choices.length - 1 } : null,
       dialogue: this.view && !this.onGlass && this.state !== 'report' ? this.view : null,
-      menu: this.menu ? { labels: this.menu.choices.map((c) => c.label), hover: this.menu.hover } : null,
+      menu: this.menu ? { labels: this.menu.choices, hover: this.menu.hover } : null,
       dinnerIn: this.state === 'playing' && this.clock ? evening.remaining : null,
       overtime: evening.overtime,
       quests: evening.list,

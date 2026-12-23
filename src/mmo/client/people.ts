@@ -6,6 +6,7 @@ import { Rng } from '../sim/rng';
 import { bfsPath } from '../sim/path';
 import type { Point, WorldEventKind } from '../sim/types';
 import type { Outfit, Tool } from './art';
+import { answerTo, calling, dress, STRANGERS, type Said } from './chat';
 
 export interface Ghost {
   id: string;
@@ -16,17 +17,18 @@ export interface Ghost {
   path: Point[];
   /** Tiles this one keeps returning to. */
   haunt: Point;
-  say: string | null;
+  say: Said | null;
   sayUntil: number;
   idleTicks: number;
 }
 
 const CHATTER: readonly string[] = [
-  'selling flax 3gp', 'free stuff pls', 'how do u sit', 'buying gf 100gp', 'dinner in 10 they said', 'wc lvl 4!!!',
-  'wyn scammed me', 'nice logs bro', 'lag??', 'brb chores', 'where is everyone from', 'im 14 btw', 'mum wants the phone',
+  'wave:selling flax 3gp', 'glow1:free stuff pls', 'how do u sit', 'buying gf 100gp', 'dinner in 10 they said', 'wc lvl 4!!!',
+  'wyn scammed me', 'nice logs bro', 'shake:LAG', 'brb chores', 'where is everyone from', 'im 14 btw', 'mum wants the phone',
   'just 5 more mins', 'is it true u can trim armour', 'my brother is on after this', 'whats a hob goblin', 'can i have ur stuff if u quit',
-  'its a school night', 'who else has homework', 'my hand hurts', 'noob', 'ur a noob', 'no u', 'is the well a quest', 'one sec',
-  'my dad says this is a phase', 'gtg tea', 'do the houses open', 'soon. they said soon', 'doubling money trade me', 'nice sword (real)',
+  'its a school night', 'who else has homework', 'my hand hurts', 'red:noob', 'cyan:ur a noob', 'no u', 'is the well a quest', 'one sec',
+  'my dad says this is a phase', 'gtg tea', 'do the houses open', 'soon. they said soon', 'doubling money trade me', 'nice sword (real)', 'put wave: before ur words its so cool',
+  'scroll:this message will keep going for as long as i want', 'press enter to talk. or dont', 'if u say ur password it comes out as ****',
 ];
 
 const EVENT_CHATTER: Readonly<Record<WorldEventKind, readonly string[]>> = {
@@ -99,8 +101,12 @@ export class Crowd {
     this.nextChatAt = now + (event ? 2600 : 5200) + this.rng.int(0, 4200);
     const g = this.ghosts[this.rng.int(0, this.ghosts.length - 1)]!;
     const own = g.name === 'derek_h' ? DEREK : g.name === 'candle_carol' ? CAROL : null;
-    const pool = own ?? (event ? EVENT_CHATTER[event] : CHATTER);
-    return this.speak(g, pool[this.rng.int(0, pool.length - 1)]!, now);
+    // An event has a few good lines in it. After that it is back to flax.
+    const fresh = [own ?? [], own || !event ? [] : EVENT_CHATTER[event], own ? [] : CHATTER].map((p) => p.filter((l) => !this.told.includes(l))).find((p) => p.length);
+    if (!fresh) return null;
+    const text = fresh[this.rng.int(0, fresh.length - 1)]!;
+    this.told.push(text);
+    return this.speak(g, text, now);
   }
 
   /** A new angle on an old story, never the same one twice running. */
@@ -120,9 +126,28 @@ export class Crowd {
     return g ? this.speak(g, text, now) : null;
   }
 
+  /** Somebody has been spoken to. Whether they answer is up to them. */
+  answer(raw: string, now: number): { name: string; text: string } | null {
+    const wanted = this.ghosts.find((g) => g.name === calling(raw));
+    const called = wanted && STRANGERS[wanted.name]!.called;
+    if (wanted && called && !this.told.includes(called)) {
+      this.told.push(called);
+      return this.speak(wanted, called, now);
+    }
+    const text = answerTo(raw, new Set(this.told), this.rng);
+    if (!text) return null;
+    this.told.push(text);
+    return wanted ? this.speak(wanted, text, now) : this.react(text, now);
+  }
+
+  /** One particular person, on one particular subject. */
+  sayAs(g: Ghost, text: string, now: number): { name: string; text: string } {
+    return this.speak(g, text, now);
+  }
+
   private speak(g: Ghost, text: string, now: number): { name: string; text: string } {
-    g.say = text;
+    g.say = dress(text);
     g.sayUntil = now + 3600;
-    return { name: g.name, text };
+    return { name: g.name, text: g.say.text };
   }
 }

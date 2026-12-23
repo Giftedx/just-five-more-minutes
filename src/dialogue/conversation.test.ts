@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Conversation, type Line } from './conversation';
 import { epilogueScript, exchangeFor, noticed, reminderFor, repliesFor, retortFor, type Scene } from './converse';
-import { AGAIN, BLACK_GLASS, CAROL_CALL, DEATH_BARKS, EXTRA, FOUND_CARRYING, FOUND_DOING_IT, GIVEN, HOMEWORK_LINES, IN_HAND, INSPECTION_AGAIN, INSPECTION_RETORTS, LIE_REMINDER, MISSING, NOT_COMBAT, NOTES, NOTICED, OUTDOORS, PEELED, PLEA, PRE_EMPTED, SCRIPT, STICKING, STICKING_AGAIN, THANKS, THROWN } from './script';
+import { AGAIN, BLACK_GLASS, CAROL_CALL, DEATH_BARKS, EXTRA, FOUND_CARRYING, FOUND_DOING_IT, GIVEN, HOMEWORK_LINES, IN_HAND, INSPECTION_AGAIN, INSPECTION_RETORTS, LIE_REMINDER, MISSING, NOT_COMBAT, NOTES, NOTICED, OUTDOORS, PEELED, PLEA, PRE_EMPTED, READ_ALOUD, SCRIPT, STICKING, STICKING_AGAIN, THANKS, THROWN } from './script';
 import type { LineId } from '../director/director';
 
 const run = (c: Conversation, seconds: number): void => {
@@ -145,9 +145,10 @@ describe('the script', () => {
     const spoken = [...STICKING.flat(), ...STICKING_AGAIN, ...PEELED.flat(), ...Object.values(NOTICED).flat(), ...AGAIN.flat(), ...LIE_REMINDER.slice(1), ...DEATH_BARKS.flat(),
       ...PRE_EMPTED, ...FOUND_CARRYING, ...FOUND_DOING_IT, ...THANKS.flatMap((n) => Object.values(n).flat()), ...EXTRA.flatMap((n) => Object.values(n).flat() as string[]), ...OUTDOORS, ...Object.values(GIVEN).flat(), ...THROWN.flat(), ...Object.values(IN_HAND), ...Object.values(MISSING), ...BLACK_GLASS,
       ...Object.values(NOT_COMBAT).flat(2), ...[INSPECTION_RETORTS, INSPECTION_AGAIN].flatMap((t) => Object.values(t).flat())];
+    for (const text of Object.values(READ_ALOUD).flat()) expect(text.replace('{said}', 'w'.repeat(27)).length, text).toBeLessThan(125);
     for (const text of spoken) expect(text.length, text).toBeLessThan(125);
     expect(new Set(spoken).size).toBe(spoken.length);
-    for (const list of [STICKING, STICKING_AGAIN, BLACK_GLASS, AGAIN, LIE_REMINDER, DEATH_BARKS, PEELED, THANKS, PRE_EMPTED, FOUND_CARRYING, FOUND_DOING_IT, EXTRA, OUTDOORS, THROWN, ...Object.values(GIVEN)]) expect(list).toHaveLength(5);
+    for (const list of [STICKING, STICKING_AGAIN, BLACK_GLASS, AGAIN, LIE_REMINDER, DEATH_BARKS, PEELED, THANKS, PRE_EMPTED, FOUND_CARRYING, FOUND_DOING_IT, EXTRA, OUTDOORS, THROWN, ...Object.values(READ_ALOUD), ...Object.values(GIVEN)]) expect(list).toHaveLength(5);
     for (const note of Object.values(NOTES)) {
       expect(note).toHaveLength(3);
       for (const line of note) expect(line.length, line).toBeLessThan(24);

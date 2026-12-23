@@ -352,7 +352,7 @@ export const SCRIPT: readonly NightScript[] = [MONDAY, TUESDAY, WEDNESDAY, THURS
 
 /** What the avatar is visibly doing while Daniel claims otherwise. */
 export type Activity =
-  | 'combat' | 'chop' | 'fish' | 'cook' | 'pick' | 'mine' | 'trade' | 'walk' | 'idle'
+  | 'combat' | 'chop' | 'fish' | 'cook' | 'pick' | 'mine' | 'trade' | 'chat' | 'walk' | 'idle'
   | 'offline' | 'homework' | 'away';
 
 /** "I'm in combat!", he said, picking flowers. */
@@ -386,6 +386,11 @@ export const NOT_COMBAT: Readonly<Record<Exclude<Activity, 'combat'>, readonly (
     ["You're shopping.", "That's still a shop, Daniel. I've BEEN in shops."],
     ["That's a till.", "Is it the sales? Then I might believe you."],
     ["You're talking to a man about a jumper.", "Is he armed, this shopkeeper?"],
+  ],
+  chat: [
+    ["You're chatting. There's words coming out of his head.", "Still nattering. You get that from Carol."],
+    ["You're having a conversation, love. With somebody called steve.", "And how IS steve?"],
+    ["I know what typing looks like. I did it for nine years.", "Eighty words a minute, and not one of them's a Tudor."],
   ],
   walk: [
     ["You're going for a walk. Lovely. Now do one up here.", "You're walking the other way now. That's just a longer walk."],
@@ -565,6 +570,41 @@ export const FOUND_DOING_IT: readonly string[] = [
   "Fourteen stairs, to say '{thing}'. And you've got it. I'm not even cross. I'm just puffed.",
   "I came up to shout about {thing}. I'd taken the breath and everything. …I'll use it on the quiche.",
 ];
+
+/**
+ * The door is behind him and to the left, and her distance glasses are on.
+ * What he has been typing, read back to him in his mother's voice.
+ */
+export const READ_ALOUD: Readonly<Record<'mum' | 'brb' | 'rude' | 'plain', readonly string[]>> = {
+  mum: [
+    "'{said}'. I CAN read, you know. I taught you.",
+    "'{said}'. Oh, I've made the news, have I?",
+    "'{said}'. Tell them I say hello. Go on. H, E, L…",
+    "'{said}'. That's about me, that is. That's going at the front of the list.",
+    "'{said}'. Now tell them I've got a quiche in.",
+  ],
+  brb: [
+    "What's 'B, R, B'? …'Be right back'. From WHERE? You've not been anywhere.",
+    "You've told THEM you'll be right back. You've never once told me.",
+    "'Be right back', it says. Good. Off you go. I'll mind your goblin.",
+    "'{said}', it says. I've been timing it. You haven't gone yet.",
+    "'{said}'. That's more notice than anybody else has had off you all week.",
+  ],
+  rude: [
+    "What's all the stars? …What were they BEFORE they were stars, Daniel?",
+    "It's put stars over your language. The GOBLINS have got standards.",
+    "Little stars. I know exactly how many letters that is, love.",
+    "It's starred that out. I've put it on the list. In full.",
+    "No stars while the Hendersons are here, please. Derek's a governor.",
+  ],
+  plain: [
+    "'{said}'. …Is that to me, or to the goblin?",
+    "'{said}'. So THAT'S what you all talk about. I'd thought football.",
+    "'{said}'. I'm reading that one out to Carol. She'll want it on a cushion.",
+    "'{said}'. I've written that down. I don't know what it's evidence of yet.",
+    "'{said}'. If the Hendersons ask, that's French.",
+  ],
+};
 
 // ----- in writing ----------------------------------------------------------------
 

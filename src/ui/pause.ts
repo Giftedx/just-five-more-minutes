@@ -9,6 +9,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['W A S D', 'walk'],
   ['Right-click', 'examine absolutely anything'],
   ['Space', 'glance at the door'],
+  ['Enter', 'say something in Mudwick'],
   ['F', 'homework.doc'],
   ['1 2 3 4', 'answer your mother'],
 ];
