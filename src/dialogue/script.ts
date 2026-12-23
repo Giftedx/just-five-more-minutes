@@ -658,6 +658,18 @@ export const DOWNSTAIRS: readonly (readonly string[])[] = [
   ["Where's the big plate? The one we don't use!", "Nobody touch the good hand soap!"],
 ];
 
+/**
+ * She can hear Mudwick through the kitchen ceiling, every night, and she is
+ * only human. Tuesday onwards. This is a clue.
+ */
+export const HUMMING: readonly (string | null)[] = [
+  null,
+  'Downstairs, somebody is humming. You nearly know it.',
+  'Downstairs, somebody is humming the Mudwick music. It does not go like that.',
+  'Downstairs, somebody is humming the Mudwick music. They have got the hard bit right.',
+  'Downstairs, somebody is humming the Mudwick music. All of it. In time.',
+];
+
 /** The weather, relayed from the kitchen window to a boy with a window. */
 export const OUTDOORS: readonly string[] = [
   "It's a beautiful evening out there! I'm only telling you because you won't check!",
@@ -833,6 +845,8 @@ export interface Dinner {
   time: string;
   /** "Coming!" */
   coming: string;
+  /** He was at the door before she had called him. This has not come up before. */
+  early: string;
   /** He said nothing at all. */
   silence: string;
 }
@@ -843,6 +857,7 @@ export const EXTRA: readonly Dinner[] = [
     none: ['Five.', '…Minutes?', 'Four.'],
     time: "That's time! And don't say 'one sec', I'm holding a ladle!",
     coming: '…Coming? Just like that? …Have you got a temperature?',
+    early: "…Daniel? I haven't CALLED you yet! …What's on fire?",
     silence: "That's all right. I'll tell your dinner you're thinking about it.",
   },
   {
@@ -851,6 +866,7 @@ export const EXTRA: readonly Dinner[] = [
     none: ['You can have five.', 'Five MINUTES?', "Five sausages. They're on the table. They're not getting any warmer."],
     time: "DING! That was the microwave! It was also you!",
     coming: "First time of asking! I'm putting that on the calendar. In pen.",
+    early: "Who's that on my stairs?! …You? On your OWN? …What have you broken?",
     silence: "No answer. I'll put him out with the bins, then.",
   },
   {
@@ -858,6 +874,7 @@ export const EXTRA: readonly Dinner[] = [
     some: "I asked Carol. She said five minutes. She's soft. {n} seconds.",
     none: ["Carol, he wants five more minutes. …I know. …No, I KNOW.", "Is that a yes?", "She's laughing, love. It's quite a loud laugh."],
     time: 'Time! Carol counted it down with me! From HULL!',
+    early: "Carol, he's come down by himself. …No, nobody called him. …I KNOW. …I'll feel his forehead.",
     coming: "Carol, he said 'coming'! …No, he did! …She wants to hear it for herself.",
     silence: "I'll eat yours, then. I'll eat it DOWN THE PHONE.",
   },
@@ -867,6 +884,7 @@ export const EXTRA: readonly Dinner[] = [
     none: ["That's on the list. Page nine. 'Will ask for five more minutes'.", "What's page ten?", "'Was told no'."],
     time: "Time! You're the only thing left on here! I've got my pen out!",
     coming: '…Oh. I had a whole speech ready. It had a second page.',
+    early: "You're early! There isn't a BOX for early! …I'll have to draw one!",
     silence: "Silence. That's page eleven.",
   },
   {
@@ -874,6 +892,7 @@ export const EXTRA: readonly Dinner[] = [
     some: "Janet's found something to say about the curtains. That'll be {n} seconds.",
     none: ["Daniel. Derek Henderson has tucked his napkin in.", "…Four more minutes?", "He's looking at the quiche, love. I can't hold him."],
     time: "TIME! Derek's started on the breadsticks! Come DOWN!",
+    early: "He's come down by HIMSELF! …Nobody look at him, Derek, he'll go back up!",
     coming: "There he is! That's my lad! …That's him, Janet, that's the one I mean!",
     silence: "He's just washing his hands! He's VERY thorough! …DANIEL!",
   },

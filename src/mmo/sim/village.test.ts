@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { wrapText } from '../client/font';
 import { GEAR } from './gear';
 import { FOREMAN_TILE, ROCK_TILES, SPAWN_TILE } from './map';
 import { bfsPath, nearestApproach } from './path';
@@ -36,6 +37,10 @@ describe('gear', () => {
     expect(sim.buyGear('sword')).toBe(false);
     expect(sim.milestones).toContain('goalBought');
     expect(sim.player.coins).toBe(1000 - 380 - 260);
+  });
+
+  it('is described in full, on the one line the shop has for it', () => {
+    for (const g of GEAR) expect(wrapText(g.pitch, 122), g.pitch).toHaveLength(1);
   });
 
   it('refuses credit', () => {

@@ -40,6 +40,12 @@ export const TAKEAWAY = {
 } as const;
 
 const MAP_K = 4;
+const PACK_FULL: readonly string[] = [
+  "You can't carry any more. This is the only place you've noticed.",
+  'Still full. Trader Wyn buys things. It is his entire personality.',
+  'There is no room. The flax is sitting on your knee.',
+  'Your pack is full. You could always throw it on the floor, like upstairs.',
+];
 const PANEL: Rect = { x: SIDE.x + 4, y: TABS_Y + 24, w: SIDE.w - 8, h: SIDE.h - 200 };
 const SHOP: Rect = { x: 24, y: 14, w: 320, h: 244 };
 
@@ -165,6 +171,7 @@ export class MudwickClient {
   private menu: Menu | null = null;
   private shopOpen = false;
   private shopRows: ShopRow[] = [];
+  private fullUp = 0;
   private tracked = new Map<string, Tracked>();
   private splats: Splat[] = [];
   private xpDrops: XpDrop[] = [];
@@ -423,7 +430,9 @@ export class MudwickClient {
       case 'eat': this.say('You eat it. Your wounds politely close.'); break;
       case 'trade': this.say(`Sold ${e.sold} x ${ITEM_NAMES[e.item].toLowerCase()} for ${e.gained}gp.`); break;
       case 'openTrade': this.shopOpen = this.pointer !== null; this.menu = null; this.onSound?.('open'); break;
-      case 'invFull': this.say("You can't carry any more. This is the only place you've noticed."); break;
+      case 'invFull':
+        if (!PACK_FULL.includes(this.chat.at(-1)?.text ?? '')) this.say(PACK_FULL[this.fullUp++ % PACK_FULL.length]!);
+        break;
       case 'objectiveHit': this.say('MAX CASH STACK. There is no more gold. You have the gold.', '#8a1408'); break;
       case 'allSkills99': this.say('Level 99 in everything. Mum will want to know why not 100.', '#8a1408'); break;
       case 'levelUp':

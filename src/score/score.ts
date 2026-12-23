@@ -58,7 +58,7 @@ export interface SessionData {
   /** Typed 'brb', and then was. */
   rightBack?: boolean;
   /** What he said when it was time, and how that went. Nothing, if he was already up. */
-  dinner?: 'coming' | 'granted' | 'refused' | undefined;
+  dinner?: 'early' | 'coming' | 'granted' | 'refused' | undefined;
 }
 
 export type ComedyFactId =
@@ -77,6 +77,7 @@ export type ComedyFactId =
   | 'oldestTrick'
   | 'shrimpBurnt3'
   | 'rightBack'
+  | 'early'
   | 'coming'
   | 'granted'
   | 'refused';
@@ -97,6 +98,7 @@ export const COMEDY_NOTES: Readonly<Record<ComedyFactId, string>> = {
   oldestTrick: 'Flipped to homework.doc at speed. The oldest trick, executed adequately.',
   shrimpBurnt3: 'Cremated three consecutive shrimp. The campfire has filed a complaint.',
   rightBack: "Told the internet 'brb', did a chore, and was right back. The internet has asked for proof.",
+  early: 'Came down before he was called. Mum had to have a little sit on the bottom stair.',
   coming: 'Came down the first time he was called. The table had not been laid. Nobody was ready.',
   granted: 'Asked for five more minutes. Was given seconds. Spent them on a goblin.',
   refused: 'Asked for five more minutes. Did not get five more minutes. Will ask again tomorrow.',

@@ -92,6 +92,8 @@ There are two worlds and no seam between them.
 
 **One conversation.** What Mum says is on the glass, over Mudwick's own chat box, for as long as that is where he is looking. When he gets up in the middle of it, the same sheet of paper lifts off the screen and comes with him, along with the dinner clock and the cursor. `src/ui/sheet.ts` works out where the chat box is on the window in each frame. A browser check films it and fails if the paper ever jumps or goes missing.
 
+**One tune.** Mudwick only has the one, so it is arranged four ways, in a different key for different nights (`src/audio/tune.ts`), and it steps back while anybody is talking. It also goes through the kitchen ceiling. From Tuesday, somebody downstairs is humming along, wrongly at first. This is a clue.
+
 **One way of getting about.** Click on the carpet and there is a yellow cross; click on a sock and it is red. It is the same cross, drawn by the same function, in both worlds. `src/world/path.ts` finds the way round the bed.
 
 **One set of rules.** Mudwick is as it was in 2004. Click the minimap to walk there, put `wave:` in front of anything worth saying, follow a stranger until he complains. People are yellow, things are orange and furniture is blue, in Mudwick and in the bedroom. Goblins are level 2. Mum is level 126. What you type goes over your head in there and is read back to you out here.

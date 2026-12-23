@@ -34,6 +34,8 @@ export type Cue =
   /** Pressed on to the monitor, with a thumb. */
   | { type: 'note'; chore: ChoreId; physical: PhysicalChore['id'] }
   | { type: 'lamp' }
+  /** She has had that tune through the ceiling all week. */
+  | { type: 'hum' }
   | { type: 'dinner' };
 
 /** What is going on up there, right now. */
@@ -56,6 +58,9 @@ const INSPECTION_LEAD = 3.2;
 /** How long she gives a request before it goes in writing. */
 const NOTE_AFTER = 66;
 const NOTES_A_NIGHT = 2;
+/** Late enough to have caught it off him; early enough to finish. */
+const HUM_FROM = 132;
+const HUM_ROOM = 14;
 /** Stairs, then carpet. */
 const NOTE_LEAD = 2.4;
 const NOTE_WALK = 3.1;
@@ -141,6 +146,8 @@ export class Evening {
   private extra: { phase: 'asked' | 'told' | 'granted'; left: number } | null = null;
   private over = false;
   private dinner: SessionData['dinner'];
+  /** When she started. */
+  private hummed = -Infinity;
   private inspectionFailed = false;
   private readonly facts = { technicallyTrue: false, evidenceBased: false, archivist: false, modemScream: false, oldestTrick: false, rightBack: false };
 
@@ -349,6 +356,18 @@ export class Evening {
     this.talk.start([line], { options: PLEA, onAnswer: (option) => this.plead(option) });
   }
 
+  /** The last minute, once she has said so. The door is right there. */
+  get dinnerSoon(): boolean {
+    return !this.ended && !this.extra && this.t > WARN_AT && this.mumAt === 'gone';
+  }
+
+  /** Nobody has asked him to. She will want to know why. */
+  comeDown(): void {
+    if (!this.dinnerSoon) return;
+    this.dinner = 'early';
+    this.serve(this.shout(EXTRA[this.spec.night]!.early, 'shocked'));
+  }
+
   private shout(text: string, mood: MumMood): Line {
     return { who: 'mum', text, mood, offstage: true, hold: 2.4 };
   }
@@ -545,6 +564,12 @@ export class Evening {
     const quiet: readonly [number, number] = spec.beats.phone ? [166, 222] : [72, 150];
     // She has looked out of the window. She waits for it to do something first.
     if (t >= (spec.night === 4 ? 212 : 100) && t < WARN_AT - 6 && t > this.barkedAt + 14) this.bark('outdoors', OUTDOORS[spec.night]!, spec.night === 4 ? 'shocked' : 'warm');
+    if (t < this.hummed + HUM_ROOM) return;
+    if (this.hummed < 0 && spec.night > 0 && t >= HUM_FROM && t < WARN_AT - HUM_ROOM && t > this.barkedAt + 5 && this.director.nextLineIn > HUM_ROOM) {
+      this.hummed = t;
+      this.cues.push({ type: 'hum' });
+      return;
+    }
     if (t >= quiet[0] && t < quiet[0] + 24) this.bark('down0', this.missing ?? DOWNSTAIRS[spec.night]![0]!, this.missing ? 'shocked' : 'warm');
     if (t >= quiet[1] && t < quiet[1] + 24) this.bark('down1', DOWNSTAIRS[spec.night]![1]!, 'warm');
     if (t >= WARN_AT + 28 && t < SESSION_LENGTH - 8 && seen.activity !== 'away') this.bark('clicking2', STILL_CLICKING[spec.night]![1], 'stern');
@@ -605,7 +630,7 @@ export class Evening {
     if (!noting) {
       const { phone, inspection } = this.spec.beats;
       const free = this.mumAt === 'gone' && this.talk.idle && !this.director.activePrompt && this.noted.size < NOTES_A_NIGHT
-        && t - this.leftAt > NOTE_REST && seen.activity !== 'away' && this.phone !== 'ringing' && this.phone !== 'talking' && this.inspection !== 'stairs';
+        && t - this.leftAt > NOTE_REST && t > this.hummed + HUM_ROOM && seen.activity !== 'away' && this.phone !== 'ringing' && this.phone !== 'talking' && this.inspection !== 'stairs';
       if (!free) return;
       const next = Math.min(
         this.director.nextLineIn, this.phone === 'waiting' && phone ? phone.at - t : Infinity,

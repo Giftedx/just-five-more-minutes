@@ -268,6 +268,36 @@ describe('Evening', () => {
       expect(up.fact).toBeUndefined();
     });
 
+    it('is preceded, from Tuesday, by a bit of humming, with nobody talking over it', () => {
+      for (let night = 0; night < 5; night++) for (const helpful of [true, false]) {
+        const { cues, said } = live(evening(night), 295, (x) => {
+          if (x.talk.options.length) x.answer(1);
+          if (helpful) for (const c of ['mugs', 'wrappers', 'laundry'] as const) if (x.tracker.isRequested(c) && !x.tracker.isCompleted(c)) doChore(x, c);
+        });
+        const hums = cues.filter((c) => c.cue.type === 'hum');
+        expect(hums.length, `night ${night}, helpful ${helpful}`).toBe(night ? 1 : 0);
+        for (const { t } of hums) expect(said.filter((s) => s.t > t && s.t < t + 9).map((s) => s.text)).toEqual([]);
+      }
+    });
+
+    it('need not even come up, if he is already on the stairs', () => {
+      for (let night = 0; night < 5; night++) {
+        const e = evening(night, { startAt: 230 });
+        live(e, 236);
+        e.comeDown();
+        expect(e.ended, 'not before she has mentioned it').toBe(false);
+        live(e, 270, () => ({ ...playing, activity: 'away' }));
+        expect(e.dinnerSoon).toBe(true);
+        e.comeDown();
+        const cues = e.update(0.1, { ...playing, activity: 'away' });
+        expect(cues.filter((c) => c.type === 'dinner')).toHaveLength(1);
+        expect(e.talk.current?.text).toBe(EXTRA[night]!.early);
+        expect(e.sessionData(new MudwickSim(1)).dinner).toBe('early');
+        e.comeDown();
+        for (let i = 0; i < 900; i++) expect(e.update(0.1, playing).filter((c) => c.type === 'dinner')).toEqual([]);
+      }
+    });
+
     it('tells him how long he has got', () => {
       const e = evening(0, { startAt: 295 });
       live(e, 299);

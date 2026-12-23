@@ -287,6 +287,25 @@ try {
       await skip(page, 'dinner, again', (g) => g.state === 'dinner');
     }),
 
+    scenario('down before he is called', { skipTitle: 1, seed: 7, t: 236 }, {}, async (page) => {
+      await until(page, 'the game', (g) => g?.rig.onScreen);
+      await skip(page, 'the last minute, and nobody on the landing', (g) => {
+        if (g.evening.talk.options.length) g.evening.answer(1);
+        return g.evening.dinnerSoon && g.evening.talk.idle;
+      });
+      await page.keyboard.press('e');
+      await until(page, 'him to look at the door, and it to be an option', (g) => {
+        if (g.rig.seated || g.rig.sit > 0) return false;
+        g.rig.lookAt(g.door);
+        return g.target?.spot.id === 'door' && g.choices()[0].label === 'Go-down Stairs';
+      });
+      await page.mouse.down();
+      await page.mouse.up();
+      await until(page, 'Mum to need a moment', () => /haven't CALLED you yet/.test(document.querySelector('.live').textContent));
+      await skip(page, 'the report', (g) => g.state === 'report');
+      assert.match(await page.locator('body').innerText(), /Came down before he was called/);
+    }),
+
     scenario('a career file that has been sat on', {}, {
       storageState: { cookies: [], origins: [{ origin: new URL(process.env.SMOKE_URL ?? 'http://127.0.0.1:4173/').origin, localStorage: [{ name: 'j5mm-career-v1', value: '{"version":1,"week":' }, { name: 'j5mm-volume', value: 'loud' }] }] },
     }, async (page) => {

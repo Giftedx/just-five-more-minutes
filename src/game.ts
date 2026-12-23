@@ -4,10 +4,11 @@
  */
 import * as THREE from 'three';
 import { Sound } from './audio/sound';
+import { KEY } from './audio/tune';
 import { Conversation, type MumMood } from './dialogue/conversation';
 import { epilogueScript } from './dialogue/converse';
 import { Examiner, type ExamineId, type Lately } from './dialogue/examine';
-import { BLACK_GLASS, HOMEWORK_LINES, NOTES } from './dialogue/script';
+import { BLACK_GLASS, HOMEWORK_LINES, HUMMING, NOTES } from './dialogue/script';
 import { SESSION_LENGTH } from './director/director';
 import { NIGHTS, nightSpec, type NightSpec } from './director/nights';
 import { Evening, type Cue, type Witness } from './evening';
@@ -423,6 +424,7 @@ export class Game {
     stage.onStep = () => sound.step1(false, this.pan(this.mum.root.position));
     stage.onDoor = (opening) => sound.door(opening);
     sound.outside = this.spec.night === 2 ? 'rain' : this.spec.night === 1 ? 'wind' : 'still';
+    sound.tuning = KEY[this.spec.night]!;
     this.room.outside.onBang = () => sound.bang(this.pan(this.room.sun.position));
     clutter.onLanded = (item, target) => this.landed(item, target);
   }
@@ -630,6 +632,7 @@ export class Game {
       out.push({ label, tone, run: near ? run : () => this.go(at, run) });
     };
     const computer = !this.rig.seated && (t?.spot.id === 'chair' || t?.spot.id === 'monitor');
+    if (t?.spot.id === 'door' && playing && this.evening.dinnerSoon) offer('Go-down Stairs', () => this.evening.comeDown());
     if (held && playing) {
       const target = t ? this.clutter.targets.find((x) => x.id === t.spot.id) : undefined;
       if (target && !near && target.accepts === held.physical && target.id !== 'tray') out.push({ label: `Throw ${held.name} -> ${target.name}`, tone: 'item', run: () => this.throwHeld(target) });
@@ -677,6 +680,7 @@ export class Game {
       case 'curtain': return pulled('curtains') ? 'curtainOpen' : null;
       case 'monitor': return client.sim.connected ? null : 'offline';
       case 'phone': return client.sim.connected ? null : 'offHook';
+      case 'door': return evening.dinnerSoon ? 'doorDinner' : null;
       case 'clock': return evening.t > SESSION_LENGTH - 30 ? 'dinnerTime' : null;
       case 'calendar': return spec.night === 4 ? 'friday' : null;
       case 'window': return ([null, 'windy', 'raining', 'redSky', evening.t > 200 ? 'fireworks' : null] as const)[spec.night] ?? null;
@@ -862,6 +866,13 @@ export class Game {
         client.gossip('domestics', 1400);
         for (const n of this.notes.list) if (n.chore === c.chore) this.notes.peel(n);
         break;
+      case 'hum':
+        sound.hum(this.spec.night, 1, () => {
+          const heard = HUMMING[this.spec.night]!;
+          if (this.rig.onScreen) client.say(heard, '#7a2a7a');
+          else overlay.say(heard, '#ffb0ff', 6);
+        });
+        break;
       case 'lamp':
         this.lamp.on = true;
         sound.lamp();
@@ -988,6 +999,8 @@ export class Game {
     Object.assign(this.rig.stand, AT_THE_DOOR);
     this.overlay.settle(1);
     this.stage.seatAtDesk();
+    // So that is who it was.
+    this.sound.hum(4, Infinity, () => undefined);
     this.mum.hat.visible = this.wearsHat;
     if (this.hat) this.hat.visible = false;
     for (const n of this.notes.list) this.notes.peel(n);
@@ -1184,7 +1197,7 @@ export class Game {
     else this.immersion = Math.min(1, this.immersion + fast / 16);
     rig.immersion = this.immersion;
     const playing = client.screen === 'game' && client.sim.connected && client.homework === null && this.power > 0.5 && this.state !== 'title' && this.state !== 'verdict';
-    this.sound.mix(rig.engaged, this.immersion, this.pan(stage.onSet ? this.mum.root.position : this.door), playing);
+    this.sound.mix(rig.engaged, this.immersion, this.pan(stage.onSet ? this.mum.root.position : this.door), playing, this.state === 'epilogue' ? this.talk.talking !== null && !this.talk.current?.text.startsWith('(') : calling);
   }
 
   private get mouseHome(): THREE.Vector3 {

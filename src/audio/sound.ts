@@ -3,7 +3,7 @@
  * Mudwick is another: sit back and Mudwick is a small tinny box across the
  * desk; lean in and it is the whole world, with your mother in the walls.
  */
-import { STEP_SECONDS, STEPS, TUNE } from './tune';
+import { hummed, rests, STEP_SECONDS, STEPS, TUNE, VERSE } from './tune';
 
 type Bus = 'room' | 'pc';
 interface Tone { type?: OscillatorType; at?: number; dur?: number; gain?: number; to?: number; attack?: number; bus?: Bus; pan?: number }
@@ -13,8 +13,13 @@ const VOWELS: Readonly<Record<string, readonly [number, number]>> = {
   a: [780, 1300], e: [520, 1900], i: [360, 2300], o: [480, 950], u: [380, 1100], y: [380, 2100],
 };
 
+const HUM = 0.06;
+
 /** Ears are not linear and neither are sliders. */
 const loudness = (v: number): number => v ** 1.5 * 4.5;
+
+/** Untouched up to three quarters; never quite 1. */
+const soften = (v: number): number => (Math.abs(v) < 0.75 ? v : Math.sign(v) * (0.75 + 0.24 * Math.tanh((Math.abs(v) - 0.75) / 0.24)));
 
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -30,14 +35,20 @@ export class Sound {
   private noise!: AudioBuffer;
   private volume = 0.6;
   private step = 0;
+  private pass = 0;
   private nextStepAt = 0;
   private music = false;
+  private hushed = false;
   private lastSyllable = 0;
+  private humGain!: GainNode;
+  private hummer: { night: number; verses: number; on: boolean; from: number; start: () => void } | null = null;
   private nextTickAt = 0;
   private nextHouseAt = 6;
   private suspended = false;
   /** It has to be raining before anybody has unlocked the sound of it. */
   outside: 'still' | 'rain' | 'wind' = 'still';
+  /** Semitones up or down from the one on the box. */
+  tuning = 0;
   private readonly wake = (): void => this.unlock();
 
   constructor() {
@@ -63,7 +74,9 @@ export class Sound {
     const gain = (v: number): GainNode => new GainNode(ctx, { gain: v });
     this.master = gain(loudness(this.volume));
     const limit = new DynamicsCompressorNode(ctx, { threshold: -14, ratio: 5, attack: 0.004, release: 0.18 });
-    this.master.connect(limit).connect(ctx.destination);
+    // And whatever still gets past that is leaned on, not cut off. With the volume all the way up, Mum gets past that.
+    const lean = new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 1025 }, (_, i) => soften(i / 256 - 2)) });
+    this.master.connect(limit).connect(gain(0.5)).connect(lean).connect(ctx.destination);
 
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
@@ -94,6 +107,8 @@ export class Sound {
     this.pcIn.connect(lo).connect(hi).connect(this.pcTinny).connect(this.roomIn);
     this.musicGain = gain(0);
     this.musicGain.connect(this.pcIn);
+    this.humGain = gain(1);
+    this.humGain.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 640, Q: 0.8 })).connect(new StereoPannerNode(ctx, { pan: -0.3 })).connect(this.roomIn);
 
     // One beige tower, humming to itself.
     const fan = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true });
@@ -204,9 +219,10 @@ export class Sound {
 
   /**
    * `lean` 0..1 is how close his nose is to the glass; `immersion` how much of
-   * the house he has stopped hearing; `mumPan` where she is, -1..1.
+   * the house he has stopped hearing; `mumPan` where she is, -1..1. While
+   * anybody is `talking`, the flute has the manners to step back a bit.
    */
-  mix(lean: number, immersion: number, mumPan: number, playing: boolean): void {
+  mix(lean: number, immersion: number, mumPan: number, playing: boolean, talking = false): void {
     const now = this.now;
     if (now === null) return;
     const deaf = immersion * lean;
@@ -215,7 +231,9 @@ export class Sound {
     this.pcFull.gain.setTargetAtTime(lean * lean * 1.3, now, 0.08);
     this.pcTinny.gain.setTargetAtTime(0.62 * (1 - lean) + 0.12, now, 0.08);
     this.voicePan.pan.setTargetAtTime(mumPan * 0.75, now, 0.06);
-    this.musicGain.gain.setTargetAtTime(playing ? 0.21 : 0, now, playing ? 0.8 : 0.15);
+    this.musicGain.gain.setTargetAtTime(playing ? (talking ? 0.12 : 0.21) : 0, now, playing && !talking ? 0.8 : 0.15);
+    this.humGain.gain.setTargetAtTime(talking || !playing ? 0 : 1, now, 0.12);
+    this.hushed = talking;
     if (playing !== this.music) {
       this.music = playing;
       this.nextStepAt = now + 0.1;
@@ -235,14 +253,24 @@ export class Sound {
     if (this.nextStepAt < now - 0.5) this.nextStepAt = now;
     while (this.nextStepAt < now + 0.25) {
       const at = this.nextStepAt - now;
-      for (const n of TUNE) if (n.step === this.step) this.note(n.voice, n.midi, at, n.length * STEP_SECONDS);
+      if (this.step % VERSE === 0) this.verse();
+      for (const n of TUNE) {
+        if (n.step !== this.step) continue;
+        if (!rests(n, this.pass)) this.note(n.voice, n.midi, at, n.length * STEP_SECONDS);
+        if (n.voice === 'flute' && this.hummer?.on) this.mmm(hummed(n, this.hummer.night), at, n.length * STEP_SECONDS);
+      }
       this.step = (this.step + 1) % STEPS;
+      if (this.step === 0) this.pass++;
       this.nextStepAt += STEP_SECONDS;
     }
   }
 
+  private pitch(midi: number): number {
+    return 440 * 2 ** ((midi + this.tuning - 69) / 12);
+  }
+
   private note(voice: string, midi: number, at: number, length: number): void {
-    const f = 440 * 2 ** ((midi - 69) / 12);
+    const f = this.pitch(midi);
     const now = this.now! + at;
     const play = (type: OscillatorType, freq: number, peak: number, attack: number, dur: number, vibrato = 0): void => {
       const osc = new OscillatorNode(this.ctx!, { type, frequency: freq });
@@ -273,6 +301,46 @@ export class Sound {
     } else if (voice === 'bass') play('triangle', f, 0.11, 0.012, length * 0.95);
     else if (midi < 45) this.tone(96, { at, to: 50, dur: 0.14, gain: 0.09, bus: 'pc' });
     else this.hiss({ at, freq: 5200, dur: 0.05, gain: 0.018, bus: 'pc', type: 'highpass' });
+  }
+
+  /**
+   * She can hear it through the ceiling every night of the week. At the next
+   * verse she joins in, and `start` is told. Not over anybody talking.
+   */
+  hum(night: number, verses: number, start: () => void): void {
+    this.hummer = { night, verses, on: false, from: 0, start };
+    // If it is not playing yet, it will be starting from the top. So will she.
+    if (!this.music) this.step = this.pass = 0;
+  }
+
+  private verse(): void {
+    const h = this.hummer;
+    if (!h) return;
+    if (h.on) {
+      if (--h.verses <= 0) this.hummer = null;
+    } else if (!this.hushed) {
+      h.on = true;
+      h.start();
+    }
+  }
+
+  private mmm(midi: number, at: number, length: number): void {
+    const h = this.hummer!;
+    const f = this.pitch(midi);
+    const t = this.now! + at + 0.03;
+    const osc = new OscillatorNode(this.ctx!, { type: 'sawtooth', frequency: f });
+    // Nobody hums in steps. She slides there from wherever she was.
+    osc.frequency.setValueAtTime(h.from || f * 0.94, t);
+    osc.frequency.exponentialRampToValueAtTime(f, t + 0.09);
+    h.from = f;
+    const g = new GainNode(this.ctx!, { gain: 0 });
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(HUM, t + 0.07);
+    g.gain.setValueAtTime(HUM, t + Math.max(0.08, length - 0.06));
+    g.gain.linearRampToValueAtTime(0, t + length + 0.02);
+    osc.connect(g).connect(this.humGain);
+    osc.start(t);
+    osc.stop(t + length + 0.05);
   }
 
   /** A house with a mother in it is never actually silent. */

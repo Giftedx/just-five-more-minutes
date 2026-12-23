@@ -16,7 +16,7 @@ export interface Gear {
 export const GEAR: readonly Gear[] = [
   {
     id: 'sword', name: 'Bronze Sword', price: 260,
-    pitch: 'Pointy at one end. +1 to hitting.',
+    pitch: 'Pointy. +1 to hitting.',
     examine: 'Bronze. Third place, but for stabbing.',
   },
   {
@@ -26,7 +26,7 @@ export const GEAR: readonly Gear[] = [
   },
   {
     id: 'shield', name: 'Wooden Shield', price: 420,
-    pitch: 'Technically a door. Blocks some hits.',
+    pitch: 'A door. Blocks some hits.',
     examine: 'You are fairly sure this was a door last week.',
   },
   {

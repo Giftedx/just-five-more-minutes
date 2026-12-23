@@ -17,7 +17,7 @@ const LEAD: readonly string[] = [
 /** One chord per bar, as degrees of the scale. */
 const CHORDS: readonly number[] = [
   1, 3, 7, 2, 1, 3, 7, 1, 3, 4, 7, 3, 3, 7, 7, 1,
-  4, 1, 7, 2, 4, 1, 7, 3, 3, 1, 4, 3, 7, 5, 1, 1,
+  4, 1, 3, 2, 4, 1, 7, 3, 3, 1, 4, 3, 7, 5, 1, 1,
 ];
 export const STEPS = CHORDS.length * 8;
 /** Seconds per eighth note. */
@@ -50,6 +50,35 @@ function accompany(): Note[] {
     if (bar >= 8) for (const i of [0, 3, 6]) notes.push({ step: at + i, midi: i === 0 ? 40 : 52, length: 1, voice: 'drum' });
   });
   return notes;
+}
+
+/** Mudwick has one tune, and four ways of not letting on. `pass` counts the times round. */
+export function rests({ step, voice }: Note, pass: number): boolean {
+  const second = step >= STEPS / 2;
+  switch (pass % 4) {
+    // The flautist has a sit down.
+    case 1: return voice === 'flute' && !second;
+    // Just the two of them, and then everybody.
+    case 2: return !second && voice !== 'flute' && voice !== 'harp';
+    // The drummer goes home early.
+    case 3: return voice === 'drum' || (second && voice === 'bass' && step % 8 !== 0);
+    default: return false;
+  }
+}
+
+/** Semitones. A different part of the week is a different part of the map. */
+export const KEY: readonly number[] = [0, 2, -3, -1, 0];
+
+/** How much of it she takes on at once. */
+export const VERSE = 32;
+
+/**
+ * Mum, joining in from the kitchen, an octave down and through a floor. By
+ * night: how many semitones out she is. She is learning it. Nobody has asked why.
+ */
+export function hummed({ step, midi, length }: Note, night: number): number {
+  const out = night === 1 ? (step % 5 > 2 ? -1 : 0) : night === 2 ? (length > 3 ? 1 : 0) : 0;
+  return midi - 12 + out;
 }
 
 export const TUNE: readonly Note[] = [...parseLead(), ...accompany()].sort((a, b) => a.step - b.step);

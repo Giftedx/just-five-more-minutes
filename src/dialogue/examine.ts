@@ -65,6 +65,7 @@ export const LATELY = {
   offline: ['You have been disconnected. So has your childhood.', 'Connection lost. It was last seen going downstairs with Auntie Carol.'],
   offHook: ['An empty cradle. The phone has been taken. By a professional.', 'Auntie Carol is loose in the house.'],
   dinnerTime: ['17:59, it says. The clock has been got at.', 'Five minutes fast. So there is still time. There is not still time.'],
+  doorDinner: ['You could just go down. Before she calls. Nobody has ever tried it.', 'It smells of gravy out there. You are, technically, allowed.'],
   friday: ['Today is circled. Today is underlined, twice. That is how you mark a boss fight.', 'HENDERSONS. In capitals. You do not recall your birthday getting capitals.'],
   windy: ["Somebody's trampoline is leaving.", 'The clouds are in a hurry. One of you should be.'],
   raining: ['Rain. The outside is buffering.', 'Nobody could possibly ask you to go out in that. So that is one quest down.'],
