@@ -23,8 +23,8 @@ export const SNAPPED: readonly { sat: Bit; up: Bit }[] = [
     up: ["Don't put it down. I want proof there are legs.", "I've always had legs!", 'Well, now we have it in writing.'],
   },
   {
-    sat: ["One for Carol. She says that can't be the same jumper.", "It's a hoodie.", "It's Exhibit C, is what it is."],
-    up: ['One for Carol. She thinks I make you up.', 'Which bit?', 'The helping.'],
+    sat: ["One for Linda. She says that can't be the same jumper.", "It's a hoodie.", "It's Exhibit C, is what it is."],
+    up: ['One for Linda. She thinks I make you up.', 'Which bit?', 'The helping.'],
   },
   {
     sat: ["That's the back of your head again. I'm getting quite a set.", 'What do you want a set of those for?', "It's mostly what I see, love."],
@@ -49,9 +49,9 @@ export const PRINTS: readonly Readonly<Record<Exposure, string>>[] = [
     up: 'Legs. Two of. Both working.',
   },
   {
-    screen: 'For Carol. He does have a front.',
-    essay: 'For Carol. He is revising. Do not zoom in.',
-    up: 'For Carol. I told you he existed.',
+    screen: 'For Linda. He does have a front.',
+    essay: 'For Linda. He is revising. Do not zoom in.',
+    up: 'For Linda. I told you he existed.',
   },
   {
     screen: 'Back of his head, no. 4. I am keeping these.',

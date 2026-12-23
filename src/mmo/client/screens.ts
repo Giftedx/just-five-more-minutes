@@ -180,5 +180,5 @@ export function drawDisconnected(ctx: Ctx, r: Rect, now: number): void {
   ctx.fillRect(box.x, box.y, box.w, box.h);
   bevel(ctx, box, '#ffffff', '#ffffff');
   drawText(ctx, 'Connection lost', box.x + box.w / 2, box.y + 9, { align: 'center' });
-  drawText(ctx, `Please wait - Auntie Carol is talking${'.'.repeat(1 + (Math.floor(now / 500) % 3))}`, box.x + box.w / 2, box.y + 22, { align: 'center', color: '#d8c8a0' });
+  drawText(ctx, `Please wait - Auntie Linda is talking${'.'.repeat(1 + (Math.floor(now / 500) % 3))}`, box.x + box.w / 2, box.y + 22, { align: 'center', color: '#d8c8a0' });
 }

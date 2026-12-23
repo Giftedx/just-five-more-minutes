@@ -78,7 +78,7 @@ const AT_THE_DOOR = { x: -0.62, z: 1.42, yaw: -0.5, pitch: -0.17 } as const;
 const CREEP = [AT_THE_DOOR, { x: -0.3, z: 1 }, { x: 0.12, z: 0.62 }] as const;
 /** Beside her, with his chin about level with the desk. */
 const BESIDE = { x: 0.42, z: -0.86 } as const;
-/** Long enough to read everything Carol has to say. */
+/** Long enough to read everything Linda has to say. */
 const LINGER = 11.5;
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 const ease = (dt: number, rate: number): number => 1 - Math.exp(-dt * rate);

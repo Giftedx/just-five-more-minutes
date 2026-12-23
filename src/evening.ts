@@ -10,8 +10,8 @@ import { Conversation, type Line, type MumMood } from './dialogue/conversation';
 import { exposureOf, SNAPPED, type Exposure } from './dialogue/photographs';
 import { exchangeFor, noticed, openerFor, reminderFor, repliesFor, retortFor } from './dialogue/converse';
 import {
-  CAROL_CALL, DEATH_BARKS, DINNER, DOWNSTAIRS, EXTRA, FOUND_CARRYING, FOUND_DOING_IT, GIVEN, GOAL_BOUGHT, GRACE, HOLD_ON_CAROL, IGNORED, inWords, LAMP_ON, MISSING,
-  MODEM_BACK, OUTDOORS, PEELED, PHONE_RINGS, PLEA, PRE_EMPTED, READ_ALOUD, SORRY_CAROL, STICKING, STICKING_AGAIN, STILL_CLICKING, THANKS, THROWN, type Activity, type InspectionState,
+  LINDA_CALL, DEATH_BARKS, DINNER, DOWNSTAIRS, EXTRA, FOUND_CARRYING, FOUND_DOING_IT, GIVEN, GOAL_BOUGHT, GRACE, HOLD_ON_LINDA, IGNORED, inWords, LAMP_ON, MISSING,
+  MODEM_BACK, OUTDOORS, PEELED, PHONE_RINGS, PLEA, PRE_EMPTED, READ_ALOUD, SORRY_LINDA, STICKING, STICKING_AGAIN, STILL_CLICKING, THANKS, THROWN, type Activity, type InspectionState,
 } from './dialogue/script';
 import type { MudwickSim } from './mmo/sim/sim';
 import type { GearId, WorldEventKind } from './mmo/sim/types';
@@ -120,7 +120,7 @@ export class Evening {
   private seen: Witness = { activity: 'idle', inCombat: false, immersion: 0, hp: 10, deaths: 0, gold: 0, held: null };
   private overdue: Record<ChoreId, number> = { mugs: 0, wrappers: 0, laundry: 0 };
   private phone: 'waiting' | 'ringing' | 'talking' | 'over' = 'waiting';
-  private carolLine = 0;
+  private lindaLine = 0;
   private dropped: { inCombat: boolean; deaths: number } | null = null;
   private inspection: 'waiting' | 'stairs' | 'inside' | 'over' = 'waiting';
   private inspectionAt = Infinity;
@@ -461,7 +461,7 @@ export class Evening {
       lines.push({ who: 'mum', text, mood: this.mood, ...(shouted ? { offstage: true } : {}), ...extra });
     };
     if (lineId === 'inspect') this.send('inside', 'peer');
-    else if (this.phone === 'talking') say(HOLD_ON_CAROL, { hold: 0.3 });
+    else if (this.phone === 'talking') say(HOLD_ON_LINDA, { hold: 0.3 });
     else if (!shouted) {
       const physical = lineId === 'intro' ? null : this.defs[lineId].physical;
       this.send('door', physical ? POSE[physical] : this.mum.tier >= 2 ? 'crossed' : 'towel');
@@ -541,7 +541,7 @@ export class Evening {
       { who: 'mike', text: repliesFor(night, lineId)[option - 1]!, hold: 0.7 },
       { who: 'mum', text: retort, mood, ...offstage },
     ];
-    if (this.phone === 'talking') lines.push({ who: 'mum', text: SORRY_CAROL, mood: 'amused' });
+    if (this.phone === 'talking') lines.push({ who: 'mum', text: SORRY_LINDA, mood: 'amused' });
     this.talk.start(lines);
   }
 
@@ -641,8 +641,8 @@ export class Evening {
       this.cues.push({ type: 'line', up: true });
       if (this.dropped?.inCombat && this.seen.deaths === this.dropped.deaths) this.facts.modemScream = true;
       this.bark('modem', MODEM_BACK[this.mum.tier >= 2 ? 1 : 0], 'amused');
-    } else if (this.talk.idle && this.carolLine < CAROL_CALL.length) {
-      this.talk.aside({ who: 'mum', text: CAROL_CALL[this.carolLine++]!, mood: 'amused', hold: 1.6 });
+    } else if (this.talk.idle && this.lindaLine < LINDA_CALL.length) {
+      this.talk.aside({ who: 'mum', text: LINDA_CALL[this.lindaLine++]!, mood: 'amused', hold: 1.6 });
     }
   }
 

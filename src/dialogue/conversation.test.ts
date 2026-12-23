@@ -2,7 +2,7 @@ import { LAST_PRINT, PRINTS, SNAPPED } from './photographs';
 import { describe, expect, it, vi } from 'vitest';
 import { Conversation, type Line } from './conversation';
 import { epilogueScript, exchangeFor, noticed, reminderFor, repliesFor, retortFor, type Scene } from './converse';
-import { AGAIN, BLACK_GLASS, CAROL_CALL, DEATH_BARKS, EXTRA, FOUND_CARRYING, FOUND_DOING_IT, GIVEN, HOMEWORK_LINES, IN_HAND, INSPECTION_AGAIN, INSPECTION_RETORTS, LIE_REMINDER, MISSING, NOT_COMBAT, NOTES, NOTICED, OUTDOORS, PEELED, PLEA, PRE_EMPTED, READ_ALOUD, SCRIPT, STICKING, STICKING_AGAIN, THANKS, THROWN } from './script';
+import { AGAIN, BLACK_GLASS, LINDA_CALL, DEATH_BARKS, EXTRA, FOUND_CARRYING, FOUND_DOING_IT, GIVEN, HOMEWORK_LINES, IN_HAND, INSPECTION_AGAIN, INSPECTION_RETORTS, LIE_REMINDER, MISSING, NOT_COMBAT, NOTES, NOTICED, OUTDOORS, PEELED, PLEA, PRE_EMPTED, READ_ALOUD, SCRIPT, STICKING, STICKING_AGAIN, THANKS, THROWN } from './script';
 import type { LineId } from '../director/director';
 
 const run = (c: Conversation, seconds: number): void => {
@@ -117,7 +117,7 @@ describe('the script', () => {
       for (const text of [n[l].mum, n[l].cross]) expect(text.length, text).toBeLessThan(125);
       for (const r of n[l].replies) expect(r.say.length, r.say).toBeLessThan(44);
     }
-    for (const text of CAROL_CALL) expect(text.length).toBeLessThan(125);
+    for (const text of LINDA_CALL) expect(text.length).toBeLessThan(125);
   });
 
   it('keeps the title for the moment it is for', () => {

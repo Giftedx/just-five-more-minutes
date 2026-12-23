@@ -22,7 +22,7 @@ export interface PhysicalChore {
 }
 
 export interface NightBeats {
-  /** Mum takes Auntie Carol's call: the modem dies for this window. */
+  /** Mum takes Auntie Linda's call: the modem dies for this window. */
   phone?: { at: number; until: number };
   /** The knock: fires if suspicion has crossed the threshold by `at`. */
   inspection?: { at: number; minSuspicion: number };
@@ -61,7 +61,7 @@ export const NIGHTS: readonly NightSpec[] = [
     beats: { worldEvents: [{ kind: 'happyHour', at: 36 }, { kind: 'foreman', at: 172 }] },
   },
   {
-    night: 2, day: 'Wednesday', title: 'Auntie Carol', goal: 'shield',
+    night: 2, day: 'Wednesday', title: 'Auntie Linda', goal: 'shield',
     slots: { mugs: MUGS, wrappers: LAUNDRY, laundry: BED },
     // A star falls. Fifteen seconds later, so does the phone line.
     beats: { phone: { at: 125, until: 155 }, worldEvents: [{ kind: 'stardust', at: 110 }] },

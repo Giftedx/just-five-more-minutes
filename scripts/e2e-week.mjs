@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { launch, open, read, until } from './browser.mjs';
 
-const DAYS = [/Monday/, /Tuesday/, /Wednesday: Auntie Carol/, /Thursday/, /Friday/];
+const DAYS = [/Monday/, /Tuesday/, /Wednesday: Auntie Linda/, /Thursday/, /Friday/];
 const browser = await launch();
 const params = { speed: 30, skipTitle: 1, seed: 0x00c0ffee, night: null };
 let { page, context, problems } = await open(browser, params);

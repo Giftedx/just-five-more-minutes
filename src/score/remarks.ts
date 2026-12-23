@@ -57,14 +57,14 @@ const REMARKS: Readonly<Record<'mmo' | 'household' | 'vibe' | 'comedy', Banded>>
     [
       'Communicates mainly through a door.',
       'We are on speaking terms. The terms are his.',
-      'Carol asked to say hello. He was "in a fight". She sends her love to the fight.',
+      'Linda asked to say hello. He was "in a fight". She sends her love to the fight.',
       'He has taught me the word "lag". I did not ask to be taught it.',
       'Did not say hello. The Hendersons said hello to the ceiling.',
     ],
     [
       'Polite, in the way a hostage is polite.',
       'Answered when asked. Not always the question that was asked.',
-      'Said "one sec" to my face, and smiled. He gets that from Carol.',
+      'Said "one sec" to my face, and smiled. He gets that from Linda.',
       'Argues well. I would like him on my side one day.',
       'Passed the peas. Told Derek about flax for nine minutes.',
     ],
@@ -87,14 +87,14 @@ const REMARKS: Readonly<Record<'mmo' | 'household' | 'vibe' | 'comedy', Banded>>
     [
       'One or two moments. I laughed in the airing cupboard so he would not see.',
       "Has his nan's timing. God help us.",
-      'Carol made me tell it twice.',
+      'Linda made me tell it twice.',
       'I was cross right up until the landing.',
       'Derek laughed. Janet looked at Derek. Worth it for that.',
     ],
     [
       'I had to sit on the stairs for a minute.',
       'I am telling this one at his wedding.',
-      'Carol had to put the phone down on the side and walk about.',
+      'Linda had to put the phone down on the side and walk about.',
       'I have stopped writing it all down. My hand hurts.',
       'Best night we have had in ages. Do not tell him I said so.',
     ],

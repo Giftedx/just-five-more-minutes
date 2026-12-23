@@ -111,7 +111,7 @@ export const STRANGERS: Readonly<Record<string, Stranger>> = {
   steve: { level: 4, examine: 'Everybody in Mudwick knows a Steve. This is him.', trade: 'where is the accept button', followed: 'are we doing a train', called: 'what' },
   sk8r_boi_90: { level: 5, examine: 'Does not own a skateboard. Is saving up.', trade: 'give me ur stuff and ill trim it', followed: 'stop following me ur ruining my image', called: 'sup' },
   PrincessGem: { level: 7, examine: 'The best player in Mudwick. Is nine.', trade: 'my mum says no trading with strangers', followed: 'mum hes FOLLOWING me', called: 'wot' },
-  candle_carol: { level: 3, examine: 'Something about her typing is very familiar.', trade: 'is this the till', followed: 'ooh a conga', called: 'hello love who is this' },
+  candle_linda: { level: 3, examine: 'Something about her typing is very familiar.', trade: 'is this the till', followed: 'ooh a conga', called: 'hello love who is this' },
   derek_h: { level: 3, examine: 'A grown man. Should be somewhere by six.', trade: 'i have one coaster', followed: 'are you with the restaurant', called: 'present' },
 };
 
@@ -119,7 +119,7 @@ export const STRANGERS: Readonly<Record<string, Stranger>> = {
 export function calling(text: string): string | null {
   const names: readonly (readonly [RegExp, string])[] = [
     [/\bdark|\blord/i, 'xX_Dark_Lord_Xx'], [/\bbaron/i, 'flaxbaron'], [/\bsteve/i, 'steve'], [/sk8|\bboi\b/i, 'sk8r_boi_90'],
-    [/\bgem\b|princess/i, 'PrincessGem'], [/\bcarol/i, 'candle_carol'], [/\bderek/i, 'derek_h'],
+    [/\bgem\b|princess/i, 'PrincessGem'], [/\blinda/i, 'candle_linda'], [/\bderek/i, 'derek_h'],
   ];
   return names.find(([name]) => name.test(text))?.[1] ?? null;
 }

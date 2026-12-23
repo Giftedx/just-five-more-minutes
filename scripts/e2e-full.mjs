@@ -78,7 +78,7 @@ try {
   assert.deepEqual(sentences.filter((l, i) => sentences.indexOf(l) !== i), [], 'she never repeats herself in one evening');
   assert.equal(cues('choreDone').length, done.size);
   assert.ok(done.size >= 2, `chores finished: ${[...done]}`);
-  assert.equal(cues('line').length, night === 2 ? 2 : 0, 'Auntie Carol rings on Wednesdays');
+  assert.equal(cues('line').length, night === 2 ? 2 : 0, 'Auntie Linda rings on Wednesdays');
   if (night === 3) assert.ok(log.cues.some((c) => c.type === 'mum' && c.where === 'inside'), 'Thursday has an inspection in it');
   assert.ok(facts, 'the evening leaves evidence');
 

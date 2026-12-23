@@ -275,7 +275,7 @@ export class MudwickClient {
     this.talk(false);
     if (!raw) return;
     if (!this.sim.connected) {
-      this.say('Nobody can hear you. The phone line is full of Carol.');
+      this.say('Nobody can hear you. The phone line is full of Linda.');
       return;
     }
     const worn = dress(raw);

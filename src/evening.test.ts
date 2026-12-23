@@ -135,14 +135,14 @@ describe('Evening', () => {
     expect(e.mum.suspicion).toBeGreaterThan(0);
   });
 
-  it('gives the phone line to Carol for thirty seconds and not one word less', () => {
+  it('gives the phone line to Linda for thirty seconds and not one word less', () => {
     const e = evening(2);
     const { cues, said } = live(e, 175, (x) => { if (x.talk.options.length) x.answer(2); });
     const line = cues.filter((c) => c.cue.type === 'line');
     expect(line.map((c) => (c.cue.type === 'line' ? c.cue.up : null))).toEqual([false, true]);
     expect(line[1]!.t - line[0]!.t).toBeCloseTo(30, 0);
     expect(cues.find((c) => c.cue.type === 'ring')!.t).toBeLessThan(line[0]!.t);
-    expect(said.filter((s) => s.text.includes('Carol') || s.text.startsWith('…')).length).toBeGreaterThan(3);
+    expect(said.filter((s) => s.text.includes('Linda') || s.text.startsWith('…')).length).toBeGreaterThan(3);
     expect(e.sessionData(new MudwickSim(1)).modemScream).toBe(true);
   });
 
@@ -152,9 +152,9 @@ describe('Evening', () => {
       if (x.talk.options.length) x.answer(2);
       if (x.t > 75 && !x.tracker.isCompleted('mugs')) doChore(x, 'mugs');
     });
-    const i = said.findIndex((s) => s.text === 'Hold on, Carol.');
+    const i = said.findIndex((s) => s.text === 'Hold on, Linda.');
     expect(i).toBeGreaterThan(0);
-    expect(said.slice(i).some((s) => s.text.includes('Sorry, Carol'))).toBe(true);
+    expect(said.slice(i).some((s) => s.text.includes('Sorry, Linda'))).toBe(true);
   });
 
   describe('the inspection', () => {

@@ -140,7 +140,7 @@ export function epilogueScript(favouriteOption: number, hat = false): readonly E
         { say: 'Budge up, then.', mum: 'Bring that other chair. And a biscuit. We need supplies.' },
         { say: 'Five. …Four.', mum: "MINUTES, Mike. …And put the kettle on. In a clean mug, if there IS one." },
         { say: 'Goodnight, Mum.', mum: 'Night, love. …How do you sit?' },
-        { say: "Fine. But I'm telling Carol.", mum: "Carol's by the bridge. She's after some armour trimming." },
+        { say: "Fine. But I'm telling Linda.", mum: "Linda's by the bridge. She's after some armour trimming." },
       ],
     },
   ];

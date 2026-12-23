@@ -23,7 +23,7 @@ Five weeknights, five minutes each. Coins, levels and gear carry over, and whate
 |---|---|
 | **Monday** | Casserole. Three small requests. |
 | **Tuesday** | The bed, which you have been using as a floor. |
-| **Wednesday** | Auntie Carol rings. There is one phone line. |
+| **Wednesday** | Auntie Linda rings. There is one phone line. |
 | **Thursday** | Mum has noticed things, and would like to see the screen. |
 | **Friday** | The Hendersons are coming at six, and Mudwick has double XP. |
 

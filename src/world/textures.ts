@@ -318,7 +318,7 @@ export const corkboard = (): THREE.CanvasTexture => paint(512, 384, (ctx) => {
   });
   card(322, 214, 168, 140, 0.05, '#f8f8f4', () => {
     drawText(ctx, 'RAID PLAN', 84, 16, { align: 'center', scale: 2, color: '#26221e', shadow: null });
-    ['MON  raid', 'TUE  raid', 'WED  raid (carol??)', 'THU  revise. raid', 'FRI  HENDERSONS. raid'].forEach((l, i) =>
+    ['MON  raid', 'TUE  raid', 'WED  raid (linda??)', 'THU  revise. raid', 'FRI  HENDERSONS. raid'].forEach((l, i) =>
       drawText(ctx, l, 14, 44 + i * 17, { color: i === 4 ? '#c02818' : '#2f4a8a', shadow: null }));
   });
 });

@@ -40,7 +40,7 @@ const EVENT_CHATTER: Readonly<Record<WorldEventKind, readonly string[]>> = {
 const DEREK: readonly string[] = [
   'cant stay long, out to dinner at 6', 'wife thinks im ironing', 'does anyone here like coasters', 'lovely area this',
 ];
-const CAROL: readonly string[] = [
+const LINDA: readonly string[] = [
   'free armour trimming', 'has anyone seen my sister nikki', 'ooh a duck', 'is this the internet', 'my candle is lit x',
 ];
 
@@ -76,7 +76,7 @@ export class Crowd {
       g('steve', { x: 7, y: 22 }, '#a87a3c', '#7a4a20', 'none'),
       g('sk8r_boi_90', { x: 9, y: 25 }, '#b03a30', '#e8d070', 'pick'),
       g('PrincessGem', { x: 15, y: 17 }, '#d070a8', '#8a4a20', 'axe', '#8a3f70'),
-      g('candle_carol', { x: 20, y: 5 }, '#7ab0a0', '#b06a3a', 'none', '#6a5a80'),
+      g('candle_linda', { x: 20, y: 5 }, '#7ab0a0', '#b06a3a', 'none', '#6a5a80'),
     ];
     if (night === 4) this.ghosts.push(g('derek_h', { x: 8, y: 20 }, '#8fb0d8', '#8a8276', 'none', '#2e4470'));
   }
@@ -101,7 +101,7 @@ export class Crowd {
     if (now < this.nextChatAt) return null;
     this.nextChatAt = now + (event ? 2600 : 5200) + this.rng.int(0, 4200);
     const g = this.ghosts[this.rng.int(0, this.ghosts.length - 1)]!;
-    const own = g.name === 'derek_h' ? DEREK : g.name === 'candle_carol' ? CAROL : null;
+    const own = g.name === 'derek_h' ? DEREK : g.name === 'candle_linda' ? LINDA : null;
     // An event has a few good lines in it. After that it is back to flax.
     const fresh = [own ?? [], own || !event ? [] : EVENT_CHATTER[event], own ? [] : CHATTER].map((p) => p.filter((l) => !this.told.includes(l))).find((p) => p.length);
     if (!fresh) return null;
@@ -122,7 +122,7 @@ export class Crowd {
 
   /** Someone nearby always has an opinion. */
   react(text: string, now: number): { name: string; text: string } | null {
-    const quiet = this.ghosts.filter((g) => !g.say && g.name !== 'candle_carol');
+    const quiet = this.ghosts.filter((g) => !g.say && g.name !== 'candle_linda');
     const g = quiet[this.rng.int(0, Math.max(0, quiet.length - 1))];
     return g ? this.speak(g, text, now) : null;
   }

@@ -166,19 +166,19 @@ const TUESDAY: NightScript = {
 
 const WEDNESDAY: NightScript = {
   intro: {
-    mum: "If the phone rings it's your Auntie Carol, and I'm taking it. Whatever you're doing on there, brace it.",
-    cross: "Auntie Carol's ringing tonight. The line is mine, Mike. I pay for it. I gave birth to it, basically.",
+    mum: "If the phone rings it's your Auntie Linda, and I'm taking it. Whatever you're doing on there, brace it.",
+    cross: "Auntie Linda's ringing tonight. The line is mine, Mike. I pay for it. I gave birth to it, basically.",
     heard: '…phone sings… …a barrel…',
     replies: [
       r('Can she ring in an hour?', "She can't. She's got her candle thing at seven."),
-      r("I'll be cut off mid-fight!", "That's what Carol said about her marriage."),
-      r("That's peak trading time!", "You tell Carol she's off-peak. Go on. I'll wait."),
+      r("I'll be cut off mid-fight!", "That's what Linda said about her marriage."),
+      r("That's peak trading time!", "You tell Linda she's off-peak. Go on. I'll wait."),
       r('What if we got broadband?', 'What if you got a paper round?'),
     ],
   },
   mugs: {
-    mum: "Mugs down before she rings, please. I'm not narrating your crockery to Carol.",
-    cross: 'Mugs, Mike. Before Carol hears me ask twice and rings your nan.',
+    mum: "Mugs down before she rings, please. I'm not narrating your crockery to Linda.",
+    cross: 'Mugs, Mike. Before Linda hears me ask twice and rings your nan.',
     heard: '…plugs down… …your rockery…',
     replies: [
       r("I'm on my way!", 'I can hear you not moving.'),
@@ -189,7 +189,7 @@ const WEDNESDAY: NightScript = {
   },
   wrappers: {
     mum: "Laundry in the basket while you're up. It's becoming structural.",
-    cross: "The laundry, love. Carol asked how you were. I said 'buried'.",
+    cross: "The laundry, love. Linda asked how you were. I said 'buried'.",
     heard: '…Audrey in a casket…',
     replies: [
       r("As soon as I'm back on!", 'You were never this keen on Grandad.'),
@@ -199,7 +199,7 @@ const WEDNESDAY: NightScript = {
     ],
   },
   laundry: {
-    mum: "And straighten that bed. I've just told Carol you've 'really turned a corner'.",
+    mum: "And straighten that bed. I've just told Linda you've 'really turned a corner'.",
     cross: 'The bed. Now. I describe this house to people, Mike.',
     heard: '…that bread… …burned a corner…',
     replies: [
@@ -210,9 +210,9 @@ const WEDNESDAY: NightScript = {
     ],
   },
   warn: {
-    mum: "One minute! Carol says hello. I said you were revising. Don't make me a liar.",
-    cross: 'One minute. I told Carol you were thriving. Some evidence would help.',
-    heard: '…Carol says jell-o…',
+    mum: "One minute! Linda says hello. I said you were revising. Don't make me a liar.",
+    cross: 'One minute. I told Linda you were thriving. Some evidence would help.',
+    heard: '…Linda says jell-o…',
     replies: [
       r('Tell her one sec!', 'I told her. She laughed for quite a while.'),
       r('I only just got back ON!', "And now you're getting back off. Lovely symmetry."),
@@ -388,7 +388,7 @@ export const NOT_COMBAT: Readonly<Record<Exclude<Activity, 'combat'>, readonly (
     ["You're talking to a man about a jumper.", "Is he armed, this shopkeeper?"],
   ],
   chat: [
-    ["You're chatting. There's words coming out of his head.", "Still nattering. You get that from Carol."],
+    ["You're chatting. There's words coming out of his head.", "Still nattering. You get that from Linda."],
     ["You're having a conversation, love. With somebody called steve.", "And how IS steve?"],
     ["I know what typing looks like. I did it for nine years.", "Eighty words a minute, and not one of them's a Tudor."],
   ],
@@ -429,10 +429,10 @@ export const AGAIN: readonly (readonly [string, string, string, string])[] = [
     "Three philosophies and a crisp packet. That's your whole generation, that is.",
   ],
   [
-    "Sec number three. I'll tell Carol to ring back in 'one'.",
+    "Sec number three. I'll tell Linda to ring back in 'one'.",
     "That's three battles. Even Nelson stopped for a sit-down.",
     "Three times you've mentioned money, and not once was it the phone bill.",
-    "That's a third principle. Carol's got a cushion that says that.",
+    "That's a third principle. Linda's got a cushion that says that.",
   ],
   [
     "Three. I've been keeping a tally. I'm running out of wall.",
@@ -484,7 +484,7 @@ export const INSPECTION_RETORTS: Readonly<Record<InspectionState, readonly [stri
     "You're stood up. In your room. Tidying it. Are you ill?",
     'Research into the floor. Good. Publish it.',
     "Well, business is picking up. So are you. I'm quite moved.",
-    "No. No, that's something. That's… carry on. I'll be downstairs. I might ring Carol.",
+    "No. No, that's something. That's… carry on. I'll be downstairs. I might ring Linda.",
   ],
 };
 
@@ -559,7 +559,7 @@ export const NOTICED = {
 export const FOUND_CARRYING: readonly string[] = [
   "You're carrying {thing}. On purpose. …Hang on, I want to remember this.",
   "Is that {thing}? Moving? And I haven't even raised my voice?",
-  "You've got {thing} with you. Don't explain it. Carol will only ask me to prove it.",
+  "You've got {thing} with you. Don't explain it. Linda will only ask me to prove it.",
   "You're holding {thing}. I haven't got a page for this.",
   "That's {thing}, that is. With company coming. …I'm not crying, it's the onions.",
 ];
@@ -586,7 +586,7 @@ export const READ_ALOUD: Readonly<Record<'mum' | 'nikki' | 'brb' | 'rude' | 'pla
   nikki: [
     "'{said}'. It's MUM to you. Nikki's for people who've brought their mugs down.",
     "'{said}'. Who told you my name? …It'll have been your nan.",
-    "'{said}'. Only Carol calls me Nikki. Carol, and the bank.",
+    "'{said}'. Only Linda calls me Nikki. Linda, and the bank.",
     "'{said}'. Two Ks in Nikki. If I'm going in the evidence, spell me right.",
     "'{said}'. It's Nikki to the Hendersons. It's 'yes, Mum' to you.",
   ],
@@ -607,7 +607,7 @@ export const READ_ALOUD: Readonly<Record<'mum' | 'nikki' | 'brb' | 'rude' | 'pla
   plain: [
     "'{said}'. …Is that to me, or to the goblin?",
     "'{said}'. So THAT'S what you all talk about. I'd thought football.",
-    "'{said}'. I'm reading that one out to Carol. She'll want it on a cushion.",
+    "'{said}'. I'm reading that one out to Linda. She'll want it on a cushion.",
     "'{said}'. I've written that down. I don't know what it's evidence of yet.",
     "'{said}'. If the Hendersons ask, that's French.",
   ],
@@ -634,7 +634,7 @@ export const STICKING: readonly (readonly [mum: string, mike: string, last: stri
 export const STICKING_AGAIN: readonly string[] = [
   'And a friend for it. You like collecting things.',
   "That's two. They come in packs of a hundred and there's nothing on telly.",
-  "Second notice. The third one's just Carol, in person.",
+  "Second notice. The third one's just Linda, in person.",
   "I've started colour coding. You don't want to see what comes after pink.",
   "And there's another. Derek Henderson finds them in his sandwiches.",
 ];
@@ -660,7 +660,7 @@ export const MISSING: Readonly<Partial<Record<GearId, string>>> = {
 export const DOWNSTAIRS: readonly (readonly string[])[] = [
   ["Your programme's on! …It's finished!", "Who's had the big light on? It's like Blackpool up there!"],
   ["There's a man on the news about computers! He doesn't like them either!", 'Have you seen the scissors? No reason!'],
-  ['She says are you eating!', 'Carol says you were a lovely baby! I said WERE!'],
+  ['She says are you eating!', 'Linda says you were a lovely baby! I said WERE!'],
   ["I'm just putting the laminator away!", "Who's written 'grind' on the shopping list?"],
   ["Where's the big plate? The one we don't use!", "Nobody touch the good hand soap!"],
 ];
@@ -763,7 +763,7 @@ export const THANKS: readonly Readonly<Partial<Record<Physical, readonly [string
     wrappers: ['Thank you! The lorry men will want to shake your hand.', 'Thank you. Just in time. They were going to take the whole room.'],
   },
   {
-    mugs: ["Thank you, love! I'll tell Carol when she rings. She'll need a sit-down.", "Thank you. That's one less thing for Carol to ask me about."],
+    mugs: ["Thank you, love! I'll tell Linda when she rings. She'll need a sit-down.", "Thank you. That's one less thing for Linda to ask me about."],
     laundry: ["Thank you! I heard the basket creak. I've gone a bit emotional.", "Thank you. I'll do it on a boil wash. With the window open."],
     bed: ["A made bed! On a WEDNESDAY! I don't know who to ring first!", "Thank you. So it wasn't a lie. That's nice for me."],
   },
@@ -789,30 +789,30 @@ export const PRE_EMPTED: readonly string[] = [
 ];
 
 /** Mum, to someone else entirely. Mike only ever hears this half. */
-export const CAROL_CALL: readonly string[] = [
-  "Carol! Hiya! …No. No, he's fine. …On the computer. …I KNOW.",
+export const LINDA_CALL: readonly string[] = [
+  "Linda! Hiya! …No. No, he's fine. …On the computer. …I KNOW.",
   "…It's a sort of a farm, but with stabbing. …No, HE'S the one stabbing. …He's very polite about it.",
   "…He told me it was 'historical'. …I said so was my patience. …Ha!",
-  "…Well, how's the candle thing? …She never. …On the CARPET? …Oh, Carol.",
+  "…Well, how's the candle thing? …She never. …On the CARPET? …Oh, Linda.",
   "…Right. Dinner. …I will. …I'll tell him. …He won't listen. …Love you. Bye. Bye-bye-bye. Bye.",
 ];
 /** Parenting, with a hand over the receiver. */
-export const HOLD_ON_CAROL = 'Hold on, Carol.';
-export const SORRY_CAROL = '…Sorry, Carol. …No, that was him.';
-export const PHONE_RINGS = "That'll be Carol! Off the internet, please! …Mike. It's ringing THROUGH you.";
+export const HOLD_ON_LINDA = 'Hold on, Linda.';
+export const SORRY_LINDA = '…Sorry, Linda. …No, that was him.';
+export const PHONE_RINGS = "That'll be Linda! Off the internet, please! …Mike. It's ringing THROUGH you.";
 export const MODEM_BACK = ['Was that the computer screaming, or you?', 'The screaming box is all yours again. Wonderful.'] as const;
 
 export const LAMP_ON: readonly (readonly [kind: string, less: string])[] = [
   ["And turn a light on, you'll ruin your eyes.", "The dark isn't hiding the clicking, love."],
   ["Light on, please, love. You're not a mushroom.", "Put the light on. I'd like to see what I'm up against."],
-  ['Pop a light on. You look like a séance.', 'Light on. Carol asked if we had moved into a cave.'],
+  ['Pop a light on. You look like a séance.', 'Light on. Linda asked if we had moved into a cave.'],
   ["Lamp, please. Page six is 'squinting'.", "Light on. It's not evidence if I can't see it."],
   ["Lamp on, love. They'll think we can't afford it.", 'Light ON. Janet can see your window from the car.'],
 ];
 export const STILL_CLICKING: readonly (readonly [string, string])[] = [
   ['I can hear you clicking.', 'That clicking has been noted for the record.'],
   ['The lorry has been and gone and you are still clicking.', 'I can hear you clicking over an actual lorry.'],
-  ['Carol could hear you clicking. Carol lives in Hull.', "I told Carol that was the radiator. It wasn't, was it?"],
+  ['Linda could hear you clicking. Linda lives in Hull.', "I told Linda that was the radiator. It wasn't, was it?"],
   ["Page four of the list just says 'clicking'.", 'Click. Click. Click. I can do it too, you know.'],
   ['I can hear clicking. The HENDERSONS can hear clicking.', 'Derek asked what the clicking was. I said plumbing. Fix the plumbing.'],
 ];
@@ -828,7 +828,7 @@ export const GOAL_BOUGHT: readonly string[] = [
 export const BLACK_GLASS: readonly string[] = [
   "It's you. Combat level: technically three.",
   "It's you. You have not blinked since ten to six.",
-  "It's you. You look like Auntie Carol when she's losing at cards.",
+  "It's you. You look like Auntie Linda when she's losing at cards.",
   "It's you. You could do with some daylight, and a wash.",
   "It's you. You look a bit taller. It has been a long week.",
 ];
@@ -877,12 +877,12 @@ export const EXTRA: readonly Dinner[] = [
     silence: "No answer. I'll put him out with the bins, then.",
   },
   {
-    all: 'Carol says let him, he\'s been good. Carol\'s not holding a hot dish. …{n} seconds.',
-    some: "I asked Carol. She said five minutes. She's soft. {n} seconds.",
-    none: ["Carol, he wants five more minutes. …I know. …No, I KNOW.", "Is that a yes?", "She's laughing, love. It's quite a loud laugh."],
-    time: 'Time! Carol counted it down with me! From HULL!',
-    early: "Carol, he's come down by himself. …No, nobody called him. …I KNOW. …I'll feel his forehead.",
-    coming: "Carol, he said 'coming'! …No, he did! …She wants to hear it for herself.",
+    all: 'Linda says let him, he\'s been good. Linda\'s not holding a hot dish. …{n} seconds.',
+    some: "I asked Linda. She said five minutes. She's soft. {n} seconds.",
+    none: ["Linda, he wants five more minutes. …I know. …No, I KNOW.", "Is that a yes?", "She's laughing, love. It's quite a loud laugh."],
+    time: 'Time! Linda counted it down with me! From HULL!',
+    early: "Linda, he's come down by himself. …No, nobody called him. …I KNOW. …I'll feel his forehead.",
+    coming: "Linda, he said 'coming'! …No, he did! …She wants to hear it for herself.",
     silence: "I'll eat yours, then. I'll eat it DOWN THE PHONE.",
   },
   {
@@ -909,12 +909,12 @@ export const EXTRA: readonly Dinner[] = [
 export const DINNER: readonly string[] = [
   "DINNER! It's on the table! It's getting a skin!",
   'DINNER! The bins are out, and so are your chances!',
-  "DINNER! Carol says eat your greens! She can't see you, but she'd know!",
+  "DINNER! Linda says eat your greens! She can't see you, but she'd know!",
   "DINNER! I'm not cross! …Hands!",
   "DINNER! They're HERE! Be charming! Be ANYONE!",
 ];
 /** What the avatar's owner types, once the avatar's owner is Mum. */
-export interface Typed { who: 'mum' | 'steve' | 'flaxbaron' | 'xX_Dark_Lord_Xx' | 'PrincessGem' | 'candle_carol'; text: string }
+export interface Typed { who: 'mum' | 'steve' | 'flaxbaron' | 'xX_Dark_Lord_Xx' | 'PrincessGem' | 'candle_linda'; text: string }
 
 export const MUM_ONLINE: readonly Typed[] = [
   { who: 'mum', text: 'Hello. This is Mikes mum.' },
@@ -939,7 +939,7 @@ export const LAST_WORDS: readonly Typed[] = [
   { who: 'mum', text: 'Sorry about that. That was Mike' },
   { who: 'steve', text: 'is he in trouble' },
   { who: 'mum', text: 'Always, love' },
-  { who: 'candle_carol', text: 'NIKKI IS THAT YOU?? ITS TEN OCLOCK' },
-  { who: 'mum', text: 'Just five more minutes Carol' },
-  { who: 'candle_carol', text: 'ok. where do i click' },
+  { who: 'candle_linda', text: 'NIKKI IS THAT YOU?? ITS TEN OCLOCK' },
+  { who: 'mum', text: 'Just five more minutes Linda' },
+  { who: 'candle_linda', text: 'ok. where do i click' },
 ];
