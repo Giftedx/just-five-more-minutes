@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const assetsDir = fileURLToPath(new URL('../dist/assets/', import.meta.url));
 const budgets = {
-  JavaScript: { extension: '.js', gzip: 240 * 1024 },
+  // 240 for the house, and 8 for anybody holding it in their hands.
+  JavaScript: { extension: '.js', gzip: 248 * 1024 },
   CSS: { extension: '.css', gzip: 4 * 1024 },
 };
 

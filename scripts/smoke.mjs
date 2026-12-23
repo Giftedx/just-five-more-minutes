@@ -10,7 +10,11 @@ let passed = 0;
 let lanes = Math.max(2, Math.min(4, availableParallelism()));
 const queue = [];
 
+/** SMOKE_ONLY=telephone runs the ones with that in the name, for whoever is mending one. */
+const only = new RegExp(process.env.SMOKE_ONLY ?? '');
+
 async function scenario(...args) {
+  if (!only.test(args[0])) return;
   if (lanes > 0) lanes--;
   else await new Promise((go) => queue.push(go));
   try {
@@ -78,9 +82,16 @@ try {
       await until(page, 'the game to start by itself', (g) => g?.state === 'playing');
       assert.equal(await page.getByRole('link').count(), 0, 'no way out during play');
       assert.equal(await page.locator('.gate').count(), 0);
+      // An evening under way is put on the shelf, not thrown out.
+      await read(page, (g) => { g.mine = true; });
       await page.setViewportSize({ width: 820, height: 600 });
       await page.locator('.gate').waitFor();
-      assert.equal(await page.locator('#room-canvas').count(), 0);
+      const t = await read(page, (g) => g.evening.t);
+      await page.waitForTimeout(400);
+      assert.deepEqual(await read(page, (g) => [g.mine, g.paused, g.evening.t]), [true, true, t]);
+      await page.setViewportSize({ width: 1000, height: 640 });
+      await page.getByRole('button', { name: 'Carry on' }).click();
+      await until(page, 'the same evening to carry on', (g, t) => g.mine && !g.paused && g.evening.t > t, t);
     }),
 
     scenario('no 3D to be had, and it says so', {}, {}, async (page, problems) => {
@@ -96,6 +107,93 @@ try {
       assert.equal(await page.locator('#boot, #room-canvas').count(), 0);
       await page.getByRole('link', { name: 'Back to the bothy' }).waitFor();
       for (const said of problems.splice(0)) assert.match(said, /WebGL/);
+    }),
+
+    scenario('no pointer lock, and the cursor is under the mouse all the same', { skipTitle: 1, seed: 7 }, {}, async (page) => {
+      await page.addInitScript(() => { Element.prototype.requestPointerLock = () => Promise.reject(new Error('not in here')); });
+      await page.reload();
+      await until(page, 'the game', (g) => g?.rig.onScreen && g.rig.engaged > 0.98);
+      await page.mouse.click(500, 300);
+      await until(page, 'the lock to be refused', (g) => g.loose);
+      const want = [120, 200];
+      const at = await read(page, (g, [x, y]) => {
+        const p = g.rig.worldPoint({ x, y }).project(g.rig.camera);
+        return [(p.x * 0.5 + 0.5) * innerWidth, (0.5 - p.y * 0.5) * innerHeight];
+      }, want);
+      await page.mouse.move(...at);
+      const got = await read(page, (g) => [g.client.pointer.x, g.client.pointer.y]);
+      assert.ok(Math.hypot(got[0] - want[0], got[1] - want[1]) < 3, `wanted ${want}, got ${got}`);
+      await page.mouse.move(998, 300);
+      await until(page, 'the side of the window to turn his head', (g) => !g.rig.onScreen);
+      await page.mouse.move(500, 300);
+      await read(page, (g) => { g.rig.gaze.look = { yaw: 0, pitch: 1.2 }; g.look(); });
+      await page.mouse.down();
+      await page.mouse.up();
+      await until(page, 'a click on the ceiling to bring him back', (g) => g.rig.onScreen);
+    }),
+
+    scenario('the whole house on a telephone', { seed: 7 }, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async (page) => {
+      await page.locator('.gate').waitFor();
+      assert.equal(await page.locator('.gate').getAttribute('data-reason'), 'turn');
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.getByRole('button', { name: 'Sit down' }).tap();
+      await until(page, 'his nose to reach the glass', (g) => g.rig.engaged > 0.98);
+      // Made in the page, in one go: with this many bedrooms on one processor, a tap from outside can take as long as a hold.
+      const send = (...moves) => page.evaluate((moves) => {
+        const target = document.getElementById('room-canvas');
+        for (const [type, [clientX, clientY]] of moves) {
+          const changedTouches = [new Touch({ identifier: 1, target, clientX, clientY })];
+          target.dispatchEvent(new TouchEvent(type, { changedTouches, bubbles: true, cancelable: true }));
+        }
+      }, moves);
+      const tap = (at) => send(['touchstart', at], ['touchend', at]);
+      const onGlass = (x, y) => read(page, (g, [x, y]) => {
+        const p = g.rig.worldPoint({ x, y }).project(g.rig.camera);
+        return [(p.x * 0.5 + 0.5) * innerWidth, (0.5 - p.y * 0.5) * innerHeight];
+      }, [x, y]);
+      await tap(await onGlass(256, 265));
+      await until(page, 'fifty-six whole k', (g) => g.client.screen === 'game');
+      await page.getByRole('button', { name: 'Essay' }).tap();
+      assert.notEqual(await read(page, (g) => g.client.homework), null);
+      await page.getByRole('button', { name: 'Goblins' }).tap();
+      await page.getByRole('button', { name: 'Say', exact: true }).tap();
+      await page.keyboard.type('wave:hello');
+      await page.keyboard.press('Enter');
+      assert.equal(await read(page, (g) => g.client.spoke.said.text), 'hello');
+      // The other mouse button.
+      const grass = await onGlass(150, 140);
+      await send(['touchstart', grass]);
+      await until(page, 'a menu', (g) => g.client.choosing);
+      await send(['touchend', grass]);
+      await tap(await onGlass(20, 20));
+      assert.equal(await read(page, (g) => g.client.choosing), false);
+
+      await skip(page, 'a question', (g) => g.talk.options.length > 0);
+      await page.locator('.slip').nth(0).tap();
+      assert.equal(await read(page, (g) => g.talk.options.length), 0);
+      await skip(page, 'her to finish', (g) => !g.talk.current);
+
+      // A look over his shoulder, and back.
+      await send(['touchstart', [420, 200]], ...[460, 500, 600, 700, 760].map((x) => ['touchmove', [x, 200]]), ['touchend', [760, 200]]);
+      assert.equal(await read(page, (g) => g.rig.onScreen), false);
+      await page.getByRole('button', { name: 'Screen' }).tap();
+      assert.equal(await read(page, (g) => g.rig.onScreen), true);
+
+      await page.getByRole('button', { name: 'Get up' }).tap();
+      await until(page, 'him to stand', (g) => g.rig.sit === 0);
+      const mug = await read(page, (g) => {
+        const item = g.clutter.items.find((i) => i.physical === 'mugs');
+        g.rig.lookAt(item.proxy.getWorldPosition(g.door.clone()));
+        for (let t = 0; t < 1; t += 0.05) g.step(0.05);
+        const p = item.proxy.getWorldPosition(g.door.clone()).project(g.rig.camera);
+        return [(p.x * 0.5 + 0.5) * innerWidth, (0.5 - p.y * 0.5) * innerHeight];
+      });
+      await tap(mug);
+      await skip(page, 'a mug in his hand', (g) => g.held?.physical === 'mugs');
+      await page.getByRole('button', { name: 'Sit down' }).tap();
+      await skip(page, 'him to walk over and sit', (g) => g.rig.seated && g.rig.sit === 1);
+      await page.getByRole('button', { name: 'Pause' }).tap();
+      await page.getByText('Swipe speed').waitFor();
     }),
 
     scenario('five evenings, five skies', { skipTitle: 1, seed: 7, night: 4, t: 200 }, {}, async (page) => {
@@ -291,7 +389,8 @@ try {
       await until(page, 'the game', (g) => g?.rig.onScreen);
       await skip(page, 'the last minute, and nobody on the landing', (g) => {
         if (g.evening.talk.options.length) g.evening.answer(1);
-        return g.evening.dinnerSoon && g.evening.talk.idle;
+        // Not while she is on her way up with a Post-it.
+        return g.evening.t > 262 && g.evening.dinnerSoon && g.evening.talk.idle;
       });
       await page.keyboard.press('e');
       await until(page, 'him to look at the door, and it to be an option', (g) => {

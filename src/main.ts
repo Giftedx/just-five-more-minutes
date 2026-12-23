@@ -50,8 +50,10 @@ const restart = (): void => {
 const removeGate = installGate(document.body, (reason) => {
   blocked = reason;
   if (reason !== null) document.getElementById('boot')?.remove();
-  if (reason === null) start();
-  else stop();
+  app.inert = reason !== null;
+  // An evening already under way waits where it is.
+  if (game) game.shelve(reason !== null);
+  else if (reason === null) start();
 });
 import.meta.hot?.dispose(() => {
   removeGate();

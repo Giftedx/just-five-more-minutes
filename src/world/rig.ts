@@ -61,6 +61,10 @@ export class Rig {
   kneel = 0;
   /** 0..1, set by the game: tunnel vision. */
   immersion = 0;
+  /** How much harder than usual it is to look away by accident. */
+  firm = 1;
+  /** CSS pixels to leave clear on either side of the glass, for thumbs. */
+  margin = 0;
   readonly keys = new Set<string>();
   /** Places to walk to, in order. Any key he presses himself comes first. */
   way: Spot[] = [];
@@ -73,7 +77,7 @@ export class Rig {
   private vx = 0;
   private vz = 0;
   private offset: Angles = { yaw: 0, pitch: 0 };
-  private glancing = false;
+  glancing = false;
   private readonly eye = new THREE.Vector3();
   private readonly tmp = new THREE.Vector3();
   private readonly ray = new THREE.Ray();
@@ -169,8 +173,36 @@ export class Rig {
       this.gaze.look.pitch = Math.max(-1.2, Math.min(1.2, this.gaze.look.pitch - dy * LOOK_SENSITIVITY));
       return;
     }
+    // On the way down he is looking for the chair, not the edge of the screen.
     const before = this.display();
-    if (this.gaze.move(dx, dy, this.glassView())) this.absorb(before);
+    if (this.gaze.move(dx, dy, this.glassView(), this.sit < 1 ? Infinity : this.firm)) this.absorb(before);
+  }
+
+  /** A finger on the room, pushing it. The wallpaper goes where the finger goes. */
+  drag(dx: number, dy: number): void {
+    const k = (this.camera.fov * Math.PI) / 180 / window.innerHeight * 1.25;
+    if (!this.seated) {
+      this.look((-dx * k) / LOOK_SENSITIVITY, (-dy * k) / LOOK_SENSITIVITY);
+      return;
+    }
+    if (this.sit < 1 || this.glancing) return;
+    if (this.gaze.mode === 'cursor') this.retarget(() => this.gaze.leave(anglesOf(this.camera.position, this.glassCentre)));
+    this.gaze.turn(dx * k, dy * k);
+  }
+
+  /** And letting go of it. If that was the screen he ended up on, it was the screen he wanted. */
+  drop(): void {
+    if (!this.seated || this.glancing || this.gaze.mode !== 'look') return;
+    const hit = this.pixelFrom(this.gaze.look);
+    if (hit && hit.x > 0 && hit.y > 0 && hit.x < SCREEN_W && hit.y < SCREEN_H) this.refocus();
+  }
+
+  /** What is under a point on the window, -1..1 each way, on the glass. Null if that is not glass. */
+  under(at: { x: number; y: number }): Pixel | null {
+    this.tmp.set(at.x, at.y, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
+    this.ray.origin.copy(this.camera.position);
+    this.ray.direction.copy(this.tmp);
+    return this.crt.pixelAt(this.ray);
   }
 
   // ----- geometry ------------------------------------------------------------
@@ -201,7 +233,7 @@ export class Rig {
     this.crt.glass.getWorldPosition(this.glassCentre);
     this.glassNormal.set(0, 0, 1).transformDirection(this.crt.glass.matrixWorld);
     const fill = 0.925 + this.immersion * 0.045;
-    const d = leanDistance(this.camera.aspect, FOV_LEAN, fill);
+    const d = leanDistance(this.camera.aspect, FOV_LEAN, fill, Math.min(0.985, 1 - (2 * this.margin) / window.innerWidth));
     const close = this.tmp.copy(this.glassCentre).addScaledVector(this.glassNormal, d + 0.004);
     return new THREE.Vector3().lerpVectors(SAT_BACK, close, smoother(this.lean));
   }

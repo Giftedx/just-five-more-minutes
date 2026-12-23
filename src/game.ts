@@ -13,7 +13,8 @@ import { SESSION_LENGTH } from './director/director';
 import { NIGHTS, nightSpec, type NightSpec } from './director/nights';
 import { Evening, type Cue, type Witness } from './evening';
 import { MudwickClient, TAKEAWAY } from './mmo/client/client';
-import { CROSS_MS, type DialogueView, type Label, type Tone } from './mmo/client/ui';
+import { CROSS_MS, MENU_ROW, type DialogueView, type Label, type Tone } from './mmo/client/ui';
+import { SCREEN_H, SCREEN_W } from './mmo/client/screens';
 import { gearById } from './mmo/sim/gear';
 import type { SimEvent } from './mmo/sim/types';
 import {
@@ -24,10 +25,13 @@ import { subjects } from './score/remarks';
 import { computeScore } from './score/score';
 import { collectedEndingCount, ENDING_ARCHIVE, endingGallery, gradeFor, weekVerdict } from './score/week';
 import { createSessionSeed, formatSessionSeed } from './session';
+import { Fingers, listen, type Grip } from './ui/fingers';
+import { fingersOnly } from './ui/gate';
 import { Overlay, type OnGlass, type OverlayView } from './ui/overlay';
 import { LANDING, type Corner } from './ui/sheet';
 import { showPause } from './ui/pause';
 import { showReport, showVerdict } from './ui/report';
+import { Thumbs, type ThumbsView } from './ui/thumbs';
 import { showTitle } from './ui/title';
 import { ChatHeads } from './world/chathead';
 import { aimAt, Clutter, lob, type ItemProp, type Target, type TugPoint } from './world/clutter';
@@ -57,6 +61,7 @@ export interface GameOptions {
 
 type State = 'title' | 'playing' | 'dinner' | 'report' | 'epilogue' | 'verdict';
 interface Choice extends Label { run: () => void }
+interface Menu { choices: Choice[]; hover: number; travel: number; at?: Corner }
 /** "Take Sock", from the far side of the room. */
 interface Errand {
   at: THREE.Vector3;
@@ -149,7 +154,7 @@ export class Game {
 
   private talk: Conversation;
   private view: DialogueView | null = null;
-  private menu: { choices: Choice[]; hover: number; travel: number } | null = null;
+  private menu: Menu | null = null;
   private target: { spot: Hotspot; distance: number } | null = null;
   private held: ItemProp | null = null;
   /** The bit of carpet he is looking at, if he is looking at carpet. */
@@ -167,6 +172,17 @@ export class Game {
   private title: ReturnType<typeof showTitle> | null = null;
   private card: HTMLElement | null = null;
   private idle = { x: 0, y: 0 };
+  /** The last thing to touch the house was a finger. */
+  private touch = false;
+  private thumbs: Thumbs | null = null;
+  /** Where in the view he is pointing. The middle, unless he is using a finger. */
+  private readonly aim = new THREE.Vector2();
+  /** What the last tap turned out to mean, for a moment. */
+  private meant: { label: Label & { more: number }; left: number } | null = null;
+  /** The house is in the other room: the window is too small, or the wrong way up. */
+  private shelved = false;
+  /** Seconds he has been in the chair without looking at the screen. */
+  private away = 0;
 
   private clock = false;
   private waited = 0;
@@ -263,6 +279,8 @@ export class Game {
     this.talk = this.evening.talk;
     this.hear(this.talk);
     this.wire();
+    MENU_ROW.h = 12;
+    if (fingersOnly()) this.useHand(true);
     this.scene.updateMatrixWorld(true);
   }
 
@@ -336,6 +354,7 @@ export class Game {
     this.canvas.classList.add('is-playing');
     this.canvas.focus({ preventScroll: true });
     this.grabMouse();
+    this.fillPhone();
     this.rig.sitSeconds = 2.7 / Math.min(4, this.opts.speed);
     this.rig.sitDown();
     window.setTimeout(() => this.disposed || this.sound.chair(true), 1100);
@@ -343,6 +362,7 @@ export class Game {
 
   private grabMouse(): void {
     this.locked = false;
+    if (this.touch) return;
     const failed = (): void => {
       this.loose = true;
     };
@@ -365,14 +385,29 @@ export class Game {
       to.addEventListener(type, fn as EventListener);
       this.undo.push(() => to.removeEventListener(type, fn as EventListener));
     };
+    // A browser that has been touched pretends, for a moment, that it was a mouse.
+    let touched = -Infinity;
+    on<TouchEvent>(document, 'touchstart', () => {
+      touched = performance.now();
+      this.useHand(true);
+    });
+    on<TouchEvent>(document, 'touchend', () => {
+      touched = performance.now();
+    });
     on<MouseEvent>(document, 'mousemove', (e) => {
+      if (performance.now() - touched < 900) return;
       this.idle = { x: e.clientX / window.innerWidth - 0.5, y: e.clientY / window.innerHeight - 0.5 };
       if (!this.playable) return;
+      this.useHand(false);
+      if (this.loose && this.rig.onScreen && !this.menu && Math.max(Math.abs(this.idle.x), Math.abs(this.idle.y)) < 0.46) {
+        this.point(e.clientX, e.clientY);
+        return;
+      }
       const cap = (v: number): number => Math.max(-240, Math.min(240, v));
       this.moved(cap(e.movementX), cap(e.movementY));
     });
     on<MouseEvent>(this.canvas, 'mousedown', (e) => {
-      if (!this.playable) return;
+      if (!this.playable || performance.now() - touched < 900) return;
       if (!this.locked) this.grabMouse();
       if (e.button === 0) this.press('left');
       else if (e.button === 2) this.press('right');
@@ -402,6 +437,7 @@ export class Game {
       this.locked = has;
       if (has) this.loose = false;
     });
+    this.undo.push(listen(this.canvas, new Fingers(this.grip), () => this.useHand(true)));
     on(document, 'pointerlockerror', () => {
       this.loose = true;
     });
@@ -441,10 +477,129 @@ export class Game {
       }
       return;
     }
+    // The first time down, he is looking for the chair. The cursor can wait in the middle.
+    if (rig.seated && rig.sit < 0.85 && rig.sitSeconds > 1.2) return;
     rig.look(dx, dy);
     if (this.errand && Math.abs(dx) + Math.abs(dy) > 3) this.errand.watch = false;
     if (rig.onScreen) client.movePointer(rig.gaze.cursor.x, rig.gaze.cursor.y);
   }
+
+  /** The ordinary cursor, or a finger, and what it is on. */
+  private point(x: number, y: number): boolean {
+    const { rig } = this;
+    const at = rig.sit > 0.7 ? rig.under(this.toView(x, y)) : null;
+    if (!at) return false;
+    const on = at.x >= 0 && at.y >= 0 && at.x < SCREEN_W && at.y < SCREEN_H;
+    if (!on && this.touch) return false;
+    rig.gaze.refocus({ x: Math.max(0, Math.min(SCREEN_W - 1, at.x)), y: Math.max(0, Math.min(SCREEN_H - 1, at.y)) });
+    this.client.movePointer(rig.gaze.cursor.x, rig.gaze.cursor.y);
+    return true;
+  }
+
+  private toView(x: number, y: number): THREE.Vector2 {
+    return new THREE.Vector2((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2);
+  }
+
+  // ----- fingers ---------------------------------------------------------------------
+
+  /** Whichever he used last is the one he has. */
+  private useHand(on: boolean): void {
+    if (on === this.touch) return;
+    this.touch = on;
+    this.rig.glance(false, this.door);
+    if (on && document.pointerLockElement) {
+      this.locked = false;
+      document.exitPointerLock();
+    }
+    this.menu = null;
+    this.aim.set(0, 0);
+    this.client.fat = on;
+    MENU_ROW.h = on ? 24 : 12;
+    if (on) this.loose = false;
+    this.thumbs?.dispose();
+    this.thumbs = on ? new Thumbs(this.root, {
+      pause: () => this.pause(true),
+      chair: () => (this.rig.seated ? this.stand() : this.goAndSit()),
+      door: (held) => this.rig.glance(held, this.glanceAt()),
+      screen: () => this.rig.refocus(),
+      essay: () => this.homework(),
+      talk: (say) => this.client.talk(say),
+      draft: (text) => {
+        this.client.compose(text);
+        this.sound.key();
+      },
+      send: () => this.client.send(),
+      answer: (option) => {
+        if (this.talk.answer(option)) this.sound.key();
+      },
+    }) : null;
+    this.resize();
+  }
+
+  /** On a telephone, every pixel is a pixel of goblin. Not every telephone agrees. */
+  private fillPhone(): void {
+    if (!this.touch || Math.min(screen.width, screen.height) > 600) return;
+    const sideways = (): void => {
+      const { orientation } = screen as unknown as { orientation?: { lock?: (way: string) => Promise<void> } };
+      orientation?.lock?.('landscape').catch(() => undefined);
+    };
+    document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.then(sideways, () => undefined);
+  }
+
+  private goAndSit(): void {
+    if (this.state !== 'playing') return;
+    const chair = this.room.chair.getWorldPosition(new THREE.Vector3());
+    const { stand } = this.rig;
+    if (Math.hypot(stand.x - chair.x, stand.z - chair.z) < REACH_STANDING / 2) this.sit();
+    else this.go(chair.setY(0.5), () => this.sit());
+  }
+
+  private readonly grip: Grip = {
+    slop: () => (this.rig.onScreen ? 34 : 12),
+    tap: (x, y) => {
+      if (!this.playable) return;
+      const { menu, rig, client } = this;
+      this.sinceAct = 0;
+      if (menu) {
+        menu.hover = this.overlay.rowAt(x, y);
+        this.press('left');
+      } else if (this.view && this.overlay.onPaper(x, y)) this.talk.hurry();
+      else if (rig.onScreen) {
+        const choosing = client.choosing;
+        if (!this.point(x, y)) return;
+        // Next to a menu means none of the above, as it always has.
+        if (choosing && !client.choosing) return;
+        this.press('left');
+        if (client.typing) this.thumbs?.listen();
+      } else {
+        this.aim.copy(this.toView(x, y));
+        this.look();
+        const [first, ...rest] = this.choices();
+        if (first) this.meant = { label: { ...first, more: rest.length }, left: 1.6 };
+        this.press('left');
+      }
+    },
+    hold: (x, y) => {
+      if (!this.playable) return;
+      navigator.vibrate?.(12);
+      if (this.menu) this.menu = null;
+      if (this.rig.onScreen) {
+        if (this.point(x, y)) this.press('right');
+        return;
+      }
+      this.aim.copy(this.toView(x, y));
+      this.look();
+      this.press('right');
+      const opened = this.menu as Menu | null;
+      if (opened) Object.assign(opened, { at: { x, y }, hover: -1 });
+    },
+    drag: (dx, dy) => {
+      if (!this.playable || this.menu || this.beside) return;
+      if (this.errand) this.errand.watch = false;
+      this.rig.drag(dx * this.feel, dy * this.feel);
+    },
+    drop: () => this.rig.drop(),
+  };
 
   private press(button: 'left' | 'right'): void {
     this.sinceAct = 0;
@@ -471,7 +626,9 @@ export class Game {
       this.sound.mudwick('click');
       return;
     }
-    choices[0]?.run();
+    if (choices[0]) choices[0].run();
+    // There is nothing on the ceiling. He may as well look at the screen.
+    else this.rig.refocus();
   }
 
   /** While he is talking to Mudwick, W is a letter. */
@@ -565,7 +722,7 @@ export class Game {
     this.target = this.carpet = null;
     if (this.rig.onScreen) return;
     const live = [...this.spots, ...this.notes.list.map((n) => n.spot), ...this.clutter.hotspots()].filter((s) => s.id !== 'mum' || this.stage.onSet);
-    this.ray.setFromCamera(new THREE.Vector2(0, 0), this.rig.camera);
+    this.ray.setFromCamera(this.aim, this.rig.camera);
     const hits = this.ray.intersectObjects(live.map((s) => s.proxy), false).map((hit) => ({ hit, spot: live.find((s) => s.proxy === hit.object)! }));
     // A chair is mostly gaps. If there is something to do behind it, he means that.
     const past = hits[0]?.spot.id === 'chair' ? hits.find(({ spot }) => this.clutter.items.some((i) => i.id === spot.id) || (this.held && this.clutter.targetFor(this.held)?.id === spot.id)) : undefined;
@@ -632,7 +789,9 @@ export class Game {
       out.push({ label, tone, run: near ? run : () => this.go(at, run) });
     };
     const computer = !this.rig.seated && (t?.spot.id === 'chair' || t?.spot.id === 'monitor');
-    if (t?.spot.id === 'door' && playing && this.evening.dinnerSoon) offer('Go-down Stairs', () => this.evening.comeDown());
+    if (t?.spot.id === 'door' && playing && this.evening.dinnerSoon) offer('Go-down Stairs', () => {
+      if (!this.evening.comeDown()) this.overlay.say('She is on her way up. You are on your way down. There is one landing.');
+    });
     if (held && playing) {
       const target = t ? this.clutter.targets.find((x) => x.id === t.spot.id) : undefined;
       if (target && !near && target.accepts === held.physical && target.id !== 'tray') out.push({ label: `Throw ${held.name} -> ${target.name}`, tone: 'item', run: () => this.throwHeld(target) });
@@ -648,6 +807,7 @@ export class Game {
       if (item) offer(`Take ${item.name}`, () => this.take(item), 'item');
       else if (tug) offer(tug.physical === 'bed' ? 'Straighten Duvet' : 'Open Curtain', () => this.tug(tug));
       else if (computer) offer('Sit-at Computer', () => this.sit());
+      else if (id === 'monitor') out.push({ label: 'Look-at Computer', run: () => this.rig.refocus() });
     }
     const { carpet } = this;
     if (carpet && playing) out.push({ label: 'Walk here', run: () => this.go(carpet, null) });
@@ -1096,6 +1256,13 @@ export class Game {
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
+  /** The window has become too small to live in. Nobody loses an evening over that. */
+  shelve(on: boolean): void {
+    this.shelved = on;
+    if (on && this.playable) this.pause(true);
+    if (!on) this.last = 0;
+  }
+
   private pause(on: boolean): void {
     if (on === this.paused) return;
     this.paused = on;
@@ -1106,7 +1273,7 @@ export class Game {
     this.pauseCard = null;
     this.canvas.classList.toggle('is-playing', !on);
     if (!on) return;
-    this.pauseCard = showPause(this.root, { volume: this.sound.getVolume(), mouse: this.feel }, {
+    this.pauseCard = showPause(this.root, this.touch, { volume: this.sound.getVolume(), mouse: this.feel }, {
       volume: (v) => this.setVolume(v),
       mouse: (v) => this.setFeel(v),
       resume: () => {
@@ -1122,6 +1289,7 @@ export class Game {
   private frame = (now: number): void => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.frame);
+    if (this.shelved) return;
     const raw = this.last ? now - this.last : 16;
     this.last = now;
     const dt = Math.min(0.1, raw / 1000);
@@ -1142,7 +1310,10 @@ export class Game {
     this.sinceAct += dt;
     if (!rig.seated) this.upFor += fast;
     if (this.state === 'title') this.browse(dt);
-    if (this.loose && this.playable && !rig.onScreen) this.nudge(dt);
+    if (this.loose && this.playable) this.nudge(dt);
+    this.away = rig.seated && !rig.onScreen && !rig.glancing ? this.away + dt : 0;
+    // There is nothing to look round for until he has logged in.
+    rig.firm = client.screen === 'game' ? 1 : 4;
     rig.leanLimit = stage.onSet && evening.mumAt === 'inside' && this.state === 'playing' ? 0.38 : 1;
     rig.update(dt);
     if (rig.sit >= 1 && rig.sitSeconds > 1.2) rig.sitSeconds = 1.15;
@@ -1218,7 +1389,9 @@ export class Game {
   private nudge(dt: number): void {
     const push = (v: number): number => Math.sign(v) * Math.max(0, Math.abs(v) - 0.42) * 12000 * dt;
     if (this.menu) return;
-    this.rig.look(push(this.idle.x), push(this.idle.y) * 0.5);
+    // At the screen, only the sides count. The top of the window is where the other tabs are.
+    if (this.rig.onScreen) this.rig.look(Math.abs(this.idle.x) > 0.47 ? push(this.idle.x) : 0, 0);
+    else this.rig.look(push(this.idle.x), push(this.idle.y) * 0.5);
   }
 
   private connect(dt: number): void {
@@ -1280,11 +1453,13 @@ export class Game {
     v.speaker = nobody ? 'Somebody' : !mum ? 'Daniel' : line.muffled ? 'Somewhere behind you' : line.offstage ? 'Mum (downstairs)' : 'Mum';
     v.text = line.text;
     v.shown = talk.shown;
-    v.options = talk.options;
+    // Somebody with thumbs gets them on slips of paper instead.
+    v.options = this.touch ? [] : talk.options;
     v.timeLeft = this.state === 'playing' ? this.evening.patience : null;
     v.head = faceless || nobody ? null : this.heads.canvas;
     v.headRight = !mum;
-    if (!talk.options.length) v.hover = -1;
+    v.waiting = talk.asking && this.touch;
+    if (!v.options.length) v.hover = -1;
     // A new subject starts wherever he is. An old one follows him.
     const down = this.onGlass;
     if (!this.view) this.lift = down ? 0 : 1;
@@ -1313,7 +1488,12 @@ export class Game {
 
   /** The conversation happens wherever he is looking. */
   private get onGlass(): boolean {
-    return this.rig.onScreen && this.rig.sit > 0.75 && this.client.screen === 'game' && this.client.homework === null && this.power > 0.5;
+    return this.rig.onScreen && this.rig.sit > 0.75 && this.client.screen === 'game' && this.client.homework === null && this.power > 0.5 && this.legible;
+  }
+
+  /** On a telephone the glass is a couple of inches across, and what she says matters. */
+  private get legible(): boolean {
+    return !this.touch || window.innerHeight >= 600;
   }
 
   private lights(dt: number): void {
@@ -1353,6 +1533,7 @@ export class Game {
     // reflection being one frame late.
     this.reflect(dt);
     this.overlay.draw(dt, this.overlayView(dt));
+    this.thumbs?.update(this.thumbsView);
   }
 
   /**
@@ -1400,34 +1581,46 @@ export class Game {
   private overlayView(dt: number): OverlayView {
     const { rig, evening } = this;
     const inRoom = this.playable && !rig.onScreen && !this.beside;
-    const choices = inRoom && !this.menu ? this.choices() : [];
+    const choices = inRoom && !this.menu && !this.touch ? this.choices() : [];
+    if (this.meant && (this.meant.left -= dt) < 0) this.meant = null;
+    const lost = rig.seated && !rig.onScreen && this.away > 1.5;
     let hint: OverlayView['hint'] = null;
     if (this.state === 'playing' && !this.talk.current) {
       if (rig.onScreen && this.hints.stand > 0 && this.hints.stand < 90) {
         this.hints.stand -= dt;
-        hint = [['E', 'stand up']];
+        hint = [this.touch ? ['Get up', 'then tap what she wants'] : ['E', 'stand up']];
       } else if (rig.onScreen && this.hints.sit > 0) {
         this.hints.sit -= dt;
         hint = this.hints.sit > 12
-          ? [['Click', 'trees, flax, goblins'], ['Right-click', 'more options']]
-          : [['Space', 'look at the door'], ['F', 'homework.doc'], ['Enter', 'chat'], ['E', 'stand up']];
-      } else if (!rig.seated && this.spec.night === 0 && this.sinceAct > 3 && evening.choresDone === 0) {
-        hint = [['Click', this.held ? 'where it goes' : 'walk there, pick it up'], ['Right-click', 'more options'], ['W A S D', 'walk']];
+          ? [[this.touch ? 'Tap' : 'Click', 'trees, flax, goblins'], [this.touch ? 'Hold' : 'Right-click', 'more options']]
+          : this.touch ? [['Swipe', 'look round your room']] : [['Space', 'look at the door'], ['F', 'homework.doc'], ['Enter', 'chat'], ['E', 'stand up']];
+      } else if (lost && !this.touch) hint = [['Space', 'back to the screen'], ['E', 'stand up']];
+      else if (!rig.seated && this.spec.night === 0 && this.sinceAct > 3 && evening.choresDone === 0) {
+        hint = this.touch ? [['Tap', this.held ? 'where it goes' : 'a thing, or the carpet'], ['Swipe', 'look round'], ['Hold', 'more options']] : [['Click', this.held ? 'where it goes' : 'walk there, pick it up'], ['Right-click', 'more options'], ['W A S D', 'walk']];
       }
     } else if (this.talk.options.length && this.view && !this.onGlass) hint = null;
     return {
       inRoom,
-      action: choices[0] ? { ...choices[0], more: choices.length - 1 } : null,
+      action: this.touch ? this.meant?.label ?? null : choices[0] ? { ...choices[0], more: choices.length - 1 } : null,
       glass: this.glass,
       lift: this.lift,
       dialogue: this.view && this.state !== 'report' ? this.view : null,
-      menu: this.menu ? { labels: this.menu.choices, hover: this.menu.hover } : null,
+      menu: this.menu ? { labels: this.menu.choices, hover: this.menu.hover, at: this.menu.at } : null,
       dinnerIn: this.state === 'playing' && this.clock ? evening.remaining : null,
       overtime: evening.overtime,
       quests: evening.list,
       hint,
-      crosshair: inRoom,
+      crosshair: inRoom && !this.touch,
       cross: inRoom ? this.crossed() : null,
+    };
+  }
+
+  private get thumbsView(): ThumbsView {
+    const { rig, client, talk } = this;
+    return {
+      live: this.playable && !this.shelved, seated: rig.seated, chair: this.state === 'playing', away: rig.seated && !rig.onScreen && !rig.glancing,
+      online: client.screen === 'game', essay: client.homework !== null, typing: client.typing,
+      replies: talk.options, paper: this.overlay.papered, patience: this.state === 'playing' ? this.evening.patience : null,
     };
   }
 
@@ -1448,7 +1641,10 @@ export class Game {
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.rig.camera.aspect = window.innerWidth / window.innerHeight;
     this.post.resize();
+    this.overlay.hand = this.touch;
+    this.overlay.inset = this.thumbs?.inset ?? { left: 0, right: 0 };
     this.overlay.resize();
+    this.rig.margin = this.touch ? 84 + Math.max(this.overlay.inset.left, this.overlay.inset.right) : 0;
     this.linger = Math.max(this.linger, 0.1);
   }
 
@@ -1466,6 +1662,7 @@ export class Game {
     this.renderer.dispose();
     // Hand the memory back now, not whenever the browser next tidies its room.
     this.renderer.forceContextLoss();
+    this.thumbs?.dispose();
     this.overlay.dispose();
     this.root.replaceChildren();
   }

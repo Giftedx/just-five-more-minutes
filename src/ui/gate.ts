@@ -3,13 +3,18 @@
 import { bothyLink } from './bothy';
 import { el } from './dom';
 
-export type DeviceBlockReason = 'pointer' | 'viewport';
+export type DeviceBlockReason = 'pointer' | 'viewport' | 'turn';
 type Trouble = DeviceBlockReason | 'webgl';
 
-const finePointer = window.matchMedia('(any-pointer: fine)');
+const nothing = window.matchMedia('(any-pointer: none)');
+const coarse = window.matchMedia('(pointer: coarse)');
+
+/** A telephone, or a tablet with nothing plugged into it. */
+export const fingersOnly = (): boolean => coarse.matches;
 
 const COPY: Readonly<Record<Trouble, { title: string; text: string }>> = {
-  pointer: { title: "You'll need a mouse.", text: 'And a keyboard. And a chair you refuse to leave.' },
+  pointer: { title: "You'll need a mouse.", text: 'Or a finger. And a chair you refuse to leave.' },
+  turn: { title: 'Turn it on its side.', text: 'It is 2004. The monitor is wider than it is tall, and it weighs more than you do.' },
   viewport: { title: 'Bit cramped in here.', text: 'Mudwick needs more desk space. Make this window at least 900 pixels wide and the evening will start by itself.' },
   webgl: { title: 'The graphics card has gone.', text: 'This browser will not do 3D at the moment. Turn hardware acceleration back on, or try another one. Mum says try reading.' },
 };
@@ -35,9 +40,10 @@ export function explainNoWebGL(parent: HTMLElement): boolean {
 }
 
 export function deviceBlockReason(): DeviceBlockReason | null {
-  if (!finePointer.matches) return 'pointer';
-  if (window.innerWidth < 900) return 'viewport';
-  return null;
+  const { innerWidth: w, innerHeight: h } = window;
+  if (nothing.matches) return 'pointer';
+  if (fingersOnly()) return w > h * 1.1 && w >= 480 ? null : 'turn';
+  return w < 900 ? 'viewport' : null;
 }
 
 /**
@@ -72,14 +78,14 @@ export function installGate(
   };
 
   window.addEventListener('resize', sync);
-  finePointer.addEventListener('change', sync);
+  for (const query of [nothing, coarse]) query.addEventListener('change', sync);
   sync();
 
   return () => {
     if (disposed) return;
     disposed = true;
     window.removeEventListener('resize', sync);
-    finePointer.removeEventListener('change', sync);
+    for (const query of [nothing, coarse]) query.removeEventListener('change', sync);
     gate?.remove();
     gate = null;
   };

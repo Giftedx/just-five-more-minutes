@@ -53,6 +53,14 @@ export class Sheet {
     parent.append(this.canvas);
   }
 
+  /** CSS pixels on the left that belong to somebody's thumb. */
+  clear = 0;
+
+  /** Where the left edge goes, in interface pixels: the middle, unless there is a thumb there. */
+  left(scale: number, w: number): number {
+    return Math.max(0, Math.min(w - SHEET_W, Math.max(Math.floor((w - SHEET_W) / 2), Math.ceil(this.clear / scale))));
+  }
+
   static height(view: DialogueView): number {
     return view.options.length ? DIALOGUE_H : STATEMENT_H;
   }
@@ -73,7 +81,7 @@ export class Sheet {
     const paper = Math.round(DIALOGUE_H + (Sheet.height(view) - DIALOGUE_H) * k);
     this.ctx.clearRect(0, 0, SHEET_W, DIALOGUE_H);
     drawDialogue(this.ctx, { x: 0, y: 0, w: SHEET_W, h: paper }, view);
-    const x = Math.floor((w - SHEET_W) / 2) * scale;
+    const x = this.left(scale, w) * scale;
     const y = (h - paper - 6) * scale;
     const right = x + SHEET_W * scale;
     const foot = y + paper * scale;

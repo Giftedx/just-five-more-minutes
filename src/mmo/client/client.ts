@@ -19,7 +19,7 @@ import { drawText, LINE_HEIGHT, textWidth, wrapText } from './font';
 import { Crowd, type Ghost, type Gossip } from './people';
 import { drawDisconnected, drawHomework, drawLogin, LOGIN_BUTTON, SCREEN_H, SCREEN_W } from './screens';
 import {
-  bevel, button, C, CROSS_MS, dialogueOptionAt, drawActionLabel, drawCross, drawDialogue, drawOptionMenu, drawTip, inside, optionMenuRect, parchmentPanel,
+  bevel, button, C, CROSS_MS, dialogueOptionAt, drawActionLabel, drawCross, drawDialogue, drawOptionMenu, drawTip, grown, inside, menuRowAt, optionMenuRect, parchmentPanel,
   progressBar, stonePanel, type DialogueView, type Label, type Rect,
 } from './ui';
 
@@ -156,6 +156,8 @@ export class MudwickClient {
   onSaid: ((text: string, about: Subject) => void) | null = null;
   /** The keyboard is for talking, just now, and not for walking. */
   typing = false;
+  /** Fingers, not a mouse: near enough is good enough. */
+  fat = false;
 
   private readonly ctx: CanvasRenderingContext2D;
   private readonly speed: number;
@@ -257,6 +259,11 @@ export class MudwickClient {
 
   type(key: string): void {
     if (this.draft.length < CHAT_MAX) this.draft += key;
+  }
+
+  /** All of it at once, from a telephone. */
+  compose(text: string): void {
+    this.draft = text.slice(0, CHAT_MAX);
   }
 
   erase(): void {
@@ -542,11 +549,31 @@ export class MudwickClient {
     this.pointer = { x, y };
     const m = this.menu;
     if (m) {
-      m.hover = x >= m.rect.x && x < m.rect.x + m.rect.w ? Math.floor((y - m.rect.y - 15) / 12) : -1;
+      m.hover = menuRowAt(m.rect, x, y);
       const far = x < m.rect.x - 12 || x > m.rect.x + m.rect.w + 12 || y < m.rect.y - 12 || y > m.rect.y + m.rect.h + 12;
       if (far) this.menu = null;
     }
     if (this.dialogue) this.dialogue.hover = dialogueOptionAt(CHAT, this.dialogue, x, y);
+  }
+
+  /** There is a menu up. */
+  get choosing(): boolean {
+    return this.menu !== null;
+  }
+
+  /** How far off a thing somebody can be and still obviously mean it. */
+  private get give(): number {
+    return this.fat ? 12 : 0;
+  }
+
+  /** The tile he is pointing at or, with a finger, whatever is worth pointing at nearby. */
+  private aim({ x, y }: { x: number; y: number }): Point {
+    const here = this.tileAt(x, y);
+    if (!this.fat) return here;
+    const dull = (t: Point): boolean => (this.sim.defaultOptionAt(t.x, t.y)?.act.kind ?? 'walk') === 'walk' && !this.strangers(t).length;
+    const r = this.give;
+    const near = [[0, 0], [0, r], [0, -r], [r, 0], [-r, 0]] as const;
+    return near.map(([dx, dy]) => this.tileAt(x + dx, y + dy)).find((t) => !dull(t)) ?? here;
   }
 
   press(button: 'left' | 'right'): void {
@@ -565,7 +592,7 @@ export class MudwickClient {
       }
     }
     if (this.screen === 'login') {
-      if (inside(LOGIN_BUTTON, p.x, p.y)) this.onLogin?.();
+      if (inside(grown(LOGIN_BUTTON, this.give), p.x, p.y)) this.onLogin?.();
       return;
     }
     if (this.screen !== 'game') return;
@@ -594,7 +621,7 @@ export class MudwickClient {
       this.pressShop(p.x, p.y);
       return;
     }
-    const tile = this.tileAt(p.x, p.y);
+    const tile = this.aim(p);
     if (button === 'right') {
       this.onSound?.('click');
       this.openMenu(p.x, p.y, this.deedsAt(tile));
@@ -661,7 +688,7 @@ export class MudwickClient {
       this.pressMap(x, y);
       return;
     }
-    if (y >= TABS_Y && y < TABS_Y + 20) {
+    if (y >= TABS_Y - this.give && y < TABS_Y + 20 + this.give / 3) {
       const i = Math.floor((x - PANEL.x) / (PANEL.w / TABS.length));
       const tab = TABS[i];
       if (tab) {
@@ -703,12 +730,12 @@ export class MudwickClient {
 
   private pressShop(x: number, y: number): void {
     const close: Rect = { x: SHOP.x + SHOP.w - 20, y: SHOP.y + 4, w: 16, h: 14 };
-    if (!inside(SHOP, x, y) || inside(close, x, y)) {
+    if (!inside(SHOP, x, y) || inside(grown(close, this.give), x, y)) {
       this.shopOpen = false;
       this.onSound?.('click');
       return;
     }
-    const row = this.shopRows.find((r) => inside(r.rect, x, y));
+    const row = this.shopRows.find((r) => inside(r.rect, x, y)) ?? this.shopRows.find((r) => inside(grown(r.rect, this.give), x, y));
     if (!row) return;
     if (row.disabled) {
       this.onSound?.('deny');
@@ -1033,7 +1060,7 @@ export class MudwickClient {
     if (this.dialogue) {
       const { options, shown, text } = this.dialogue;
       drawDialogue(ctx, CHAT, this.dialogue);
-      if (!options.length && shown >= text.length) drawText(ctx, 'Click here to continue', CHAT.x + CHAT.w / 2, CHAT.y + CHAT.h - 14, { color: C.blue, shadow: null, align: 'center' });
+      if (!options.length && !this.dialogue.waiting && shown >= text.length) drawText(ctx, 'Click here to continue', CHAT.x + CHAT.w / 2, CHAT.y + CHAT.h - 14, { color: C.blue, shadow: null, align: 'center' });
       // Whatever she is saying, he was halfway through saying something else.
       if (this.typing) {
         const strip: Rect = { x: CHAT.x, y: CHAT.y - 19, w: CHAT.w, h: 17 };
@@ -1073,7 +1100,7 @@ export class MudwickClient {
     drawText(ctx, 'DanTheMan91:', x, y, { color: C.ink, shadow: null });
     const at = x + textWidth('DanTheMan91: ') + 1;
     if (this.typing) drawText(ctx, `${this.draft}${Math.floor(this.now / 300) % 2 ? '*' : ''}`, at, y, { color: C.blue, shadow: null });
-    else drawText(ctx, 'Press Enter to say something', at, y, { color: '#8a744a', shadow: null });
+    else drawText(ctx, `${this.fat ? 'Tap here' : 'Press Enter'} to say something`, at, y, { color: '#8a744a', shadow: null });
   }
 
   private drawSide(): void {

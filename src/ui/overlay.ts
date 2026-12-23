@@ -5,10 +5,11 @@
 import { icon, makeCanvas, type IconId } from '../mmo/client/art';
 import type { MumQuest } from '../mmo/client/client';
 import { drawText, textWidth, wrapText } from '../mmo/client/font';
-import { C, drawActionLabel, drawCross, drawOptionMenu, optionMenuRect, type DialogueView, type Label } from '../mmo/client/ui';
+import { C, drawActionLabel, drawCross, drawOptionMenu, menuRowAt, optionMenuRect, type DialogueView, type Label, type Rect } from '../mmo/client/ui';
 import { mixCorner, Sheet, SHEET_W, type Corner, type Quad } from './sheet';
 
-export interface RoomMenu { labels: readonly Label[]; hover: number }
+/** `at`: where the finger was, in CSS pixels. Otherwise it goes in the middle. */
+export interface RoomMenu { labels: readonly Label[]; hover: number; at?: Corner | undefined }
 
 /** Where Mudwick's own copy of all this is, in CSS pixels of the window. */
 export interface OnGlass { chat: Quad; label: Corner; clock: Corner; cursor: Corner }
@@ -50,6 +51,11 @@ export class Overlay {
   private spoken = '';
   private readonly sheet: Sheet;
   private scale = 1;
+  /** In the hand, rather than across a desk: bigger letters, and clear of the corners. */
+  hand = false;
+  inset = { left: 0, right: 0 };
+  private rows: Rect | null = null;
+  private paper = Infinity;
   /** 0 on the glass, 1 out here. Everything that was on it comes off it. */
   private out = 0;
   private lastAction: OverlayView['action'] = null;
@@ -71,8 +77,10 @@ export class Overlay {
   }
 
   resize(): void {
-    const scale = Math.max(window.innerHeight >= 560 ? 2 : 1, Math.floor(window.innerHeight / 340));
+    const tall = window.innerHeight;
+    const scale = this.hand ? Math.max(1.5, Math.floor(Math.min(tall / 150, window.innerWidth / 200)) / 2) : Math.max(tall >= 560 ? 2 : 1, Math.floor(tall / 340));
     this.scale = scale;
+    this.sheet.clear = this.hand ? this.inset.left + 80 : 0;
     this.w = Math.ceil(window.innerWidth / scale);
     this.h = Math.ceil(window.innerHeight / scale);
     this.canvas.width = this.w;
@@ -113,6 +121,8 @@ export class Overlay {
     this.now += dt;
     const { ctx, w, h } = this;
     ctx.clearRect(0, 0, w, h);
+    const left = 8 + Math.ceil(this.inset.left / this.scale);
+    const right = w - 8 - Math.ceil(this.inset.right / this.scale);
     const cx = Math.floor(w / 2);
     const cy = Math.floor(h / 2);
     // The glass goes past quickly. Remember where it was.
@@ -139,22 +149,25 @@ export class Overlay {
       }
       ctx.globalAlpha = Math.min(1, k * 1.6);
       if (this.lastAction && !view.menu) {
-        const at = from(glass?.label, 8, 8);
+        const at = from(glass?.label, left + (this.hand ? Math.ceil(50 / scale) : 0), 8);
         drawActionLabel(ctx, this.lastAction, this.lastAction.more, at.x, at.y);
       }
-      if (view.dinnerIn !== null) this.drawList(view.overtime ? 'Extra' : 'Dinner', view.dinnerIn, view.quests, from(glass?.clock, w - 8, 8));
+      if (view.dinnerIn !== null) this.drawList(view.overtime ? 'Extra' : 'Dinner', view.dinnerIn, view.quests, from(glass?.clock, right, 8));
       ctx.globalAlpha = 1;
     }
     if (view.menu) {
-      const r = optionMenuRect(view.menu.labels, 'Choose Option', cx, cy + 6, w, h);
+      const { at } = view.menu;
+      const r = optionMenuRect(view.menu.labels, 'Choose Option', at ? at.x / scale : cx, at ? at.y / scale : cy + 6, w, h);
+      this.rows = r;
       drawOptionMenu(ctx, r, 'Choose Option', view.menu.labels, view.menu.hover);
     }
     this.drawDrops(cx, cy);
+    this.paper = view.dialogue && view.lift > 0.5 ? h - Sheet.height(view.dialogue) - 6 : Infinity;
     this.sheet.draw(view.dialogue, view.lift, view.lift < 1 ? glass?.chat ?? null : null, view.glass !== null, scale, w, h);
     if (this.note && this.now < this.note.until) {
       const lines = wrapText(this.note.text, Math.min(SHEET_W, w - 24));
       // Above the paper if there is paper, and on its way there if there was not.
-      const to = view.dialogue && view.lift > 0 ? { x: Math.floor((w - SHEET_W) / 2) + 2, y: h - Sheet.height(view.dialogue) - 12 } : { x: 8, y: h - 8 };
+      const to = view.dialogue && view.lift > 0 ? { x: this.sheet.left(scale, w) + 2, y: h - Sheet.height(view.dialogue) - 12 } : { x: left + (this.hand ? Math.ceil(84 / scale) : 0), y: h - 8 };
       this.noteAt = this.noteAt ? mixCorner(this.noteAt, to, 1 - Math.exp(-dt * 12)) : to;
       const { x, y } = this.noteAt;
       ctx.globalAlpha = Math.min(1, (this.note.until - this.now) * 3);
@@ -162,6 +175,22 @@ export class Overlay {
       ctx.globalAlpha = 1;
     } else this.noteAt = null;
     this.drawHint(dt, view.dialogue ? null : view.hint, cx, h - 3);
+  }
+
+  /** The line of the menu under a point on the window. */
+  rowAt(x: number, y: number): number {
+    return this.rows ? menuRowAt(this.rows, x / this.scale, y / this.scale) : -1;
+  }
+
+  /** CSS pixels of the bottom of the window that are paper. */
+  get papered(): number {
+    return Math.max(0, Math.round((this.h - this.paper + 6) * this.scale)) || 0;
+  }
+
+  /** Whether a point on the window is on the paper. */
+  onPaper(x: number, y: number): boolean {
+    const across = x / this.scale - this.sheet.left(this.scale, this.w);
+    return y / this.scale > this.paper && across > 0 && across < SHEET_W;
   }
 
   private drawList(label: string, dinnerIn: number, quests: readonly MumQuest[], { x, y }: Corner): void {

@@ -30,6 +30,8 @@ const PAUSES: Readonly<Record<string, number>> = { '.': 9, '!': 8, '?': 9, ',': 
 
 export const readingTime = (text: string): number => 0.9 + text.length * 0.034;
 
+const NOTHING: readonly string[] = [];
+
 export class Conversation {
   private queue: Line[] = [];
   private line: Line | null = null;
@@ -66,7 +68,7 @@ export class Conversation {
   }
 
   get options(): readonly string[] {
-    return this.question?.options ?? [];
+    return this.question?.options ?? NOTHING;
   }
 
   /** Mum has a question outstanding, whether or not she has finished asking it. */

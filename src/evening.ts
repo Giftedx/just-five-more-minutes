@@ -361,11 +361,12 @@ export class Evening {
     return !this.ended && !this.extra && this.t > WARN_AT && this.mumAt === 'gone';
   }
 
-  /** Nobody has asked him to. She will want to know why. */
-  comeDown(): void {
-    if (!this.dinnerSoon) return;
+  /** Nobody has asked him to. She will want to know why. False if she has met him in the doorway. */
+  comeDown(): boolean {
+    if (!this.dinnerSoon) return false;
     this.dinner = 'early';
     this.serve(this.shout(EXTRA[this.spec.night]!.early, 'shocked'));
+    return true;
   }
 
   private shout(text: string, mood: MumMood): Line {

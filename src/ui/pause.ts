@@ -14,11 +14,19 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['1 2 3 4', 'answer your mother'],
 ];
 
+const THUMBS: readonly (readonly [string, string])[] = [
+  ['Tap', 'go there, and do that. Both worlds'],
+  ['Hold', 'examine absolutely anything'],
+  ['Swipe', 'look round the room'],
+  ['Door', 'hold it, to look without being seen to look'],
+  ['Essay', 'homework.doc'],
+];
+
 type Setting = 'volume' | 'mouse';
 
-export function showPause(parent: HTMLElement, now: Readonly<Record<Setting, number>>, on: { resume: () => void } & Record<Setting, (v: number) => void>): HTMLElement {
+export function showPause(parent: HTMLElement, hand: boolean, now: Readonly<Record<Setting, number>>, on: { resume: () => void } & Record<Setting, (v: number) => void>): HTMLElement {
   const list = el('dl', '');
-  for (const [k, v] of KEYS) list.append(el('dt', '', k), el('dd', '', v));
+  for (const [k, v] of hand ? THUMBS : KEYS) list.append(el('dt', '', k), el('dd', '', v));
   const slide = (what: Setting, name: string, min: string, max: string): HTMLElement => {
     const slider = el('input', '');
     Object.assign(slider, { type: 'range', min, max, step: '0.05', id: `pause-${what}` });
@@ -29,7 +37,7 @@ export function showPause(parent: HTMLElement, now: Readonly<Record<Setting, num
     return el('div', 'volume', label, slider);
   };
   const resume = button('go', 'Carry on', on.resume);
-  const settings = el('div', 'settings', slide('volume', 'Volume', '0', '1'), slide('mouse', 'Mouse speed', '0.3', '3'));
+  const settings = el('div', 'settings', slide('volume', 'Volume', '0', '1'), slide('mouse', hand ? 'Swipe speed' : 'Mouse speed', '0.3', '3'));
   const root = el('div', 'pause', el('h2', '', 'Paused'), el('p', '', "You can't pause gravy, but you can pause this."), list, settings, resume, bothyLink());
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', 'Paused');

@@ -8,6 +8,9 @@ export interface Rect { x: number; y: number; w: number; h: number }
 
 export const inside = (r: Rect, x: number, y: number): boolean => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 
+/** The same thing, for anybody approaching it with a thumb. */
+export const grown = (r: Rect, by: number): Rect => ({ x: r.x - by, y: r.y - by, w: r.w + by * 2, h: r.h + by * 2 });
+
 export const C = {
   yellow: '#ffff00',
   orange: '#ff981f',
@@ -158,10 +161,16 @@ export function drawTip(ctx: Ctx, lines: readonly string[], x: number, y: number
 
 // ----- Choose Option -----------------------------------------------------------
 
+/** How tall each line is. Fingers are wider than arrows. */
+export const MENU_ROW = { h: 12 };
+
+/** Which line of a menu a point is on, or -1. */
+export const menuRowAt = (r: Rect, x: number, y: number): number => (x >= r.x && x < r.x + r.w ? Math.floor((y - r.y - 15) / MENU_ROW.h) : -1);
+
 /** Where a right-click menu goes: under the cursor, but not off the edge. */
 export function optionMenuRect(labels: readonly Label[], title: string, x: number, y: number, maxW: number, maxH: number): Rect {
   const w = Math.max(textWidth(title), ...labels.map(labelWidth)) + 9;
-  const h = 17 + labels.length * 12;
+  const h = 17 + labels.length * MENU_ROW.h;
   return { x: Math.max(2, Math.min(maxW - w - 2, Math.round(x - w / 2))), y: Math.max(2, Math.min(maxH - h - 2, Math.round(y))), w, h };
 }
 
@@ -172,7 +181,7 @@ export function drawOptionMenu(ctx: Ctx, r: Rect, title: string, labels: readonl
   ctx.fillRect(r.x + 1, r.y + 1, r.w - 2, 12);
   bevel(ctx, r, '#000000', '#000000');
   drawText(ctx, title, r.x + 4, r.y + 4, { color: '#5d5447', shadow: null });
-  labels.forEach((label, i) => void drawLabel(ctx, label, r.x + 5, r.y + 17 + i * 12, hover === i));
+  labels.forEach((label, i) => void drawLabel(ctx, label, r.x + 5, r.y + 17 + i * MENU_ROW.h + (MENU_ROW.h - 12) / 2, hover === i));
 }
 
 // ----- dialogue ------------------------------------------------------------------
@@ -188,6 +197,8 @@ export interface DialogueView {
   /** 0..1 of the time left to answer; null hides the timer. */
   timeLeft: number | null;
   head: CanvasImageSource | null;
+  /** She wants an answer, and the answers are somewhere else. */
+  waiting?: boolean;
   /** Daniel's lines put his head on the right, like the games taught him. */
   headRight: boolean;
 }

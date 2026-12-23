@@ -20,8 +20,8 @@ export interface GlassView {
   anglesTo(p: Pixel): Angles;
 }
 
-/** CSS pixels of shove before the edge of the screen gives way. */
-export const RESISTANCE = 90;
+/** CSS pixels of shove before the edge of the screen gives way. Reaching for the pack tab is not a shove. */
+export const RESISTANCE = 150;
 /** Forgotten shove per second. */
 const PUSH_DECAY = 170;
 /** Radians per CSS pixel; the same as walking around. */
@@ -43,11 +43,10 @@ export class Gaze {
 
   private push: Pixel = { x: 0, y: 0 };
 
-  /** Mouse moved by (dx, dy) CSS pixels. Returns true if the mode changed. */
-  move(dx: number, dy: number, view: GlassView): boolean {
+  /** Mouse moved by (dx, dy) CSS pixels. Returns true if the mode changed. `firm`: how many times harder than usual it is to look away. */
+  move(dx: number, dy: number, view: GlassView, firm = 1): boolean {
     if (this.mode === 'look') {
-      this.look.yaw = clamp(this.look.yaw - dx * LOOK_SENSITIVITY, -YAW_LIMIT, YAW_LIMIT);
-      this.look.pitch = clamp(this.look.pitch - dy * LOOK_SENSITIVITY, -PITCH_LIMIT, PITCH_LIMIT);
+      this.turn(-dx * LOOK_SENSITIVITY, -dy * LOOK_SENSITIVITY);
       const hit = view.pixelAt(this.look);
       if (hit && hit.x > 3 && hit.y > 3 && hit.x < view.width - 3 && hit.y < view.height - 3) {
         this.mode = 'cursor';
@@ -66,9 +65,15 @@ export class Gaze {
       return Math.sign(extra) === Math.sign(held) || held === 0 ? held + extra : extra;
     };
     this.push = { x: shove(wantX, this.cursor.x, this.push.x), y: shove(wantY, this.cursor.y, this.push.y) };
-    if (Math.hypot(this.push.x, this.push.y) <= RESISTANCE) return false;
+    if (Math.hypot(this.push.x, this.push.y) <= RESISTANCE * firm) return false;
     this.leave(view.anglesTo(this.cursor));
     return true;
+  }
+
+  /** Turn the head, and leave it at that. */
+  turn(yaw: number, pitch: number): void {
+    this.look.yaw = clamp(this.look.yaw + yaw, -YAW_LIMIT, YAW_LIMIT);
+    this.look.pitch = clamp(this.look.pitch + pitch, -PITCH_LIMIT, PITCH_LIMIT);
   }
 
   /** Turn away from the screen, starting from a direction. */

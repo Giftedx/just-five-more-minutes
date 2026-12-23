@@ -61,6 +61,9 @@ Each night ends with a **Household Incident Report**, marked in red. Friday ends
   <tr>
     <td align="center" colspan="2"><img src="docs/screenshots/transition.jpg" alt="Four frames of one continuous movement, from standing in the bedroom to the game filling the view. Mum is waiting for an answer, and the paper with her question on it settles down on to the chat box." width="880"><br><sub>Sitting down. One camera, no cut. She is still waiting.</sub></td>
   </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="docs/screenshots/phone.jpg" alt="The game on a telephone held sideways. Left: Mudwick on the monitor, with labels on masking tape at either side: Door, Get up, Essay, Say. Right: Mum in the doorway, and four slips of lined paper with replies on them." width="880"><br><sub>The same house, in two hands</sub></td>
+  </tr>
 </table>
 
 ## Controls
@@ -78,7 +81,19 @@ Each night ends with a **Household Incident Report**, marked in red. Friday ends
 | `1` to `4` | Answer your mother |
 | `Esc` | Pause. You can't pause gravy, but you can pause this. Volume and mouse speed are in here. |
 
-It needs a mouse, a keyboard and a window at least 900 pixels wide.
+With a mouse it needs a keyboard and a window at least 900 pixels wide. If the window shrinks in the middle of an evening, the evening waits.
+
+### On a telephone or a tablet
+
+Turn it on its side. The monitor is wider than it is tall, and it weighs more than you do.
+
+| Finger | What it does |
+|---|---|
+| Tap | Left click, in both worlds |
+| Hold | Choose Option, in both worlds |
+| Swipe | Turn his head |
+| Bits of masking tape | **Get up**, **Sit down**, **Door** (hold), **Essay**, **Say**, and pause |
+| Slips of paper | Answer your mother |
 
 **Back to the bothy** leads to the hub at [ha.ggis.xyz](https://ha.ggis.xyz/). It is on the title, pause and report screens. Finished nights are saved; a night you walk out of is not.
 
@@ -88,7 +103,9 @@ There are two worlds and no seam between them.
 
 **One camera.** `src/world/rig.ts` is Daniel's head. Walking, sitting, leaning in and looking round are one continuous motion, and any of it can be interrupted halfway. There is no "PC mode". When his nose is on the glass, Mudwick fills the view because it is that close.
 
-**One mouse.** `src/world/gaze.ts` turns mouse movement into a cursor while he looks at the screen. Shove the cursor against the edge and, after a little resistance, the same movement turns his head. Look back and the cursor is already where he is looking.
+**One mouse.** `src/world/gaze.ts` turns mouse movement into a cursor while he looks at the screen. Shove the cursor against the edge and, after a little resistance, the same movement turns his head. Look back and the cursor is already where he is looking. Where a browser will not lend out the mouse, the cursor on the glass is under the real one.
+
+**Or one finger.** `src/ui/fingers.ts` can tell a tap from a hold from a swipe, and `src/ui/thumbs.ts` is what the keyboard did, written on masking tape. The game does not know which it is being played with: a tap lands where the ray through it meets the glass, or the carpet, and from there on it is a click.
 
 **One conversation.** What Mum says is on the glass, over Mudwick's own chat box, for as long as that is where he is looking. When he gets up in the middle of it, the same sheet of paper lifts off the screen and comes with him, along with the dinner clock and the cursor. `src/ui/sheet.ts` works out where the chat box is on the window in each frame. A browser check films it and fails if the paper ever jumps or goes missing.
 
@@ -157,7 +174,7 @@ npm run dev
 | `npm run test:browser` | Smoke checks, one full evening per weeknight, and a whole week, against `dist/` |
 | `npm run verify` | All of it, plus size budgets and a build mounted at `/just-five-more-minutes/` |
 
-Browser checks need Chromium (`npx playwright install chromium`), or set `CHROMIUM_PATH` to one you have. Use `npm run test:browser -- --nights=0,2` to pick weeknights.
+Browser checks need Chromium (`npx playwright install chromium`), or set `CHROMIUM_PATH` to one you have. Use `npm run test:browser -- --nights=0,2` to pick weeknights, or `SMOKE_ONLY=telephone node scripts/smoke.mjs` for the smoke checks with that in the name.
 
 | URL parameter | Effect |
 |---|---|
