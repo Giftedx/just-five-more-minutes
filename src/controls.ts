@@ -163,8 +163,10 @@ export class Controls {
       this.grabbed = false;
       this.loose = true;
     });
+    // Whatever he was holding down, the page will not hear about him letting go.
     const away = (): void => {
       this.house.rig.keys.clear();
+      this.house.rig.glance(false, this.house.door);
       if (document.hidden && this.house.playable && this.house.patient) this.house.pause(true);
     };
     on(document, 'visibilitychange', away);
@@ -379,6 +381,8 @@ export class Controls {
         else if (this.house.rig.seated) this.house.stand();
         else this.house.hands.choices()[0]?.run();
         return true;
+      // With the mouse locked, the browser hears this one first, and losing the lock pauses instead.
+      case 'Escape': this.house.pause(true); return true;
       case 'KeyF': this.house.homework(); return true;
       case 'Space': this.house.rig.glance(true, this.house.glanceAt()); return true;
       case 'Enter':

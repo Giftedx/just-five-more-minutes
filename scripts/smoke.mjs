@@ -51,6 +51,11 @@ const oldHand = {
   tutorials: { awayPlanSeen: true }, gallery: ['quietDecline'], weeksCompleted: [{ endingId: 'quietDecline', total: 401 }],
 };
 
+/** A browser with something already in it. */
+const drawerWith = (things) => ({
+  storageState: { cookies: [], origins: [{ origin: new URL(process.env.SMOKE_URL ?? 'http://127.0.0.1:4173/').origin, localStorage: Object.entries(things).map(([name, value]) => ({ name, value: JSON.stringify(value) })) }] },
+});
+
 /** Watches the camera every frame and remembers the worst thing it did. */
 const watchCamera = (page) => page.evaluate(() => {
   const watch = { step: 0, turn: 0, frames: 0 };
@@ -95,11 +100,14 @@ try {
       assert.equal(await page.locator('.gate').count(), 0);
       // An evening under way is put on the shelf, not thrown out.
       await read(page, (g) => { g.mine = true; });
+      await page.mouse.click(500, 300);
+      await until(page, 'him to have hold of the mouse', (g) => g.controls.locked);
       await page.setViewportSize({ width: 820, height: 600 });
       await page.locator('.gate').waitFor();
       const t = await read(page, (g) => g.evening.t);
       await page.waitForTimeout(400);
       assert.deepEqual(await read(page, (g) => [g.mine, g.paused, g.evening.t]), [true, true, t]);
+      assert.equal(await page.evaluate(() => document.pointerLockElement), null, 'and the mouse is handed back, to make the window bigger with');
       await page.setViewportSize({ width: 1000, height: 640 });
       await page.getByRole('button', { name: 'Carry on' }).click();
       await until(page, 'the same evening to carry on', (g, t) => g.mine && !g.paused && g.evening.t > t, t);
@@ -592,10 +600,118 @@ try {
       assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('j5mm-career-v1'))), oldHand);
     }),
 
+    scenario('Friday is the same Friday in the morning', { night: null, seed: 7 }, drawerWith({
+      'j5mm-career-v1': { ...oldHand, week: {
+        night: 4, suspicionCarry: 5, lieDebt: 1, archivistUsed: true, excuses: [1, 1, 0, 0],
+        reports: Array.from({ length: 5 }, () => ({ total: 60, rows: [20, 20, 15, 5], endingTitle: 'x', seed: 1, milestones: [], choresDone: 2 })),
+      } },
+    }), async (page) => {
+      // She went to bed at five out of ten. Twice that is Grounded.
+      assert.doesNotMatch(await page.locator('.weekly').innerText(), /Grounded/);
+    }),
+
+    scenario('room for the evening or the photograph, but not both', { night: null, skipTitle: 1, seed: 7, t: 60 }, {}, async (page) => {
+      await until(page, 'Monday', (g) => g?.rig.onScreen);
+      await skip(page, 'a photograph', (g) => g.photographer.film !== null);
+      await page.evaluate(() => {
+        const g = window.__game;
+        const { film } = g.photographer;
+        const photo = JSON.stringify({ week: [g.photographer.collect(0)], kept: {} }).length;
+        g.photographer.film = film;
+        let junk = '';
+        for (let n = 1 << 22; n >= 1; n >>= 1) {
+          try {
+            localStorage.setItem('somebody-else', junk + 'x'.repeat(n));
+            junk += 'x'.repeat(n);
+          } catch { /* That much is too much. */ }
+        }
+        localStorage.setItem('somebody-else', junk.slice(photo + 150));
+      });
+      await skip(page, 'the report', (g) => g.state === 'report');
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('j5mm-career-v1'))?.week.reports.length), 1, 'the evening is the one to keep');
+    }),
+
+    scenario('another window comes to the front while he is watching the door', { skipTitle: 1, seed: 7 }, {}, async (page) => {
+      await page.addInitScript(() => { Element.prototype.requestPointerLock = () => Promise.reject(new Error('not in here')); });
+      await page.reload();
+      await until(page, 'the game', (g) => g?.rig.onScreen && g.rig.sit === 1);
+      await page.keyboard.down('Space');
+      await until(page, 'him to look', (g) => g.rig.glancing);
+      // The key comes up somewhere else, and nobody tells the page.
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      await until(page, 'him to stop looking', (g) => !g.rig.glancing && g.rig.onScreen);
+      await page.keyboard.up('Space');
+      // With no lock to lose, Esc is only a key. It still has to work.
+      await page.keyboard.press('Escape');
+      await page.locator('.pause').waitFor({ timeout: 5000 });
+      assert.equal(await read(page, (g) => g.paused), true);
+      await page.getByRole('button', { name: 'Carry on' }).click();
+      await page.keyboard.press('Enter');
+      await until(page, 'him to be halfway through a word', (g) => g.client.typing);
+      await page.keyboard.press('Escape');
+      await page.locator('.pause').waitFor({ timeout: 5000 });
+    }),
+
+    scenario('a wet Wednesday in a tab nobody is looking at', { skipTitle: 1, seed: 7, night: 2, t: 290 }, {}, async (page) => {
+      await until(page, 'the game', (g) => g?.rig.onScreen);
+      await page.mouse.click(500, 300);
+      await until(page, 'the sound of rain', (g) => g.sound.ctx?.state === 'running');
+      await skip(page, 'the report', (g) => g.state === 'report');
+      const look = (away) => page.evaluate((away) => {
+        Object.defineProperty(document, 'hidden', { get: () => away, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, away);
+      await look(true);
+      await until(page, 'the rain to stop', (g) => g.sound.ctx.state === 'suspended');
+      await look(false);
+      await until(page, 'the rain to come back', (g) => g.sound.ctx.state === 'running');
+    }),
+
+    scenario('the weekend is in the house before anybody asks for it', { night: null, seed: 7 }, drawerWith({ 'j5mm-career-v1': oldHand }), async (page) => {
+      await page.getByRole('button', { name: 'or Saturday, and you be Mum' }).waitFor();
+      await page.waitForFunction(() => performance.getEntriesByType('resource').some((r) => /\/saturday[^/]*\.(js|ts)/.test(r.name)), null, { timeout: 10_000 });
+    }),
+
+    scenario('he lets go of W on the way to dinner, and goes anyway', { skipTitle: 1, seed: 7, t: 295 }, {}, async (page) => {
+      await until(page, 'the game', (g) => g?.rig.onScreen);
+      await read(page, (g) => {
+        cancelAnimationFrame(g.raf);
+        g.frame = () => undefined;
+      });
+      await skip(page, 'him to set off', (g) => g.state === 'dinner' && g.rig.keys.has('KeyW'));
+      const from = await read(page, (g) => g.rig.stand.z);
+      await page.keyboard.up('KeyW');
+      await skip(page, 'the report', (g) => g.state === 'report');
+      const went = await read(page, (g, z) => g.rig.stand.z - z, from);
+      assert.ok(went > 0.5, `he followed the smell of it (${went.toFixed(2)} m)`);
+    }),
+
+    scenario('killed at the counter', { skipTitle: 1, seed: 7 }, {}, async (page) => {
+      await until(page, 'the game', (g) => g?.rig.onScreen && g.client.screen === 'game' && g.client.sim.connected);
+      assert.deepEqual(await read(page, (g) => {
+        const { client } = g;
+        const { sim } = client;
+        client.pointer = { x: 200, y: 150 };
+        const wyn = sim.optionsAt(...(() => {
+          for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) if (sim.thingAt(x, y).kind === 'trader') return [x, y];
+          throw new Error('no Wyn');
+        })()).find((o) => /^Trade/.test(o.label));
+        client.choose(wyn);
+        for (let i = 0; i < 1200 && !client.shopOpen; i++) g.step(0.05);
+        const open = client.shopOpen;
+        sim.killPlayer(false);
+        for (let i = 0; i < 30; i++) g.step(0.05);
+        return [open, client.shopOpen];
+      }), [true, false], 'Wyn does not deliver');
+    }),
+
     scenario('the graphics card goes to make a cup of tea', { skipTitle: 1, seed: 7 }, {}, async (page, problems) => {
       await until(page, 'the game', (g) => g?.rig.onScreen);
+      await page.mouse.click(500, 300);
+      await until(page, 'him to have hold of the mouse', (g) => g.controls.locked);
       await read(page, (g) => { window.__kettle = g.renderer.getContext().getExtension('WEBGL_lose_context'); window.__kettle.loseContext(); });
       await until(page, 'everything to wait', (g) => g.paused && g.lost);
+      assert.equal(await page.evaluate(() => document.pointerLockElement), null, 'nobody can press Carry on without a mouse');
       await page.evaluate(() => window.__kettle.restoreContext());
       await until(page, 'it to come back', (g) => !g.lost);
       await page.getByRole('button', { name: 'Carry on' }).click();

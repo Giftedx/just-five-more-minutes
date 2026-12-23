@@ -484,6 +484,7 @@ export class MudwickClient {
         this.say(`The goblin drops ${e.coins}gp${e.streakBonus > 0 ? ` (streak bonus ${e.streakBonus})` : ''}.`);
         break;
       case 'playerDied':
+        this.shopOpen = false;
         this.say(e.whileAway ? 'Oh dear, you are dead! You were not even here!' : 'Oh dear, you are dead!', '#8a1408');
         this.chime('lol', 0.5);
         break;

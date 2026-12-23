@@ -422,12 +422,12 @@ export class MudwickSim {
   thingAt(x: number, y: number): TileThing {
     const goblin = this.goblins.find((g) => g.alive && g.pos.x === x && g.pos.y === y);
     if (goblin) return { kind: 'goblin', goblin };
-    const tree = this.trees.find((t) => t.pos.x === x && t.pos.y === y);
-    if (tree) return tree.chopped ? { kind: 'stump', tree } : { kind: 'tree', tree };
     const pos = { x, y };
     if (this.gravestone && this.gravestone.pos.x === x && this.gravestone.pos.y === y) {
       return { kind: 'gravestone', pos };
     }
+    const tree = this.trees.find((t) => t.pos.x === x && t.pos.y === y);
+    if (tree) return tree.chopped ? { kind: 'stump', tree } : { kind: 'tree', tree };
     const rock = this.rocks.find((r) => r.pos.x === x && r.pos.y === y);
     if (rock) return { kind: 'rock', rock };
     const ch = tileChar(x, y);
@@ -1252,8 +1252,8 @@ export class MudwickSim {
     }
     for (const t of this.trees) {
       if (t.chopped && this.tick >= t.regrowTick) {
-        // Don't regrow under the player's feet.
-        if (this.player.pos.x === t.pos.x && this.player.pos.y === t.pos.y) continue;
+        // Don't regrow under the player's feet, or over what is left of him.
+        if ([this.player.pos, this.gravestone?.pos].some((p) => p?.x === t.pos.x && p.y === t.pos.y)) continue;
         t.chopped = false;
       }
     }

@@ -385,6 +385,8 @@ export class Game {
       if (navigator.userActivation?.hasBeenActive === false) return;
       if (!this.practice && this.clock && (this.state === 'playing' || this.state === 'dinner')) e.preventDefault();
     });
+    // Not every room waits for him, but none of them has to be heard from another tab.
+    on(document, 'visibilitychange', () => this.sound.pause(document.hidden || this.paused));
     // The graphics card has gone to make a cup of tea. three.js will put it all back when it returns.
     on(this.canvas, 'webglcontextlost', () => {
       this.lost = true;
@@ -661,9 +663,10 @@ export class Game {
       this.rig.lookAt(this.door);
     });
     // Following the smell of it.
-    at(2.5 + stare, 3, () => this.rig.keys.add('KeyW'));
+    // Every frame, because he may still let go of a W of his own.
+    if (this.endT >= 2.5 + stare && this.endStep === 3) this.rig.keys.add('KeyW');
     if (this.endT > 3.2 + stare) this.post.fade = Math.max(0.3, this.post.fade - dt * 0.8);
-    at(4.3 + stare, 4, () => {
+    at(4.3 + stare, 3, () => {
       this.rig.keys.clear();
       this.file();
     });
@@ -681,8 +684,6 @@ export class Game {
     // Two windows, one week: whichever gets to Mum first is the one that counts.
     const elsewhere = !this.practice && movedOn(this.career, loadCareer(drawer));
     if (!this.practice && !elsewhere) {
-      if (exhibit) this.pin(pinNight(loadFridge(drawer), spec.night, exhibit));
-      history = recordReport(drawer, score.total);
       this.career = recordNight(
         {
           ...this.career,
@@ -698,6 +699,9 @@ export class Game {
       );
       saveCareer(drawer, this.career);
       if (weekComplete(this.career)) drawer.setItem(LATE_FRIDAY, '1');
+      history = recordReport(drawer, score.total);
+      // Last, because it is the biggest. If there is only room for one of them, it is not the photograph.
+      if (exhibit) this.pin(pinNight(loadFridge(drawer), spec.night, exhibit));
     }
     const over = this.practice ? spec.night === 4 : weekComplete(this.career);
     const grades = this.career.week.reports.map((r) => gradeFor(r.total));
@@ -850,7 +854,7 @@ export class Game {
       return;
     }
     const { week } = this.career;
-    const v = weekVerdict(week.reports, week.lieDebt, this.practice ? 0 : this.fridaySuspicion);
+    const v = weekVerdict(week.reports, week.lieDebt, this.practice ? 0 : week.suspicionCarry);
     const next = completeWeek(this.career, v.endingId, v.weekTotal);
     const fridge = loadFridge(drawer);
     this.sound.paper();
@@ -862,11 +866,6 @@ export class Game {
       this.onRestart(day);
     };
     this.card = showVerdict(this.root, v, { found: collectedEndingCount(next.gallery), of: ENDING_ARCHIVE.length }, fridge.week, file(), file('saturday'));
-  }
-
-  /** She sleeps on it, so the file only keeps half. */
-  private get fridaySuspicion(): number {
-    return this.evening.ended ? this.evening.mum.suspicion : this.career.week.suspicionCarry * 2;
   }
 
   /** The window has become too small to live in. Nobody loses an evening over that. */
@@ -886,6 +885,8 @@ export class Game {
     this.pauseCard = null;
     this.canvas.classList.toggle('is-playing', !on);
     if (!on) return;
+    // It is not always him who stops, and somebody has to press Carry on.
+    if (document.pointerLockElement) document.exitPointerLock();
     this.pauseCard = showPause(this.root, this.controls.touch, this.saturday !== null, { volume: this.sound.getVolume(), mouse: this.controls.feel, captions: this.captions }, {
       captions: (v) => this.setCaptions(v),
       volume: (v) => this.setVolume(v),

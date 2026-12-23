@@ -329,6 +329,31 @@ describe('gravestones', () => {
     expect(sim.player.inventory).toEqual(['log', 'flax', 'flax']);
   });
 
+  it('is not swallowed by the tree whose stump he fell on', () => {
+    const sim = new MudwickSim(19);
+    const goblin = sim.goblins.find((g) => g.tier === 'goblin')!;
+    const tree = sim.trees[0]!;
+    tree.chopped = true;
+    tree.regrowTick = 20;
+    sim.player.inventory.push('log', 'flax');
+    sim.player.pos = { ...tree.pos };
+    sim.player.hp = 1;
+    goblin.pos = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => ({ x: tree.pos.x + x!, y: tree.pos.y + y! })).find((p) => sim.walkable(p.x, p.y))!;
+    goblin.home = { ...goblin.pos };
+    sim.invoke(sim.optionsAt(goblin.pos.x, goblin.pos.y)[0]!);
+    stepUntil(sim, (ev) => ev.some((e) => e.type === 'playerDied'), 300);
+    expect(sim.gravestone?.pos).toEqual(tree.pos);
+    while (sim.tick < 40) sim.step();
+    const opt = sim.optionsAt(tree.pos.x, tree.pos.y)[0]!;
+    expect(opt.label).toBe('Reclaim items');
+    sim.invoke(opt);
+    stepUntil(sim, (ev) => ev.some((e) => e.type === 'gravestoneReclaimed'), 150);
+    expect(sim.player.inventory).toEqual(['log', 'flax']);
+    // And then it is only a tree again.
+    sim.commandWalk(SPAWN_TILE);
+    stepUntil(sim, () => !tree.chopped, 100);
+  });
+
   it('expires after its ticks run out', () => {
     const { sim } = dieWithLoot(19);
     let lost = false;
