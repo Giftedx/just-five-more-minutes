@@ -282,6 +282,8 @@ export class Game {
 
   /** Nobody has to click on anything twice. */
   private takeOver(): void {
+    // The first thing she does is knock, and it ought to make a noise.
+    if (navigator.userActivation?.hasBeenActive) this.sound.unlock();
     this.canvas.classList.add('is-playing');
     this.canvas.focus({ preventScroll: true });
     this.controls.grabMouse();

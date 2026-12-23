@@ -487,6 +487,9 @@ try {
     }, async (page) => {
       await page.getByRole('button', { name: 'or Saturday, and you be Mum' }).click();
       await until(page, 'the landing', (g) => g?.state === 'saturday');
+      // Taking hold of the mouse used to turn her round to face the airing cupboard.
+      await until(page, 'the mouse', () => !!document.pointerLockElement || window.__game.controls.loose);
+      assert.equal(await read(page, (g) => g.rig.stand.yaw), 0);
       const does = (label) => page.evaluate((l) => {
         const g = window.__game;
         g.hands.look();

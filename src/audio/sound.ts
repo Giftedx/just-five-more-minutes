@@ -58,7 +58,8 @@ export class Sound {
 
   // ----- plumbing ------------------------------------------------------------
 
-  private unlock(): void {
+  /** Browsers will not make a sound until somebody has touched something. */
+  unlock(): void {
     if (!this.ctx) {
       try {
         this.ctx = new AudioContext();

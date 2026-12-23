@@ -69,6 +69,8 @@ export class Controls {
   /** Pointer lock is not to be had here, so the ordinary mouse will do. */
   loose = false;
   private locked = false;
+  /** It has been asked for, and has not arrived. */
+  private grabbed = false;
   private readonly undo: (() => void)[] = [];
 
   constructor(private readonly house: House) {
@@ -116,6 +118,11 @@ export class Controls {
         this.point(e.clientX, e.clientY);
         return;
       }
+      // Taking hold of the mouse moves it to the middle, and that is not him turning his head.
+      if (this.grabbed) {
+        this.grabbed = document.pointerLockElement !== this.house.canvas;
+        return;
+      }
       const cap = (v: number): number => Math.max(-240, Math.min(240, v));
       this.moved(cap(e.movementX), cap(e.movementY));
     });
@@ -153,6 +160,7 @@ export class Controls {
     });
     this.undo.push(listen(this.house.canvas, new Fingers(this.grip), () => this.useHand(true)));
     on(document, 'pointerlockerror', () => {
+      this.grabbed = false;
       this.loose = true;
     });
     const away = (): void => {
@@ -166,7 +174,9 @@ export class Controls {
   grabMouse(): void {
     this.locked = false;
     if (this.touch) return;
+    this.grabbed = document.pointerLockElement !== this.house.canvas;
     const failed = (): void => {
+      this.grabbed = false;
       this.loose = true;
     };
     try {
