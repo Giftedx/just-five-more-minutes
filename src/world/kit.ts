@@ -70,6 +70,13 @@ export function box(w: number, h: number, d: number, r = 0.008): THREE.BufferGeo
   return g;
 }
 
+/** Trees grow upwards. So does the grain of anything taller than it is wide. */
+export function upright(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const uv = g.attributes['uv']!;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i));
+  return g;
+}
+
 export const cylinder = (top: number, bottom: number, h: number, seg = 20, open = false): THREE.BufferGeometry =>
   new THREE.CylinderGeometry(top, bottom, h, seg, 1, open);
 

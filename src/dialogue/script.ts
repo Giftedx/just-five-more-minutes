@@ -614,8 +614,51 @@ export const DOWNSTAIRS: readonly (readonly string[])[] = [
   ["Your programme's on! …It's finished!", "Who's had the big light on? It's like Blackpool up there!"],
   ["There's a man on the news about computers! He doesn't like them either!", 'Have you seen the scissors? No reason!'],
   ['She says are you eating!', 'Carol says you were a lovely baby! I said WERE!'],
-  ["I'm just putting the laminator away!", "Is that rain or is that you clicking?"],
+  ["I'm just putting the laminator away!", "Who's written 'grind' on the shopping list?"],
   ["Where's the big plate? The one we don't use!", "Nobody touch the good hand soap!"],
+];
+
+/** The weather, relayed from the kitchen window to a boy with a window. */
+export const OUTDOORS: readonly string[] = [
+  "It's a beautiful evening out there! I'm only telling you because you won't check!",
+  "That's next door's trampoline gone past! …There goes the net!",
+  'Is that rain, or is that you clicking?',
+  "Have you SEEN that sky? It's like one of your games, but free!",
+  "Who's letting off fireworks? It's the FIFTEENTH! That poor dog!",
+];
+
+/** Handed to her, as if she were a surface. By night, then by what it was. */
+export const GIVEN: Readonly<Record<'mugs' | 'wrappers' | 'laundry', readonly string[]>> = {
+  mugs: [
+    "What am I, the tray? It's there. On the drawers. It's shaped like a tray.",
+    "You've got it as far as me. That's lovely. Now keep going.",
+    "No, no. I've brought enough of those up. It's your turn to take one down.",
+    "I'm not holding that. I've seen inside it.",
+    "Not NOW, Daniel, I've just done my nails for the Hendersons.",
+  ],
+  wrappers: [
+    "For me? You shouldn't have. You REALLY shouldn't have.",
+    "That's a wrapper, love. The bin's the blue one. It doesn't bite.",
+    "And it isn't even my birthday.",
+    'Is this evidence? Are you turning yourself in?',
+    "I'll treasure it. …I won't. Bin.",
+  ],
+  laundry: [
+    "It's warm. Why is it WARM? …Basket.",
+    "Don't hand it to me, I've not had my jabs. Basket.",
+    "I will wash it, Daniel. I won't CUDDLE it.",
+    "That's going on the list. And then in the basket.",
+    "I'm in my good cardigan! Basket!",
+  ],
+};
+
+/** In off the wall, or not, with his mother stood there. */
+export const THROWN: readonly (readonly [string, string])[] = [
+  ["…Don't look so pleased with yourself. …Do it again.", "And now it's on the floor. Which is where it was."],
+  ['And they told me you had no PE.', 'Close. The bin is the one that isn\'t carpet.'],
+  ["Your father threw like that, once. At a wedding.", "Well, it's travelled further than you have today."],
+  ["If they gave certificates for THAT I'd laminate it.", "I'd stick to goblins, love."],
+  ["Do that when the Hendersons are here. It's the best thing you've got.", "Janet's boy would have got the rebound."],
 ];
 
 /** Mum's running commentary on the career of DanTheMan91. Two a night. */

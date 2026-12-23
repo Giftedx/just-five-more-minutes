@@ -3,7 +3,7 @@ import { Evening, type Cue, type EveningOpts, type Witness } from './evening';
 import { nightSpec } from './director/nights';
 import { SESSION_LENGTH, type ChoreId } from './director/director';
 import { MudwickSim } from './mmo/sim/sim';
-import { EXTRA, GRACE, THANKS } from './dialogue/script';
+import { EXTRA, GIVEN, GRACE, OUTDOORS, THANKS, THROWN } from './dialogue/script';
 import { computeScore } from './score/score';
 import { subjects } from './score/remarks';
 
@@ -256,6 +256,41 @@ describe('Evening', () => {
         week.push(...subjects(computeScore(e.sessionData(new MudwickSim(night))), night).map((r) => r.remark));
       }
       expect(week.filter((l, i) => week.indexOf(l) !== i), `option ${option}, ${chores} chores`).toEqual([]);
+    }
+  });
+
+  it('has something to say about being used as a shelf, but only while she is there', () => {
+    for (let night = 0; night < 5; night++) {
+      const e = evening(night);
+      expect(e.noteGiven('mugs')).toBe(false);
+      e.noteThrown(true);
+      let there = false;
+      const { said } = live(e, 120, (x) => {
+        if (x.talk.options.length) x.answer(1);
+        if (there || x.mumAt === 'gone' || x.talk.asking) return;
+        there = true;
+        expect(x.noteGiven('bed')).toBe(false);
+        expect(x.noteGiven('mugs')).toBe(true);
+        expect(x.noteGiven('mugs')).toBe(false);
+        x.noteThrown(false);
+        x.noteThrown(false);
+      });
+      expect(there).toBe(true);
+      expect(said.filter((l) => l.text === GIVEN.mugs[night])).toHaveLength(1);
+      expect(said.filter((l) => l.text === THROWN[night]![1])).toHaveLength(1);
+      expect(said.filter((l) => l.text === THROWN[night]![0])).toHaveLength(0);
+    }
+  });
+
+  it('gets the weather shouted up to it once a night, and not while she is on the phone', () => {
+    for (let night = 0; night < 5; night++) {
+      const { said } = live(evening(night), SESSION_LENGTH, (x) => {
+        if (x.talk.options.length) x.answer(1);
+      });
+      const weather = said.filter((l) => l.text === OUTDOORS[night]);
+      expect(weather, `night ${night}`).toHaveLength(1);
+      // Nobody can hear fireworks that have not gone off yet.
+      if (night === 4) expect(weather[0]!.t).toBeGreaterThan(210);
     }
   });
 

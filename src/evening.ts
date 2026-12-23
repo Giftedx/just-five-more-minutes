@@ -9,8 +9,8 @@ import { MumState, NIGHTS, type NightSpec, type PhysicalChore } from './director
 import { Conversation, type Line, type MumMood } from './dialogue/conversation';
 import { exchangeFor, noticed, openerFor, reminderFor, repliesFor, retortFor } from './dialogue/converse';
 import {
-  CAROL_CALL, DEATH_BARKS, DINNER, DOWNSTAIRS, EXTRA, FOUND_CARRYING, FOUND_DOING_IT, GOAL_BOUGHT, GRACE, HOLD_ON_CAROL, IGNORED, inWords, LAMP_ON, MISSING,
-  MODEM_BACK, PEELED, PHONE_RINGS, PLEA, PRE_EMPTED, SORRY_CAROL, STICKING, STICKING_AGAIN, STILL_CLICKING, THANKS, type Activity, type InspectionState,
+  CAROL_CALL, DEATH_BARKS, DINNER, DOWNSTAIRS, EXTRA, FOUND_CARRYING, FOUND_DOING_IT, GIVEN, GOAL_BOUGHT, GRACE, HOLD_ON_CAROL, IGNORED, inWords, LAMP_ON, MISSING,
+  MODEM_BACK, OUTDOORS, PEELED, PHONE_RINGS, PLEA, PRE_EMPTED, SORRY_CAROL, STICKING, STICKING_AGAIN, STILL_CLICKING, THANKS, THROWN, type Activity, type InspectionState,
 } from './dialogue/script';
 import type { MudwickSim } from './mmo/sim/sim';
 import type { GearId, WorldEventKind } from './mmo/sim/types';
@@ -107,6 +107,7 @@ export class Evening {
   private inspectionAt = Infinity;
   private homeworkAtDoor = false;
   private barked = new Set<string>();
+  private barkedAt = -Infinity;
   private leaveIn = Infinity;
   /** When she last went back downstairs. */
   private leftAt = -Infinity;
@@ -220,6 +221,17 @@ export class Evening {
   notePeeled(): void {
     const i = this.peeled++;
     if (i < 2) this.bark(`peel${i}`, PEELED[this.spec.night]![i as 0 | 1]);
+  }
+
+  /** Here you are, Mum. False if she has nothing to add. */
+  noteGiven(what: PhysicalChore['id']): boolean {
+    const line = what === 'mugs' || what === 'wrappers' || what === 'laundry' ? GIVEN[what][this.spec.night]! : null;
+    return line !== null && this.mumAt !== 'gone' && this.bark(`given-${what}`, line, 'dry');
+  }
+
+  /** Something has just gone past her. */
+  noteThrown(scored: boolean): void {
+    if (this.mumAt !== 'gone') this.bark(scored ? 'scored' : 'missed', THROWN[this.spec.night]![scored ? 0 : 1], 'amused');
   }
 
   pickUp(id: string): void {
@@ -472,6 +484,7 @@ export class Evening {
     const here = this.mumAt !== 'gone';
     if (!this.talk.aside({ who: 'mum', text, mood, ...(here ? {} : { offstage: true }) })) return false;
     this.barked.add(id);
+    this.barkedAt = this.t;
     return true;
   }
 
@@ -509,6 +522,8 @@ export class Evening {
     // The rest of it comes up the stairs, so she has to be at the bottom of them.
     if (!this.talk.idle || this.director.activePrompt || this.mumAt !== 'gone' || this.noting) return;
     const quiet: readonly [number, number] = spec.beats.phone ? [166, 222] : [72, 150];
+    // She has looked out of the window. She waits for it to do something first.
+    if (t >= (spec.night === 4 ? 212 : 100) && t < WARN_AT - 6 && t > this.barkedAt + 14) this.bark('outdoors', OUTDOORS[spec.night]!, spec.night === 4 ? 'shocked' : 'warm');
     if (t >= quiet[0] && t < quiet[0] + 24) this.bark('down0', this.missing ?? DOWNSTAIRS[spec.night]![0]!, this.missing ? 'shocked' : 'warm');
     if (t >= quiet[1] && t < quiet[1] + 24) this.bark('down1', DOWNSTAIRS[spec.night]![1]!, 'warm');
     if (t >= WARN_AT + 28 && t < SESSION_LENGTH - 8 && seen.activity !== 'away') this.bark('clicking2', STILL_CLICKING[spec.night]![1], 'stern');

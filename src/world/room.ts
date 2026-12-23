@@ -4,9 +4,10 @@
  */
 import * as THREE from 'three';
 import type { ExamineId } from '../dialogue/examine';
-import { ball, box, capsule, cylinder, Kit, lathe, mat, tube, type Vec3 } from './kit';
+import { ball, box, capsule, cylinder, Kit, lathe, mat, tube, upright, type Vec3 } from './kit';
 import { FLOOR, type Collider } from './path';
 import * as tex from './textures';
+import { buildOutside, gust, WEEK_WEATHER, type Outside } from './weather';
 
 export const ROOM = { ...FLOOR, h: 2.42 } as const;
 export const DOOR = { x: -0.8, z: 2, w: 0.82, h: 2.02 } as const;
@@ -43,6 +44,7 @@ export interface RoomWorld {
   setHall(on: number): void;
   setClock(text: string): void;
   phone: THREE.Group | null;
+  outside: Outside;
   tick(timeS: number, dt: number): void;
 }
 
@@ -53,37 +55,6 @@ export function proxyBox(w: number, h: number, d: number, at: Vec3): THREE.Mesh 
   m.position.set(...at);
   return m;
 }
-
-const skyVertex = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
-const skyFragment = /* glsl */ `
-  uniform float uDusk; uniform float uTime; varying vec2 vUv;
-  float h(float n){ return fract(sin(n*127.1)*43758.5453); }
-  void main(){
-    vec3 topA=vec3(0.22,0.33,0.62), midA=vec3(1.5,0.72,0.42), lowA=vec3(3.2,1.45,0.45);
-    vec3 topB=vec3(0.012,0.018,0.06), midB=vec3(0.07,0.05,0.14), lowB=vec3(0.42,0.13,0.1);
-    float y=vUv.y;
-    vec3 a=mix(lowA,mix(midA,topA,smoothstep(0.34,0.85,y)),smoothstep(0.14,0.42,y));
-    vec3 b=mix(lowB,mix(midB,topB,smoothstep(0.3,0.75,y)),smoothstep(0.12,0.36,y));
-    vec3 c=mix(a,b,smoothstep(0.0,1.0,uDusk));
-    // long flat clouds, lit from underneath
-    float cl=sin(vUv.x*9.0+sin(y*30.0)*0.8+uTime*0.01)*sin(y*46.0+vUv.x*5.0);
-    c+=mix(vec3(0.9,0.3,0.18),vec3(0.05,0.02,0.05),uDusk)*smoothstep(0.35,0.95,cl)*smoothstep(0.75,0.35,y)*0.7;
-    vec2 sun=(vUv-vec2(0.56,0.255-uDusk*0.12))*vec2(1.6,1.0);
-    c+=vec3(5.0,2.6,0.9)*smoothstep(0.045,0.036,length(sun))*(1.0-uDusk);
-    // the houses behind, one of which contains a boy who is also not tidying
-    float id=floor(vUv.x*9.0); float fx=fract(vUv.x*9.0);
-    float roof=0.17+0.035*h(id)+0.055*(1.0-abs(fx-0.5)*2.0);
-    if(y<roof){
-      c=mix(vec3(0.16,0.075,0.07),vec3(0.012,0.01,0.018),uDusk);
-      vec2 w=fract(vec2(vUv.x*36.0,y*26.0)); float wid=floor(vUv.x*36.0)+floor(y*26.0)*17.0;
-      float lit=step(h(wid),0.1+uDusk*0.42);
-      if(w.x>0.28&&w.x<0.72&&w.y>0.25&&w.y<0.78&&y<0.17) c=mix(c,vec3(1.7,0.95,0.35),lit);
-    }
-    float star=step(0.9975,h(floor(vUv.x*150.0)+floor(y*150.0)*311.0));
-    c+=vec3(0.8)*star*smoothstep(0.55,1.0,uDusk)*step(0.45,y);
-    gl_FragColor=vec4(c,1.0);
-  }
-`;
 
 export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed: boolean; bedUnmade: boolean }): RoomWorld {
   const root = new THREE.Group();
@@ -188,12 +159,17 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   still.join(trim);
 
   // ----- outside
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(9, 6), new THREE.ShaderMaterial({
-    vertexShader: skyVertex, fragmentShader: skyFragment, uniforms: { uDusk: { value: 0 }, uTime: { value: 0 } }, toneMapped: false, side: THREE.DoubleSide,
-  }));
+  const weather = WEEK_WEATHER[opts.night]!;
+  const outside = buildOutside(weather, { w: win.w, h: win.y1 - win.y0 });
+  const { sky, pane } = outside;
   sky.position.set(X + 4, 2.1, 0.5);
   sky.rotation.y = -Math.PI / 2;
   root.add(sky);
+  if (pane) {
+    pane.position.set(X + 0.045, (win.y0 + win.y1) / 2, win.z);
+    pane.rotation.y = -Math.PI / 2;
+    root.add(pane);
+  }
 
   // ----- landing
   const hallKit = new Kit();
@@ -239,7 +215,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   gown.add(box(0.27, 0.03, 0.03, 0.01), mat('#d8b8a0', { roughness: 1 }), { at: [0, -0.16, -0.055] });
   gown.add(cylinder(0.008, 0.008, 0.06), M.brass, { at: [0, 0.2, 0.03], rot: [Math.PI / 2, 0, 0] });
   const gownG = gown.build();
-  gownG.position.set(-dw / 2 + 0.1, 1.52, -0.085);
+  gownG.position.set(-dw / 2 + 0.1, 1.52, -0.112);
   door.add(gownG);
   root.add(door);
   spot('door', 'Door', 'door', [DOOR.w, DOOR.h, 0.1], [DOOR.x, DOOR.h / 2, Z + 0.05]);
@@ -331,8 +307,8 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   clockFace.position.set(0, 0.006, 0.0415);
   clockFace.rotation.x = -0.15;
   clockG.add(clockFace);
-  clockG.position.set(1.42, DESK_TOP + 0.036, -1.66);
-  clockG.rotation.y = -0.42;
+  clockG.position.set(1.5, DESK_TOP + 0.036, -1.52);
+  clockG.rotation.y = -0.5;
   root.add(clockG);
   spot('clock', 'Alarm Clock', 'clock', [0.19, 0.09, 0.12], [1.42, DESK_TOP + 0.04, -1.66]);
 
@@ -547,10 +523,10 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   still.join(chest);
   solid(0.28, 1.78, 0.9, 0.44);
   const wardrobe = new Kit();
-  wardrobe.add(box(0.98, 1.98, 0.52, 0.012), M.pine, { at: [1.95, 0.99, 1.76] });
+  wardrobe.add(upright(box(0.98, 1.98, 0.52, 0.012)), M.pine, { at: [1.95, 0.99, 1.76] });
   for (const s of [-1, 1]) {
-    wardrobe.add(box(0.46, 1.84, 0.018, 0.006), M.pine, { at: [1.95 + s * 0.24, 1, 1.495] });
-    wardrobe.add(box(0.32, 1.66, 0.012, 0.006), M.pineDark, { at: [1.95 + s * 0.24, 1, 1.488] });
+    wardrobe.add(upright(box(0.46, 1.84, 0.018, 0.006)), M.pine, { at: [1.95 + s * 0.24, 1, 1.495] });
+    wardrobe.add(upright(box(0.32, 1.66, 0.012, 0.006)), M.pineDark, { at: [1.95 + s * 0.24, 1, 1.488] });
     wardrobe.add(ball(0.016), M.brass, { at: [1.95 + s * 0.04, 1, 1.472] });
   }
   still.join(wardrobe);
@@ -562,11 +538,17 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   if (opts.phone) {
     const k = new Kit();
     k.add(box(0.15, 0.2, 0.05, 0.012), M.white, { at: [0, 0, 0] });
-    k.add(box(0.05, 0.23, 0.045, 0.018), M.white, { at: [-0.035, 0.01, -0.045] });
+    // The cradle stays on the wall. The receiver goes wherever Mum is.
+    k.add(box(0.045, 0.05, 0.02, 0.006), mat('#8a8276'), { at: [-0.035, 0.065, -0.028] });
+    const receiver = new Kit();
+    receiver.add(box(0.05, 0.23, 0.045, 0.018), M.white, { at: [-0.035, 0.01, -0.045] });
     for (let i = 0; i < 12; i++) k.add(box(0.014, 0.012, 0.006, 0.002), mat('#8a8276'), { at: [0.02 + (i % 3) * 0.018, 0.02 - Math.floor(i / 3) * 0.018, -0.027] });
-    phone = k.build();
-    phone.position.set(-0.14, 1.35, 1.965);
-    root.add(phone);
+    const cradle = k.build();
+    phone = receiver.build();
+    for (const part of [cradle, phone]) {
+      part.position.set(-0.14, 1.35, 1.965);
+      root.add(part);
+    }
     spot('phone', 'Landline', 'phone', [0.18, 0.24, 0.1], [-0.14, 1.35, 1.95]);
   }
 
@@ -697,25 +679,31 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   const moteCloud = new THREE.Points(motes, moteMat);
   root.add(moteCloud);
 
-  const sunHot = new THREE.Color('#ffa256');
+  const sunHot = new THREE.Color('#ffa256').lerp(new THREE.Color('#ff6a34'), weather.red);
   const sunLow = new THREE.Color('#e2502a');
+  /** Everything the sun was going to do, on an evening without one. */
+  const dull = weather.sun ? 0 : 1;
   let bigOn = 0;
+  let seconds = 0;
   let lastClock = '';
   return {
-    root, colliders, hotspots, door, chair, mouse, curtains, setBedMess, sun, hall, bigLight, deskLamp, phone,
+    root, colliders, hotspots, door, chair, mouse, curtains, setBedMess, sun, hall, bigLight, deskLamp, phone, outside,
     setTime(dusk, curtainOpen) {
       const day = 1 - dusk;
       const through = 0.06 + 0.94 * curtainOpen;
-      (sky.material as THREE.ShaderMaterial).uniforms['uDusk']!.value = dusk;
+      outside.setDusk(dusk);
       sun.color.lerpColors(sunHot, sunLow, dusk);
-      sun.intensity = 5.6 * Math.max(0, day) ** 0.9;
+      const shine = weather.sun * (1 - Math.min(0.75, weather.grey * 1.9) * gust(seconds));
+      sun.intensity = 5.6 * Math.max(0, day) ** 0.9 * shine;
       sun.position.y = 3.05 - dusk * 0.75;
       hemi.intensity = (1.25 - 0.75 * dusk) * (0.5 + 0.5 * curtainOpen);
-      hemi.color.setRGB(1 - dusk * 0.25, 0.86 - dusk * 0.16, 0.72 + dusk * 0.18);
-      bounce.intensity = 1.9 * day * through;
-      windowFill.intensity = (1.7 * day + 0.25) * through;
-      windowFill.color.setRGB(1, 0.66 + dusk * 0.05, 0.48 + dusk * 0.5);
-      moteMat.opacity = 0.6 * day * through * (1 - bigOn * 0.6);
+      if (dull) hemi.color.setRGB(0.8 - dusk * 0.1, 0.86 - dusk * 0.12, 0.95);
+      else hemi.color.setRGB(1 - dusk * 0.25, 0.86 - dusk * 0.16, 0.72 + dusk * 0.18);
+      bounce.intensity = 1.9 * day * through * shine;
+      windowFill.intensity = (1.7 * day + 0.25) * through * (1 + dull * 0.3);
+      if (dull) windowFill.color.setRGB(0.68, 0.8, 1);
+      else windowFill.color.setRGB(1, 0.66 + dusk * 0.05 - weather.red * 0.14, 0.48 + dusk * 0.5 - weather.red * 0.12);
+      moteMat.opacity = 0.6 * day * through * (1 - bigOn * 0.6) * shine;
       starMat.opacity = 0.2 + dusk * 0.7;
     },
     setBigLight(on) {
@@ -759,10 +747,10 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
       clockTex.needsUpdate = true;
     },
     tick(timeS, dt) {
-      (sky.material as THREE.ShaderMaterial).uniforms['uTime']!.value = timeS;
+      seconds = timeS;
+      windowFill.intensity += outside.tick(timeS, dt) * 1.6;
       moteCloud.position.set(Math.sin(timeS * 0.11) * 0.08, Math.sin(timeS * 0.07) * 0.09, Math.cos(timeS * 0.09) * 0.08);
       hdd.visible = Math.sin(timeS * 23) + Math.sin(timeS * 7.3) > 0.9;
-      void dt;
     },
   };
 }

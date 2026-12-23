@@ -54,7 +54,7 @@ export class Overlay {
   }
 
   resize(): void {
-    const scale = Math.max(1, Math.floor(window.innerHeight / 340));
+    const scale = Math.max(window.innerHeight >= 560 ? 2 : 1, Math.floor(window.innerHeight / 340));
     this.w = Math.ceil(window.innerWidth / scale);
     this.h = Math.ceil(window.innerHeight / scale);
     this.canvas.width = this.w;

@@ -250,7 +250,7 @@ function mumHead(): { head: Head; glasses: THREE.Group } {
   const rim = mat('#7a2a3a', { roughness: 0.3 });
   for (const s of [-1, 1]) {
     frame.add(new THREE.TorusGeometry(0.0245, 0.0028, 8, 26), rim, { at: [s * 0.0345, 0, 0], scale: [1.12, 0.92, 1] });
-    temples.add(cylinder(0.002, 0.002, 0.08, 6), rim, { at: [s * 0.0635 + s * 0.014, 0.004, -0.04], rot: [Math.PI / 2, 0, s * -0.36] });
+    temples.add(cylinder(0.002, 0.002, 0.08, 6), rim, { at: [s * 0.0635 + s * 0.014, 0.004, -0.04], rot: [Math.PI / 2, 0, s * 0.36] });
   }
   frame.add(cylinder(0.0022, 0.0022, 0.016, 6), rim, { at: [0, 0.005, 0], rot: [0, 0, Math.PI / 2] });
   // Up in the hair, the arms go where arms of glasses go. Nobody has ever checked.

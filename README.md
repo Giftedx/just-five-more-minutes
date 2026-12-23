@@ -27,6 +27,8 @@ Five weeknights, five minutes each. Coins, levels and gear carry over, and whate
 | **Thursday** | Mum has noticed things, and would like to see the screen. |
 | **Friday** | The Hendersons are coming at six, and Mudwick has double XP. |
 
+The weather is different every night too, for anyone who looks out of the window. Mum will shout it up to anyone who does not.
+
 When she shouts that it is on the table, you may say **"Just five more minutes!"** What you get depends on what you did when she asked. It is not five minutes. If she says no, it is no.
 
 Each night ends with a **Household Incident Report**, marked in red. Friday ends with a verdict on the whole week. There are ten endings, and one more thing at ten to ten.
@@ -49,6 +51,9 @@ Each night ends with a **Household Incident Report**, marked in red. Friday ends
   <tr>
     <td align="center"><img src="docs/screenshots/click.jpg" alt="Standing in the bedroom. A small red cross marks a hoodie on the far side of the carpet. Mum's slippers are visible in the doorway." width="440"><br><sub>Click on it, and he goes. It works in there.</sub></td>
     <td align="center"><img src="docs/screenshots/plea.jpg" alt="Mudwick, mid-fight, as Mum shouts: DINNER! The bins are out, and so are your chances! The replies are: Just five more minutes, and: Coming." width="440"><br><sub>Worth a try</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="docs/screenshots/weather.jpg" alt="The bedroom window on four evenings: broken cloud on Tuesday, rain on Wednesday, a red sky on Thursday with the curtains half shut, and a firework over the rooftops on Friday" width="880"><br><sub>Tuesday to Friday. High-resolution. No quests.</sub></td>
   </tr>
   <tr>
     <td align="center" colspan="2"><img src="docs/screenshots/transition.jpg" alt="Four frames of one continuous movement from standing in the bedroom to the game filling the view" width="880"><br><sub>Sitting down. One camera, no cut.</sub></td>
@@ -124,7 +129,7 @@ flowchart LR
 | `src/score/` | Report, week verdict, endings, the career file |
 | `src/ui/` | Paper (title, report, verdict) and the overlay |
 
-All the art, animation, music and voices are generated at runtime. The one bundled asset is a font, [Patrick Hand](public/fonts/PatrickHand-LICENSE.txt) (OFL), which is Mum's handwriting. There is no backend and no analytics. The career file lives in `localStorage`.
+All the art, animation, music and voices are generated at runtime. The one asset the game loads is a font, [Patrick Hand](public/fonts/PatrickHand-LICENSE.txt) (OFL), which is Mum's handwriting. `public/preview.jpg` is a screenshot, for when somebody shares the link. There is no backend and no analytics. The career file lives in `localStorage`.
 
 ## Local development
 

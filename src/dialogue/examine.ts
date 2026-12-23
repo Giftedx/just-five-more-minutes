@@ -24,7 +24,7 @@ export const ROOM_EXAMINE = {
   radiator: ['Warm on one side. Socks on the other. Science.', 'It clanks at night. You have named it Gary.'],
   rug: ['Hides the Incident of 2003.', 'A rug. It really hides the tea together.'],
   door: ['Mum spawns here.', 'There is a sign on it that says KEEP OUT. It has a zero percent success rate.'],
-  mum: ['Level 99 in everything. Has never mentioned it.', 'She has asked for three mugs. You have been to war for less.', 'She can carry eleven shopping bags. You max out at one mug.'],
+  mum: ['Level 99 in everything. Has never mentioned it.', 'She has asked for one small thing. You have been to war for less.', 'She can carry eleven shopping bags. You max out at one mug.'],
   tray: ['The mug tray. A one-way system, in theory.', 'Mum left it there. It is a hint with handles.'],
   bin: ['A bin. Accepts all items. Pays nothing.', "It's empty. The floor around it isn't. Interesting meta."],
   basket: ['A laundry basket. Infinite capacity. Untested.', 'Wicker. Creaks when judged.'],
@@ -55,14 +55,34 @@ export const ROOM_EXAMINE = {
 
 export type ExamineId = keyof typeof ROOM_EXAMINE;
 
+/** The same things, on second thoughts: once they have been tidied, or once something has happened to them. */
+export const LATELY = {
+  binUsed: ['A bin, containing things. Experts said it could not be done.', 'Current contents: everything you have eaten since Sunday.'],
+  trayUsed: ['Mugs, on a tray. Somewhere, a museum has closed.', 'It is ready to go downstairs. That is a separate quest.'],
+  basketUsed: ['A laundry basket with laundry in it. The system works.', 'It creaked. That was applause.'],
+  bedMade: ["A made bed. It looks like somebody else's.", 'You cannot sit on it now. That is how they get you.'],
+  curtainOpen: ['Daylight. So that is where they keep it.', 'Open. The dust has nowhere to hide. There is so much dust.'],
+  offline: ['You have been disconnected. So has your childhood.', 'Connection lost. It was last seen going downstairs with Auntie Carol.'],
+  offHook: ['An empty cradle. The phone has been taken. By a professional.', 'Auntie Carol is loose in the house.'],
+  dinnerTime: ['17:59, it says. The clock has been got at.', 'Five minutes fast. So there is still time. There is not still time.'],
+  friday: ['Today is circled. Today is underlined, twice. That is how you mark a boss fight.', 'HENDERSONS. In capitals. You do not recall your birthday getting capitals.'],
+  windy: ["Somebody's trampoline is leaving.", 'The clouds are in a hurry. One of you should be.'],
+  raining: ['Rain. The outside is buffering.', 'Nobody could possibly ask you to go out in that. So that is one quest down.'],
+  redSky: ["Red sky at night. Shepherd's delight. Wash day tomorrow, then.", 'It looks like the loading screen. You mean that as the highest praise.'],
+  fireworks: ['Somebody has started early. It is three weeks until the fifth.', 'Particle effects. Very good ones. No loot.'],
+} as const satisfies Record<string, readonly string[]>;
+
+export type Lately = keyof typeof LATELY;
+
 /** Cycles through an object's lines so that looking twice is rewarded. */
 export class Examiner {
-  private seen = new Map<ExamineId, number>();
+  private seen = new Map<ExamineId | Lately, number>();
 
-  look(id: ExamineId): string {
-    const lines: readonly string[] = ROOM_EXAMINE[id];
-    const n = this.seen.get(id) ?? 0;
-    this.seen.set(id, n + 1);
+  look(id: ExamineId, lately: Lately | null = null): string {
+    const key = lately ?? id;
+    const lines: readonly string[] = lately ? LATELY[lately] : ROOM_EXAMINE[id];
+    const n = this.seen.get(key) ?? 0;
+    this.seen.set(key, n + 1);
     return lines[n % lines.length] ?? '';
   }
 

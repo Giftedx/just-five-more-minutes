@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { Sound } from './audio/sound';
 import { Conversation, type MumMood } from './dialogue/conversation';
 import { epilogueScript } from './dialogue/converse';
-import { Examiner, type ExamineId } from './dialogue/examine';
+import { Examiner, type ExamineId, type Lately } from './dialogue/examine';
 import { BLACK_GLASS, HOMEWORK_LINES, NOTES } from './dialogue/script';
 import { SESSION_LENGTH } from './director/director';
 import { NIGHTS, nightSpec, type NightSpec } from './director/nights';
@@ -402,6 +402,8 @@ export class Game {
     rig.onStep = () => sound.step1(true);
     stage.onStep = () => sound.step1(false, this.pan(this.mum.root.position));
     stage.onDoor = (opening) => sound.door(opening);
+    sound.outside = this.spec.night === 2 ? 'rain' : this.spec.night === 1 ? 'wind' : 'still';
+    this.room.outside.onBang = () => sound.bang(this.pan(this.room.sun.position));
     clutter.onLanded = (item, target) => this.landed(item, target);
   }
 
@@ -589,7 +591,7 @@ export class Game {
       const target = t ? this.clutter.targets.find((x) => x.id === t.spot.id) : undefined;
       if (target && !near && target.accepts === held.physical && target.id !== 'tray') out.push({ label: `Throw ${held.name} -> ${target.name}`, run: () => this.throwHeld(target) });
       if (target) offer(`Put ${held.name} -> ${target.name}`, () => this.put(target));
-      else if (t?.spot.id === 'mum') out.push({ label: `Give ${held.name} -> Mum`, run: () => this.overlay.say('She has got her hands full with you.') });
+      else if (t?.spot.id === 'mum') out.push({ label: `Give ${held.name} -> Mum`, run: () => this.give(held) });
       if (computer) offer('Sit-at Computer', () => this.sit());
     } else if (t && playing) {
       const { id } = t.spot;
@@ -609,8 +611,36 @@ export class Game {
   }
 
   private examine(id: ExamineId): void {
-    this.overlay.say(this.examiner.look(id));
+    this.overlay.say(this.examiner.look(id, this.lately(id)));
     this.sound.mudwick('click');
+  }
+
+  /** Whatever has happened to it since anybody wrote its description. */
+  private lately(id: ExamineId): Lately | null {
+    const { clutter, evening, spec, client } = this;
+    const used = clutter.targets.some((x) => x.id === id && x.used > 0);
+    const pulled = (physical: TugPoint['physical']): boolean => {
+      const all = clutter.tugs.filter((x) => x.physical === physical);
+      return all.length > 0 && all.every((x) => x.done);
+    };
+    switch (id) {
+      case 'bin': return used ? 'binUsed' : null;
+      case 'tray': return used ? 'trayUsed' : null;
+      case 'basket': return used ? 'basketUsed' : null;
+      case 'bed':
+      case 'duvet': return pulled('bed') ? 'bedMade' : null;
+      case 'curtain': return pulled('curtains') ? 'curtainOpen' : null;
+      case 'monitor': return client.sim.connected ? null : 'offline';
+      case 'phone': return client.sim.connected ? null : 'offHook';
+      case 'clock': return evening.t > SESSION_LENGTH - 30 ? 'dinnerTime' : null;
+      case 'calendar': return spec.night === 4 ? 'friday' : null;
+      case 'window': return ([null, 'windy', 'raining', 'redSky', evening.t > 200 ? 'fireworks' : null] as const)[spec.night] ?? null;
+      default: return null;
+    }
+  }
+
+  private give(item: ItemProp): void {
+    if (!this.evening.noteGiven(item.physical)) this.overlay.say('She has got her hands full with you.');
   }
 
   private peel(note: Note): void {
@@ -660,11 +690,15 @@ export class Game {
       this.evening.place();
       this.sound.swish();
       this.overlay.drop('Nothing but bin!', null, '#ffff00');
+      this.evening.noteThrown(true);
     } else {
       this.evening.tracker.putDown();
       item.proxy.scale.setScalar(1);
       if (item.physical === 'mugs') this.sound.putDown('mugs');
-      else this.sound.miss();
+      else {
+        this.sound.miss();
+        this.evening.noteThrown(false);
+      }
     }
   }
 

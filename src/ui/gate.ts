@@ -4,17 +4,34 @@ import { bothyLink } from './bothy';
 import { el } from './dom';
 
 export type DeviceBlockReason = 'pointer' | 'viewport';
+type Trouble = DeviceBlockReason | 'webgl';
 
 const finePointer = window.matchMedia('(any-pointer: fine)');
 
-const COPY: Readonly<Record<DeviceBlockReason, { title: string; text: string }>> = {
+const COPY: Readonly<Record<Trouble, { title: string; text: string }>> = {
   pointer: { title: "You'll need a mouse.", text: 'And a keyboard. And a chair you refuse to leave.' },
   viewport: { title: 'Bit cramped in here.', text: 'Mudwick needs more desk space. Make this window at least 900 pixels wide and the evening will start by itself.' },
+  webgl: { title: 'The graphics card has gone.', text: 'This browser will not do 3D at the moment. Turn hardware acceleration back on, or try another one. Mum says try reading.' },
 };
 
-function renderGate(gate: HTMLDivElement, reason: DeviceBlockReason): void {
+function gateNote(parent: HTMLElement): HTMLDivElement {
+  const gate = el('div', 'gate');
+  gate.setAttribute('role', 'alert');
+  parent.append(gate);
+  return gate;
+}
+
+function renderGate(gate: HTMLDivElement, reason: Trouble): void {
   const { title, text } = COPY[reason];
+  gate.dataset.reason = reason;
   gate.replaceChildren(el('section', 'note', el('h1', '', title), el('p', '', text), el('p', '', bothyLink())));
+}
+
+/** The game would not start. If that is because there is no 3D to be had, say so. */
+export function explainNoWebGL(parent: HTMLElement): boolean {
+  if (document.createElement('canvas').getContext('webgl2')) return false;
+  renderGate(gateNote(parent), 'webgl');
+  return true;
 }
 
 export function deviceBlockReason(): DeviceBlockReason | null {
@@ -41,13 +58,7 @@ export function installGate(
       gate = null;
       return;
     }
-    if (!gate) {
-      gate = document.createElement('div');
-      gate.className = 'gate';
-      gate.setAttribute('role', 'alert');
-      parent.appendChild(gate);
-    }
-    gate.dataset.reason = reason;
+    gate ??= gateNote(parent);
     renderGate(gate, reason);
   };
 

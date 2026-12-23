@@ -1,7 +1,7 @@
 import './ui/style.css';
 import { Game, type GameOptions } from './game';
 import { parseNightOverride, parseSessionSeed } from './session';
-import { installGate, type DeviceBlockReason } from './ui/gate';
+import { explainNoWebGL, installGate, type DeviceBlockReason } from './ui/gate';
 
 const params = new URLSearchParams(location.search);
 const seed = parseSessionSeed(params.get('seed'));
@@ -24,7 +24,14 @@ let blocked: DeviceBlockReason | null = null;
 
 const start = (): void => {
   if (game || blocked !== null) return;
-  game = new Game(app, options, restart);
+  try {
+    game = new Game(app, options, restart);
+  } catch (error) {
+    document.getElementById('boot')?.remove();
+    app.replaceChildren();
+    if (explainNoWebGL(app)) return;
+    throw error;
+  }
   debug['__game'] = game;
   game.start();
   document.getElementById('boot')?.remove();

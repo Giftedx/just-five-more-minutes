@@ -36,6 +36,8 @@ export class Sound {
   private nextTickAt = 0;
   private nextHouseAt = 6;
   private suspended = false;
+  /** It has to be raining before anybody has unlocked the sound of it. */
+  outside: 'still' | 'rain' | 'wind' = 'still';
   private readonly wake = (): void => this.unlock();
 
   constructor() {
@@ -104,6 +106,31 @@ export class Sound {
     const air = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true, playbackRate: 0.5 });
     air.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 420 })).connect(gain(0.008)).connect(this.roomIn);
     air.start();
+    if (this.outside === 'still') return;
+    const window = new StereoPannerNode(ctx, { pan: 0.55 });
+    window.connect(this.roomIn);
+    const noise = (rate: number, type: BiquadFilterType, frequency: number, Q: number, level: number): [BiquadFilterNode, GainNode] => {
+      const src = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true, playbackRate: rate });
+      const filter = new BiquadFilterNode(ctx, { type, frequency, Q });
+      const g = gain(level);
+      src.connect(filter).connect(g).connect(window);
+      src.start();
+      return [filter, g];
+    };
+    const sway = (hz: number, depth: number, to: AudioParam): void => {
+      const lfo = new OscillatorNode(ctx, { frequency: hz });
+      lfo.connect(gain(depth)).connect(to);
+      lfo.start();
+    };
+    if (this.outside === 'rain') {
+      const [, patter] = noise(1, 'bandpass', 3400, 0.5, 0.016);
+      noise(0.7, 'lowpass', 700, 0.4, 0.014);
+      sway(0.11, 0.004, patter.gain);
+    } else {
+      const [howl, g] = noise(0.8, 'bandpass', 360, 2.2, 0.03);
+      sway(0.09, 0.02, g.gain);
+      sway(0.053, 150, howl.frequency);
+    }
   }
 
   setVolume(v: number): void {
@@ -373,6 +400,13 @@ export class Sound {
 
   phone(): void {
     for (const at of [0, 0.62, 2, 2.62]) for (let i = 0; i < 9; i++) this.tone(i % 2 ? 1310 : 1090, { at: at + i * 0.045, dur: 0.07, gain: 0.05, type: 'triangle', pan: -0.5 });
+  }
+
+  /** Three gardens away, and half a second late. */
+  bang(pan: number): void {
+    this.tone(74, { at: 0.5, dur: 0.5, to: 38, gain: 0.13, type: 'triangle', pan });
+    this.hiss({ at: 0.5, freq: 420, to: 160, dur: 0.6, gain: 0.07, q: 0.6, pan });
+    for (let i = 0; i < 9; i++) this.hiss({ at: 0.75 + i * 0.06 + Math.random() * 0.05, freq: 2600 + Math.random() * 1600, dur: 0.025, gain: 0.012, q: 2, pan });
   }
 
   crtOff(): void {

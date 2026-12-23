@@ -25,7 +25,7 @@ async function scenario(...args) {
 async function play(name, params, options, run) {
   const { page, context, problems } = await open(browser, params, { context: options });
   try {
-    await run(page);
+    await run(page, problems);
     assert.deepEqual(problems, []);
     passed++;
     console.log(`  PASS ${name}`);
@@ -81,6 +81,48 @@ try {
       await page.setViewportSize({ width: 820, height: 600 });
       await page.locator('.gate').waitFor();
       assert.equal(await page.locator('#room-canvas').count(), 0);
+    }),
+
+    scenario('no 3D to be had, and it says so', {}, {}, async (page, problems) => {
+      await page.addInitScript(() => {
+        const real = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+          return kind.startsWith('webgl') ? null : real.call(this, kind, ...rest);
+        };
+      });
+      await page.reload();
+      await page.locator('.gate').waitFor();
+      assert.equal(await page.locator('.gate').getAttribute('data-reason'), 'webgl');
+      assert.equal(await page.locator('#boot, #room-canvas').count(), 0);
+      await page.getByRole('link', { name: 'Back to the bothy' }).waitFor();
+      for (const said of problems.splice(0)) assert.match(said, /WebGL/);
+    }),
+
+    scenario('five evenings, five skies', { skipTitle: 1, seed: 7, night: 4, t: 200 }, {}, async (page) => {
+      assert.equal(await read(page, (g) => g.lately('window')), 'fireworks');
+      await skip(page, 'a firework', (g) => g.room.outside.sky.material.uniforms.uBang.value.z > 0);
+      assert.equal(await read(page, (g) => g.room.outside.pane), null);
+      await page.goto(page.url().replace('night=4', 'night=2'));
+      await until(page, 'Wednesday', (g) => g?.spec.night === 2 && g.state === 'playing');
+      assert.equal(await read(page, (g) => g.lately('window')), 'raining');
+      assert.ok(await read(page, (g) => g.room.outside.pane !== null && g.room.sun.intensity === 0), 'rain on the glass and no sun');
+    }),
+
+    scenario('here you are, Mum', { skipTitle: 1, seed: 7 }, {}, async (page) => {
+      await skip(page, 'Mum at the door with a question', (g) => g.evening.mumAt !== 'gone' && g.talk.options.length > 0);
+      await page.evaluate(() => {
+        const g = window.__game;
+        g.stand();
+        for (let t = 0; t < 2; t += 0.05) g.step(0.05);
+        g.talk.answer(1);
+        g.take(g.clutter.items.find((i) => i.physical === 'laundry'));
+        g.give(g.held);
+      });
+      await skip(page, 'what she thinks of that', (g) => g.talk.current?.text.includes('Why is it WARM?'));
+      assert.equal(await read(page, (g) => g.lately('bin')), null);
+      await skip(page, 'her back', (g) => g.evening.mumAt === 'gone' && !g.stage.onSet);
+      await page.evaluate(() => window.__game.give(window.__game.clutter.items[0]));
+      assert.equal(await read(page, (g) => g.overlay.note.text), 'She has got her hands full with you.');
     }),
 
     scenario('from the doorway to the chair to the glass without a cut', { seed: 7 }, {}, async (page) => {
