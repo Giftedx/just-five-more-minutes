@@ -12,12 +12,13 @@ import {
   type EssayFacts,
 } from './dialogue/saturday';
 import { CHORES, type Evening } from './evening';
-import { MIKE_LEVEL, type Choice } from './hands';
+import { MIKE_LEVEL, type Choice, type Hands } from './hands';
 import type { MudwickClient, MumQuest } from './mmo/client/client';
 import type { Tone } from './mmo/client/ui';
 import type { Snap } from './score/fridge';
 import type { Overlay, OverlayView } from './ui/overlay';
 import { Boy } from './world/boy';
+import { wayTo } from './world/path';
 import { anglesOf, smoother, turn, type Rig } from './world/rig';
 import { DOOR, proxyBox, type Hotspot, type RoomWorld } from './world/room';
 import type { Stage } from './world/stage';
@@ -29,6 +30,7 @@ export interface Home {
   readonly stage: Stage;
   readonly client: MudwickClient;
   readonly evening: Evening;
+  readonly hands: Hands;
   readonly overlay: Overlay;
   readonly sound: Sound;
   readonly spots: Hotspot[];
@@ -147,6 +149,7 @@ export class Saturday {
   private enter(how: keyof typeof KNOCK): void {
     if (this.phase !== 'landing') return;
     const { sound, stage, talk } = this.home;
+    this.home.dim(1);
     this.facts.knocked = how === 'knock';
     this.phase = 'knocked';
     const go = (): void => {
@@ -177,8 +180,11 @@ export class Saturday {
     const { before, options } = ATTEMPTS[id];
     if (id === 'ask') {
       this.phase = 'down';
-      this.home.rig.still = true;
-      this.home.rig.way = [];
+      const { rig, room, hands } = this.home;
+      hands.letGo();
+      rig.keys.clear();
+      // Round him, not through him.
+      rig.way = wayTo(rig.stand, DOWN, 0.1, room.colliders) ?? [];
     }
     talk.start(id === 'combat' ? [...before, VERDICT[client.inCombat ? 'true' : 'false']] : before, {
       options: options.map((o) => o.say),
@@ -305,10 +311,7 @@ export class Saturday {
     client.dinnerIn = this.left;
     client.overtime = this.overtime;
     client.mumQuests = [{ label: 'Look round', done: this.turned > 0.5 ? 1 : 0, total: 1 }];
-    if (this.phase !== 'leaving') {
-      this.k = Math.min(1, this.k + dt / 1.6);
-      if (this.phase === 'landing') home.dim(this.k);
-    }
+    if (this.phase === 'landing') home.dim(this.k = Math.min(1, this.k + dt / 1.6));
 
     if (talk.idle && this.after) {
       const next = this.after;
@@ -378,9 +381,13 @@ export class Saturday {
   private settle(dt: number): void {
     const { rig, talk } = this.home;
     const k = ease(dt, 2.2);
-    rig.kneel += (0.62 - rig.kneel) * k;
-    rig.stand.x += (DOWN.x - rig.stand.x) * k;
-    rig.stand.z += (DOWN.z - rig.stand.z) * k;
+    rig.keys.clear();
+    rig.still = rig.way.length === 0;
+    if (rig.still) {
+      rig.kneel += (0.62 - rig.kneel) * k;
+      rig.stand.x += (DOWN.x - rig.stand.x) * k;
+      rig.stand.z += (DOWN.z - rig.stand.z) * k;
+    }
     // Until it is her turn with the camera, she is watching him and nothing else.
     if (this.ready || (this.phase === 'last' && talk.asking)) return;
     const a = anglesOf(rig.camera.position, this.face.set(PIVOT.x, 1.1, -0.93));

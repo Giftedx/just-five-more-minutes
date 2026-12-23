@@ -100,7 +100,7 @@ export function showVerdict(parent: HTMLElement, v: WeekVerdict, endings: { foun
     weekRow(v.grades, null),
     el('p', 'typed tally', `${v.weekTotal}/500  /  ending ${endings.found} of ${endings.of}`),
     v.stamps.length ? stamps : '',
-    el('footer', '', button('go', 'Another week', onNewWeek), button('quiet', 'Or first, Saturday. You be Mum.', onSaturday), bothyLink()),
+    el('footer', '', button('go', 'Another week', onNewWeek), button('go hers', 'Saturday. You be Mum.', onSaturday), bothyLink()),
   );
   parent.append(root);
   heading.focus({ preventScroll: true });

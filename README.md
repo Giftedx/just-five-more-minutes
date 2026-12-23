@@ -35,9 +35,19 @@ Once a night Mum gets a disposable camera out of her cardigan and takes **one ph
 
 Each night ends with a **Household Incident Report**, marked in red. Friday ends with a verdict on the whole week. There are ten endings, and one more thing at ten to ten.
 
+### Saturday
+
+Once a week is finished there is a sixth day in it, and **on Saturday you are Mum**. It is the same room and the same boy, and all you can see of him is the back of his head. You may knock. You may pick things up. There is one thing on your list, and it is to see his face.
+
+It has its own words for everything in the room, because she has been in there longer than he has. Finish it and he finishes his homework. It is on the title screen for anybody who has ever got to the end of a week, including before it existed.
+
 ## Screenshots
 
 <table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/saturday.jpg" alt="Saturday, kneeling next to the desk. Mike has turned his chair round and is looking straight at you. On lined paper he asks: Why are you looking at me like that?" width="440"><br><sub>Saturday. The front of his head</sub></td>
+    <td align="center"><img src="docs/screenshots/essay.jpg" alt="Mike's homework, typed. The Tudors were quite like my mum. They were in charge of everything, and they had a lot of rules about plates. It is marked B plus, in red, with a photograph of him attached." width="440"><br><sub>It was due on Monday</sub></td>
+  </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/snap.jpg" alt="Mum in the doorway, holding a yellow disposable camera up to her face with both hands" width="440"><br><sub>Look natural</sub></td>
     <td align="center"><img src="docs/screenshots/fridge.jpg" alt="A fridge door with magnetic letters reading Five more mins. This week's photographs of Mike are held up by magnets, with three endings below them and seven empty spaces." width="440"><br><sub>It is mostly what she sees, love</sub></td>
@@ -115,6 +125,8 @@ There are two worlds and no seam between them.
 
 **One photograph.** `src/world/photographer.ts` stands where Mum stands and draws one frame with the renderer his eyes were using. It costs less than an ordinary frame, and it is hidden by the flash. `src/world/boy.ts` is the rest of Mike, whom only a mirror and his mother ever see. `src/ui/print.ts` is one-hour processing.
 
+**One chair.** `src/saturday.ts` is the sixth day, and it is only direction: whose turn it is, where she is allowed to stand, and when he turns round. The room, the camera, the hands and the conversation are the ones the other five nights use. Only the handwriting is hers.
+
 **One conversation.** What Mum says is on the glass, over Mudwick's own chat box, for as long as that is where he is looking. When he gets up in the middle of it, the same sheet of paper lifts off the screen and comes with him, along with the dinner clock and the cursor. `src/ui/sheet.ts` works out where the chat box is on the window in each frame. A browser check films it and fails if the paper ever jumps or goes missing.
 
 **One tune.** Mudwick only has the one, so it is arranged four ways, in a different key for different nights (`src/audio/tune.ts`), and it steps back while anybody is talking. It also goes through the kitchen ceiling. From Tuesday, somebody downstairs is humming along, wrongly at first. This is a clue.
@@ -160,6 +172,7 @@ flowchart LR
 | `src/hands.ts` | What Mike can do about the bedroom |
 | `src/save.ts` | Where the paperwork goes, including when the browser will not take it |
 | `src/evening.ts` | One evening from the first shout to dinner |
+| `src/saturday.ts` | The other side of the door |
 | `src/dialogue/` | The script, the typewriter, and which retort fits |
 | `src/director/` | Timetable, the five night specs, chore tracking, Mum's suspicion |
 | `src/world/` | The bedroom, the camera, Mum, the monitor, things you can throw |
@@ -192,6 +205,7 @@ Browser checks need Chromium (`npx playwright install chromium`), or set `CHROMI
 | URL parameter | Effect |
 |---|---|
 | `?night=N` | Rehearse one night, 0 (Monday) to 4 (Friday). Nothing is saved. |
+| `?saturday=1` | Rehearse being Mum. Nothing is saved. |
 | `?t=SECONDS` | Join the evening late |
 | `?speed=N` | Run the evening faster |
 | `?seed=N` | Replay a seed, decimal or `0x` hex. The report prints it. |

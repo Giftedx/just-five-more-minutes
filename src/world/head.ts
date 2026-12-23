@@ -68,7 +68,7 @@ export class Head {
     for (const s of [-1, 1]) extras.add(ball(0.022, 12, 8), mat(style.skin, { roughness: 0.8 }), { at: [s * size[0] * 0.985, -0.012, -0.005], scale: [0.45, 1.2, 0.8] });
     const built = extras.build();
     // A nose that casts a shadow is a nose with something to hide.
-    built.traverse((o) => { o.castShadow = o.receiveShadow = false; });
+    built.traverse((o) => { o.castShadow = false; });
     this.root.add(built);
     this.paint();
   }

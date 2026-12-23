@@ -40,6 +40,17 @@ async function play(name, params, options, run) {
   }
 }
 
+/** Somebody who finished a week a long time ago, before there were photographs, or mining. */
+const oldHand = {
+  version: 1,
+  character: {
+    coins: 412, xp: Object.fromEntries(['woodcutting', 'attack', 'foraging', 'fishing', 'mining'].map((s) => [s, 90])),
+    bridgePass: true, awayPlan: { keepWorking: true, eatBread: true, runHome: false, autoSell: false }, gear: ['sword', 'hat'],
+  },
+  week: { night: 0, suspicionCarry: 0, lieDebt: 0, archivistUsed: false, excuses: [0, 0, 0, 0], reports: [] },
+  tutorials: { awayPlanSeen: true }, gallery: ['quietDecline'], weeksCompleted: [{ endingId: 'quietDecline', total: 401 }],
+};
+
 /** Watches the camera every frame and remembers the worst thing it did. */
 const watchCamera = (page) => page.evaluate(() => {
   const watch = { step: 0, turn: 0, frames: 0 };
@@ -469,6 +480,50 @@ try {
       await print.click();
       await page.getByRole('button', { name: 'Put it back' }).click();
       assert.equal(await page.locator('dialog').count(), 0);
+    }),
+
+    scenario('Saturday, and you be Mum', { night: null, seed: 7 }, {
+      storageState: { cookies: [], origins: [{ origin: new URL(process.env.SMOKE_URL ?? 'http://127.0.0.1:4173/').origin, localStorage: [{ name: 'j5mm-career-v1', value: JSON.stringify(oldHand) }] }] },
+    }, async (page) => {
+      await page.getByRole('button', { name: 'or Saturday, and you be Mum' }).click();
+      await until(page, 'the landing', (g) => g?.state === 'saturday');
+      const does = (label) => page.evaluate((l) => {
+        const g = window.__game;
+        g.hands.look();
+        const c = g.hands.choices().find((x) => x.label === l);
+        c?.run();
+        return !!c;
+      }, label);
+      const answers = async (n) => {
+        await skip(page, 'something to say', (g) => g.talk.options.length > 0);
+        await page.keyboard.press(`${n}`);
+        await until(page, 'it said', (g) => g.talk.options.length === 0);
+      };
+      await skip(page, 'the door', (g) => (g.hands.look(), g.hands.choices()[0]?.label === 'Knock-on Door'));
+      await does('Knock-on Door');
+      await answers(1);
+      // She has seen the back of it before.
+      await skip(page, 'quiet', (g) => g.talk.idle);
+      assert.match(await read(page, (g) => g.saturday.speaker({ who: 'mike', text: '' }).name), /back of Mike's head/);
+      for (const n of [2, 3, 1]) {
+        await skip(page, 'quiet', (g) => g.talk.idle && g.saturday.phase === 'room');
+        await read(page, (g) => g.rig.lookAt(g.spots.find((s) => s.id === 'mike').proxy.getWorldPosition(g.door.clone())));
+        await skip(page, 'him', (g) => (g.hands.look(), g.hands.choices()[0]?.label === 'Talk-to Mike'));
+        assert.ok(await does('Talk-to Mike'));
+        await answers(n);
+      }
+      await skip(page, 'his face', (g) => g.saturday.ready);
+      assert.deepEqual(await read(page, (g) => g.saturday.list.map((q) => [q.label, q.done])), [['See his face', 1], ['Photograph', 0]]);
+      assert.ok(await does('Photograph Mike'));
+      await answers(1);
+      await skip(page, 'the homework', (g) => g.state === 'report');
+      assert.match(await page.locator('.prose').innerText(), /She only had to say it once/);
+      await page.getByRole('button', { name: 'Put it on the fridge' }).click();
+      await page.getByRole('button', { name: /The fridge/ }).click();
+      await page.getByRole('heading', { name: 'Saturday' }).waitFor();
+      await page.getByRole('button', { name: /turned round for once/ }).waitFor();
+      // And his week is exactly as he left it.
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('j5mm-career-v1'))), oldHand);
     }),
 
     scenario('the graphics card goes to make a cup of tea', { skipTitle: 1, seed: 7 }, {}, async (page, problems) => {

@@ -258,6 +258,7 @@ button.print:is(:hover, :focus-visible) { z-index: 1; scale: 1.05; rotate: 0deg;
 .prose { margin-top: 18px; color: var(--ink); }
 .prose p + p { margin-top: 0.7em; }
 .remark { margin-top: 16px; font-size: 1.5rem; color: var(--red); transform: rotate(-0.8deg); }
+.go.hers { background: var(--biro); box-shadow: 0 3px 0 #13265c; }
 .saturday { display: block; margin-top: 12px; color: var(--biro); font-size: 1.15rem; }
 
 @keyframes slide-in { from { translate: 0 70px; opacity: 0; } }

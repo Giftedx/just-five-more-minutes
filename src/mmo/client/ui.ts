@@ -243,6 +243,7 @@ export function drawDialogue(ctx: Ctx, r: Rect, view: DialogueView): void {
   if (handwritten()) notepaper(ctx, r);
   else parchmentPanel(ctx, r);
   const hx = view.headRight ? r.x + r.w - HEAD - 6 : r.x + 6;
+  ctx.imageSmoothingEnabled = handwritten();
   if (view.head) ctx.drawImage(view.head, hx, r.y + (view.options.length ? 8 : Math.floor((r.h - HEAD) / 2)), HEAD, HEAD);
   const room = view.head ? HEAD + 6 : 6;
   const tx = view.headRight ? r.x + 10 : r.x + room + 6;

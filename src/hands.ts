@@ -116,7 +116,7 @@ export class Hands {
 
   walkOver(dt: number): void {
     const { errand, house: { rig } } = this;
-    if (!errand || rig.seated || rig.sit > 0.5) return;
+    if (!errand || rig.still || rig.seated || rig.sit > 0.5) return;
     const { stand } = rig;
     const { at, from } = errand;
     // Mothers move. So has the way round them.
@@ -254,6 +254,12 @@ export class Hands {
     this.house.clutter.settle(item, target);
     this.house.sound.putDown(item.physical);
     this.house.evening.place();
+  }
+
+  /** Wherever it lands. Something more important has come up. */
+  letGo(): void {
+    this.errand = null;
+    this.throwHeld(null);
   }
 
   private throwHeld(target: Target | null): void {

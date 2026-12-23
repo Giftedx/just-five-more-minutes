@@ -218,7 +218,7 @@ export class Game {
     this.rig = new Rig(window.innerWidth / window.innerHeight, this.crt, () => this.room.colliders);
     this.scene.add(this.room.root, this.rig.camera);
     this.post = new PostChain(this.renderer, opts.low ? 0 : 4);
-    this.heads = new ChatHeads(this.renderer);
+    this.heads = new ChatHeads(this.renderer, opts.saturday ? 224 : undefined);
     this.overlay = new Overlay(root);
     this.photographer = new Photographer(this.renderer, this.post, this.scene, this.room, this.mirror.self, this.mum, this.crt.root, () => this.resize());
 
