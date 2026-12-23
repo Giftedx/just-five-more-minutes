@@ -443,3 +443,142 @@ export const blobShadow = (): THREE.CanvasTexture => paint(64, 64, (ctx) => {
   ctx.fillRect(0, 0, 64, 64);
 });
 
+
+/** Pencil, on the wall by the door. Never painted over, whatever anybody says about the wall. */
+export function heights(): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(168, 512);
+  const t = toTexture(canvas);
+  const draw = (): void => {
+    ctx.clearRect(0, 0, 168, 512);
+    ctx.font = '25px "Patrick Hand", cursive';
+    ctx.fillStyle = ctx.strokeStyle = '#4a4650';
+    ctx.lineWidth = 2;
+    // Three to thirteen. He has grown most in the years he was asked to stand up straight.
+    for (let age = 3; age <= 13; age++) {
+      const y = 484 - (age - 3) * 42 - (age > 11 ? (age - 11) * 12 : 0) - hash(age, 1, 41) * 7;
+      ctx.beginPath();
+      ctx.moveTo(4, y + 1);
+      ctx.lineTo(62 + hash(age, 2, 41) * 14, y - 1);
+      ctx.stroke();
+      ctx.fillText(age === 13 ? '13 !!' : age === 7 ? '7 (toes)' : `${age}`, 82, y + 8);
+    }
+  };
+  draw();
+  void document.fonts?.load('25px "Patrick Hand"').then(() => {
+    draw();
+    t.needsUpdate = true;
+  }, () => undefined);
+  return t;
+}
+
+/** On the landing, in clip frames, behind her head in every conversation they ever have. */
+export const family = (which: 0 | 1 | 2): THREE.CanvasTexture => paint(240, [304, 240, 336][which]!, (ctx) => {
+  const h = ctx.canvas.height;
+  const fill = (c: string, x: number, y: number, w: number, d: number): void => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, w, d);
+  };
+  const blob = (c: string, x: number, y: number, rx: number, ry = rx): void => {
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  if (which === 0) {
+    // Whitby, 1998. It had stopped raining for this.
+    const sky = ctx.createLinearGradient(0, 0, 0, 150);
+    sky.addColorStop(0, '#8fb4cc');
+    sky.addColorStop(1, '#dfe6e2');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 240, 150);
+    ctx.fillStyle = '#6f7d58';
+    ctx.beginPath();
+    ctx.moveTo(110, 142);
+    ctx.quadraticCurveTo(150, 92, 240, 88);
+    ctx.lineTo(240, 150);
+    ctx.lineTo(110, 150);
+    ctx.fill();
+    for (const [x, y, w, d] of [[176, 58, 9, 36], [196, 50, 9, 42], [216, 60, 9, 32], [176, 56, 49, 6]] as const) fill('#8a7c6a', x, y, w, d);
+    fill('#5f8a98', 0, 142, 240, 40);
+    fill('#eef4f2', 0, 176, 240, 5);
+    fill('#d9bd88', 0, 181, 240, h - 181);
+    // Her, him, and an ice cream that had about four seconds left.
+    fill('#c8963c', 78, 164, 42, 74);
+    fill('#3f5878', 80, 232, 38, 40);
+    blob('#93492a', 99, 142, 24, 26);
+    blob('#f0bd9c', 99, 146, 16, 19);
+    fill('#3a5fa8', 136, 214, 28, 40);
+    fill('#b3261e', 138, 250, 24, 16);
+    blob('#5f3d20', 150, 196, 17, 17);
+    blob('#f2c4a4', 150, 200, 13, 13);
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#c8963c';
+    ctx.beginPath();
+    ctx.moveTo(116, 180);
+    ctx.quadraticCurveTo(136, 214, 140, 222);
+    ctx.stroke();
+    blob('#fffaf0', 176, 206, 8);
+    fill('#d09a50', 172, 212, 8, 14);
+    for (const [x, y] of [[92, 145], [106, 145], [145, 199], [155, 199]] as const) blob('#2a1a14', x, y, 1.8);
+  } else if (which === 1) {
+    // Christmas 1994. Aged three, and already facing that way.
+    fill('#b8926a', 0, 0, 240, 170);
+    fill('#7a4a3c', 0, 170, 240, 70);
+    fill('#3a2c22', 52, 36, 136, 112);
+    const glow = ctx.createRadialGradient(120, 90, 6, 120, 90, 90);
+    glow.addColorStop(0, '#e8f6ff');
+    glow.addColorStop(1, '#7ab4d8');
+    ctx.fillStyle = glow;
+    ctx.fillRect(62, 46, 116, 88);
+    blob('#b3261e', 120, 206, 40, 38);
+    blob('#5f3d20', 120, 150, 33, 32);
+    for (const s of [-1, 1]) blob('#f2c4a4', 120 + s * 33, 154, 6, 8);
+    ctx.fillStyle = '#2f7a3a';
+    ctx.beginPath();
+    ctx.moveTo(20, 40);
+    ctx.lineTo(50, 170);
+    ctx.lineTo(-10, 170);
+    ctx.fill();
+    for (const [x, y, c] of [[18, 82, '#e8c33f'], [30, 118, '#c8362b'], [12, 140, '#e8c33f']] as const) blob(c, x, y, 5);
+  } else {
+    // School, Year Seven. They only print the one where he blinked.
+    const back = ctx.createRadialGradient(120, 130, 20, 120, 160, 230);
+    back.addColorStop(0, '#9ab0c8');
+    back.addColorStop(1, '#3f5470');
+    ctx.fillStyle = back;
+    ctx.fillRect(0, 0, 240, h);
+    blob('#26324a', 120, 336, 104, 96);
+    ctx.fillStyle = '#f4f0e6';
+    ctx.beginPath();
+    ctx.moveTo(88, 236);
+    ctx.lineTo(152, 236);
+    ctx.lineTo(122, 300);
+    ctx.fill();
+    ctx.fillStyle = '#8a2430';
+    ctx.beginPath();
+    ctx.moveTo(116, 246);
+    ctx.lineTo(136, 248);
+    ctx.lineTo(148, 336);
+    ctx.lineTo(118, 336);
+    ctx.fill();
+    blob('#5f3d20', 120, 128, 68, 70);
+    blob('#f2c4a4', 120, 156, 56, 66);
+    ctx.fillStyle = '#5f3d20';
+    ctx.beginPath();
+    ctx.ellipse(112, 104, 60, 26, -0.12, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#4a2a1a';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    for (const x of [98, 142]) {
+      ctx.beginPath();
+      ctx.arc(x, 146, 10, 0.25, Math.PI - 0.25);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(120, 180, 22, 0.3, Math.PI - 0.3);
+    ctx.stroke();
+    for (const s of [-1, 1]) blob('#e2705c44', 120 + s * 34, 176, 13);
+  }
+});

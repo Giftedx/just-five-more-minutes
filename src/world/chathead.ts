@@ -4,7 +4,8 @@
  */
 import * as THREE from 'three';
 import { makeCanvas } from '../mmo/client/art';
-import { MikeBust, Mum, type Mood } from './mum';
+import type { Mood } from './head';
+import { MikeBust, Mum } from './mum';
 
 const SIZE = 56;
 

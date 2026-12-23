@@ -50,8 +50,48 @@ function atlasFor(color: string): HTMLCanvasElement {
 
 export const LINE_HEIGHT = 11;
 
+const MOST_LINES = 500;
+
+/** Who is holding the pen. Off, and it is Mudwick. */
+let pen = false;
+const PEN = '12.5px "Patrick Hand", "Comic Sans MS", cursive';
+/** Nobody has ever written a list in cyan. */
+const INKS: Readonly<Record<string, string>> = {
+  '#ffff00': '#ffe9a8', '#00ffff': '#d4ecff', '#ff9040': '#ffd9b0', '#ff981f': '#ffe9a8', '#ff4a3a': '#ffc4b4', '#0000c8': '#1f3f94', '#4ce04c': '#dff0c4', '#ffffff': '#fffaf0',
+};
+const measured = new Map<string, number>();
+let ruler: CanvasRenderingContext2D | null = null;
+
+/** For as long as `draw` takes, everything is in her handwriting. */
+export function byHand(on: boolean, draw: () => void): void {
+  const was = pen;
+  pen = on;
+  try {
+    draw();
+  } finally {
+    pen = was;
+  }
+}
+export const handwritten = (): boolean => pen;
+
+function penWidth(text: string): number {
+  const known = measured.get(text);
+  if (known !== undefined) return known;
+  if (!ruler) {
+    ruler = document.createElement('canvas').getContext('2d')!;
+    // Anything measured before the pen arrived was measured in somebody else's writing.
+    void document.fonts?.load(PEN).then(() => measured.clear(), () => undefined);
+  }
+  ruler.font = PEN;
+  const w = ruler.measureText(text).width;
+  if (measured.size >= MOST_LINES) measured.clear();
+  measured.set(text, w);
+  return w;
+}
+
 /** Width in font pixels (before scaling), including the gaps. */
 export function textWidth(text: string): number {
+  if (pen) return penWidth(text);
   let w = 0;
   for (const c of text) w += (widths.get(c) ?? 4) + 1;
   return Math.max(0, w - 1);
@@ -67,7 +107,6 @@ export interface TextStyle {
 
 /** Whole lines, ready made. Most of what Mudwick says, it said last frame. */
 const lines = new Map<string, HTMLCanvasElement>();
-const MOST_LINES = 500;
 
 function lineOf(text: string, color: string, shadow: string | null): HTMLCanvasElement {
   const key = `${color}|${shadow ?? ''}|${text}`;
@@ -96,6 +135,22 @@ function lineOf(text: string, color: string, shadow: string | null): HTMLCanvasE
 /** Draws text with its cap-height top at y. */
 export function drawText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, style: TextStyle = {}): void {
   if (!text) return;
+  if (pen) {
+    ctx.font = PEN;
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = style.align ?? 'left';
+    if (style.shadow !== null) {
+      ctx.strokeStyle = 'rgba(28,18,12,0.85)';
+      ctx.lineWidth = 2.4;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(text, x, y + 7.8);
+    }
+    const color = style.color ?? '#ffffff';
+    ctx.fillStyle = INKS[color] ?? color;
+    ctx.fillText(text, x, y + 7.8);
+    ctx.textAlign = 'left';
+    return;
+  }
   const scale = style.scale ?? 1;
   const line = lineOf(text, style.color ?? '#ffffff', style.shadow === undefined ? '#000000' : style.shadow);
   const w = (line.width - 1) * scale;

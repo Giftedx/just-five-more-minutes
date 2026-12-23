@@ -22,11 +22,20 @@ const THUMBS: readonly (readonly [string, string])[] = [
   ['Essay', 'homework.doc'],
 ];
 
+/** She has fewer buttons, and has never needed them. */
+const HERS: readonly (readonly [string, string])[] = [
+  ['Mouse', 'look round'],
+  ['Click', 'go there, and do that'],
+  ['W A S D', 'walk'],
+  ['Right-click', 'examine absolutely anything'],
+  ['1 2 3 4', 'say something to your son'],
+];
+
 type Setting = 'volume' | 'mouse';
 
-export function showPause(parent: HTMLElement, hand: boolean, now: Readonly<Record<Setting, number>> & { captions: boolean }, on: { resume: () => void; captions: (on: boolean) => void } & Record<Setting, (v: number) => void>): HTMLElement {
+export function showPause(parent: HTMLElement, hand: boolean, hers: boolean, now: Readonly<Record<Setting, number>> & { captions: boolean }, on: { resume: () => void; captions: (on: boolean) => void } & Record<Setting, (v: number) => void>): HTMLElement {
   const list = el('dl', '');
-  for (const [k, v] of hand ? THUMBS : KEYS) list.append(el('dt', '', k), el('dd', '', v));
+  for (const [k, v] of hand ? THUMBS.slice(0, hers ? 3 : undefined) : hers ? HERS : KEYS) list.append(el('dt', '', k), el('dd', '', v));
   const slide = (what: Setting, name: string, min: string, max: string): HTMLElement => {
     const slider = el('input', '');
     Object.assign(slider, { type: 'range', min, max, step: '0.05', id: `pause-${what}` });
@@ -43,7 +52,7 @@ export function showPause(parent: HTMLElement, hand: boolean, now: Readonly<Reco
   noises.htmlFor = box.id;
   const resume = button('go', 'Carry on', on.resume);
   const settings = el('div', 'settings', slide('volume', 'Volume', '0', '1'), slide('mouse', hand ? 'Swipe speed' : 'Mouse speed', '0.3', '3'), el('div', 'volume', box, noises));
-  const root = el('div', 'pause', el('h2', '', 'Paused'), el('p', '', "You can't pause gravy, but you can pause this."), list, settings, resume, bothyLink());
+  const root = el('div', 'pause', el('h2', '', 'Paused'), el('p', '', hers ? "He says he can't pause it. You can." : "You can't pause gravy, but you can pause this."), list, settings, resume, bothyLink());
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', 'Paused');
   parent.append(root);

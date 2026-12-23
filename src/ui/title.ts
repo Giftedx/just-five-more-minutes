@@ -12,6 +12,8 @@ export interface TitleView {
   torn: boolean;
   /** There is something here worth throwing away. */
   hasCareer: boolean;
+  /** He has got to the end of a week, so she has too. */
+  saturday: boolean;
   volume: number;
 }
 
@@ -20,6 +22,7 @@ export interface TitleHandlers {
   onVolume: (v: number) => void;
   onReset: () => void;
   onFridge: () => void;
+  onSaturday: () => void;
 }
 
 export function showTitle(parent: HTMLElement, view: TitleView, on: TitleHandlers): { root: HTMLElement; leave: () => void } {
@@ -62,6 +65,7 @@ export function showTitle(parent: HTMLElement, view: TitleView, on: TitleHandler
     weekRow(view.grades, view.night),
     el('p', 'tonight', `${view.day}: ${view.title}`),
     begin,
+    view.saturday ? button('quiet saturday', 'or Saturday, and you be Mum', () => on.onSaturday()) : '',
     footer,
   );
   const root = el('main', 'title-screen', note);

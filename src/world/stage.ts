@@ -43,6 +43,7 @@ export class Stage {
   /** She has reached her mark. */
   arrived = true;
 
+  private leastHall = 0.16;
   private path: THREE.Vector3[] = [];
   private pose: MumPose = 'towel';
   private where: 'door' | 'inside' | 'gone' = 'gone';
@@ -121,6 +122,12 @@ export class Stage {
     this.room.setHall(1.9);
   }
 
+  /** The landing light is on, because somebody is standing under it. */
+  fromLanding(): void {
+    this.leastHall = 0.9;
+    this.applyDoor();
+  }
+
   /** A thumb goes here. Then it is taken away again, like nothing happened. */
   reachFor(at: THREE.Vector3 | null): void {
     this.mum.reach = at;
@@ -133,7 +140,7 @@ export class Stage {
 
   private applyDoor(): void {
     this.room.door.rotation.y = AJAR + (DOOR_OPEN - AJAR) * smoother(this.door);
-    this.room.setHall(0.16 + 0.84 * smoother(this.door));
+    this.room.setHall(this.leastHall + (1 - this.leastHall) * smoother(this.door));
     this.dirty = true;
   }
 

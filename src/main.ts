@@ -11,6 +11,7 @@ const options: GameOptions = {
   startAt: Math.max(0, Number(params.get('t') ?? '0') || 0),
   skipTitle: params.get('skipTitle') === '1',
   low: params.get('quality') === 'low',
+  ...(params.get('saturday') === '1' ? { saturday: true, night: 0 } : {}),
   ...(seed === undefined ? {} : { seed }),
   ...(night === undefined ? {} : { night }),
 };
@@ -20,12 +21,14 @@ if (!app) throw new Error('missing #app');
 
 const debug = window as unknown as Record<string, unknown>;
 let game: Game | null = null;
+/** Whose turn it is next. */
+let again = false;
 let blocked: DeviceBlockReason | null = null;
 
 const start = (): void => {
   if (game || blocked !== null) return;
   try {
-    game = new Game(app, options, restart);
+    game = new Game(app, again ? { ...options, saturday: true } : options, restart);
   } catch (error) {
     document.getElementById('boot')?.remove();
     app.replaceChildren();
@@ -42,8 +45,9 @@ const stop = (): void => {
   delete debug['__game'];
   current?.dispose();
 };
-const restart = (): void => {
+const restart = (saturday = false): void => {
   stop();
+  again = saturday;
   start();
 };
 

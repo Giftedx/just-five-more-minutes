@@ -11,6 +11,8 @@ export interface Line {
   mood?: MumMood;
   /** Half-heard, through a wall of goblins. */
   muffled?: boolean;
+  /** Hers, and not said. */
+  thought?: boolean;
   /** Shouted from another room, so no face goes with it. */
   offstage?: boolean;
   /** Seconds to leave it up once it is all out. */

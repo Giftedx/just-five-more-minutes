@@ -43,6 +43,16 @@ export class Photographer {
     this.expose(s, of, { from, at, fov: s.how === 'sit' ? 37 : near ? 56 : 50, without: near ? [this.mum.root, this.room.door] : [this.mum.root], flash: flash ? 4.4 : 0 });
   }
 
+  /** Hers, and she can point it where she likes. */
+  view(camera: THREE.PerspectiveCamera, caption: string, alt: string): Snap {
+    const from = camera.getWorldPosition(new THREE.Vector3());
+    const canvas = snapshot(this.renderer, this.post, this.scene, this.room.bigLight, [], {
+      from, at: camera.getWorldDirection(new THREE.Vector3()).add(from), fov: camera.fov * 0.72, without: [], flash: 2.6,
+    });
+    this.after();
+    return { src: develop(canvas, 5, caption), caption, alt };
+  }
+
   /** At arm's length, both of them, by the light of Mudwick. */
   both(s: Subject): void {
     // Eyes open, everybody. Up here.

@@ -74,6 +74,8 @@ export class Rig {
   private bobAmount = 0;
   /** 0 for anybody who would rather the floor kept still. */
   bounce = 1;
+  /** Rooted to the spot. He can look, but not wander off. */
+  still = false;
   private vx = 0;
   private vz = 0;
   private offset: Angles = { yaw: 0, pitch: 0 };
@@ -280,7 +282,7 @@ export class Rig {
     want = Math.min(want, this.leanLimit);
     this.lean += (want - this.lean) * (1 - Math.exp(-dt * 7));
 
-    if (!this.seated && this.sit < 0.55) this.walk(dt);
+    if (!this.seated && this.sit < 0.55 && !this.still) this.walk(dt);
     else this.vx = this.vz = 0;
 
     const k = smoother(this.sit);

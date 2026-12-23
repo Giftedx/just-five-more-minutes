@@ -22,6 +22,8 @@ export interface Fridge {
   week: (Snap | null)[];
   /** By ending. */
   kept: Record<string, Snap>;
+  /** The front of his head. */
+  saturday?: Snap;
 }
 
 export const bareFridge = (): Fridge => ({ week: [], kept: {} });
@@ -45,7 +47,8 @@ export function loadFridge(storage: ReportHistoryStorage): Fridge {
       const snap = parseSnap(Object.hasOwn(old, endingId) ? old[endingId] : null);
       if (snap) kept[endingId] = snap;
     }
-    return { week: (Array.isArray(raw['week']) ? raw['week'].slice(0, 6) : []).map(parseSnap), kept };
+    const saturday = parseSnap(raw['saturday']);
+    return { ...(saturday && { saturday }), week: (Array.isArray(raw['week']) ? raw['week'].slice(0, 6) : []).map(parseSnap), kept };
   } catch {
     return bareFridge();
   }

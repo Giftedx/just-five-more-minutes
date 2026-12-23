@@ -41,6 +41,10 @@ export const ROOM_EXAMINE = {
   beanbag: ['It ate a remote control in 2002. It is still digesting.', 'You sit down as a boy. You stand up as a much older boy.'],
   slippers: ['Slippers. +1 Defence. -10 Charisma.', 'They have seen the landing at 3 a.m. They say nothing.'],
   wall: ['A wall. It has borne witness.', 'Magnolia, under the posters. All of Britain is magnolia, under the posters.'],
+  photoBeach: ['Whitby. You had an ice cream for nine seconds. A seagull has it now.', 'You, before broadband.'],
+  photoTelly: ['You, aged three, mid-quest. Nobody can remember what was on.', 'Same boy. Same chair, basically. Better graphics now.'],
+  photoSchool: ['Year Seven. You blinked. There are four of these. There is one at Grandma\'s.', 'The tie was load-bearing.'],
+  heights: ['You, in pencil. You have levelled up eleven times.', 'Seven was tiptoes. You both know it was tiptoes. It has been let stand.'],
   floor: ['The floor. You had honestly forgotten what colour it was.', 'Carpet. Do not examine the carpet.'],
   ceiling: ['Glow-in-the-dark stars. You arranged them into a sword.', 'The ceiling. Undefeated.'],
   football: ['A football. Outdoor equipment. Purely decorative.', 'Signed by the whole team. The whole team is you.'],
@@ -79,9 +83,11 @@ export type Lately = keyof typeof LATELY;
 export class Examiner {
   private seen = new Map<ExamineId | Lately, number>();
 
+  constructor(private readonly views: Readonly<Record<ExamineId, readonly string[]>> = ROOM_EXAMINE) {}
+
   look(id: ExamineId, lately: Lately | null = null): string {
     const key = lately ?? id;
-    const lines: readonly string[] = lately ? LATELY[lately] : ROOM_EXAMINE[id];
+    const lines: readonly string[] = lately ? LATELY[lately] : this.views[id];
     const n = this.seen.get(key) ?? 0;
     this.seen.set(key, n + 1);
     return lines[n % lines.length] ?? '';

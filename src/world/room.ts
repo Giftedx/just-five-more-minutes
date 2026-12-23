@@ -56,7 +56,7 @@ export function proxyBox(w: number, h: number, d: number, at: Vec3): THREE.Mesh 
   return m;
 }
 
-export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed: boolean; bedUnmade: boolean }): RoomWorld {
+export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed: boolean; bedUnmade: boolean; saturday?: boolean }): RoomWorld {
   const root = new THREE.Group();
   const colliders: Collider[] = [];
   const hotspots: Hotspot[] = [];
@@ -159,7 +159,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   still.join(trim);
 
   // ----- outside
-  const weather = WEEK_WEATHER[opts.night]!;
+  const weather = WEEK_WEATHER[opts.saturday ? 5 : opts.night]!;
   const outside = buildOutside(weather, { w: win.w, h: win.y1 - win.y0 });
   const { sky, pane } = outside;
   sky.position.set(X + 4, 2.1, 0.5);
@@ -180,10 +180,9 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   hallKit.add(box(3, 0.1, 1.7, 0), mat('#8c5a48', { roughness: 1 }), { at: [DOOR.x, -0.05, 2.85] });
   hallKit.add(box(3, 0.1, 1.7, 0), M.ceiling, { at: [DOOR.x, H + 0.05, 2.85] });
   hallKit.add(box(2.6, 0.06, 0.05, 0.02), M.gloss, { at: [DOOR.x, 0.9, HALL_Z - 0.03] });
-  for (const [x, y, w, h, c] of [[-1.15, 1.55, 0.3, 0.38, '#7a5a3a'], [-0.62, 1.62, 0.24, 0.24, '#3e5a6a'], [-0.3, 1.45, 0.2, 0.28, '#8c4a4a']] as const) {
-    hallKit.add(box(w + 0.05, h + 0.05, 0.02, 0.004), M.pineDark, { at: [x, y, HALL_Z - 0.02] });
-    hallKit.add(box(w, h, 0.02, 0.001), mat(c, { roughness: 0.4 }), { at: [x, y, HALL_Z - 0.026] });
-  }
+  // Him, mostly. Look at which way he is facing.
+  const gallery = [[-1.17, 1.55, 0.3, 0.38], [-0.62, 1.62, 0.24, 0.24], [-0.27, 1.47, 0.2, 0.28]] as const;
+  for (const [x, y, w, h] of gallery) hallKit.add(box(w + 0.05, h + 0.05, 0.02, 0.004), M.pineDark, { at: [x, y, HALL_Z - 0.02] });
   still.join(hallKit);
 
   // ----- the door itself, hinged on the right
@@ -362,9 +361,18 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
       m.add(k.build());
     }
   };
+  gallery.forEach(([x, y, w, h], i) => {
+    pin(tex.family(i as 0 | 1 | 2), w, h, [x, y, HALL_Z - 0.032], Math.PI);
+    spot(`photo-${i}`, 'Photograph', (['photoBeach', 'photoTelly', 'photoSchool'] as const)[i]!, [w, h, 0.04], [x, y, HALL_Z - 0.03]);
+  });
+  const chart = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.853), mat('#fff', { map: tex.heights(), transparent: true, roughness: 1 }));
+  chart.position.set(-1.42, 1.2, 1.994);
+  chart.rotation.y = Math.PI;
+  root.add(chart);
+  spot('heights', 'Height Chart', 'heights', [0.3, 0.86, 0.04], [-1.42, 1.2, 1.98]);
   pin(tex.corkboard(), 0.84, 0.63, [-0.42, 1.52, -1.985], 0, 0, M.pine);
   spot('corkboard', 'Corkboard', 'corkboard', [0.88, 0.66, 0.05], [-0.42, 1.52, -1.98]);
-  pin(tex.calendar(opts.night), 0.235, 0.303, [1.86, 1.42, -1.99], 0, -0.02);
+  pin(tex.calendar(opts.saturday ? 5 : opts.night), 0.235, 0.303, [1.86, 1.42, -1.99], 0, -0.02);
   spot('calendar', 'Calendar', 'calendar', [0.26, 0.32, 0.05], [1.86, 1.42, -1.98]);
   pin(tex.bandPoster(), 0.62, 0.62, [-1.6, 1.62, -1.99], 0, 0.025);
   spot('bandPoster', 'Poster', 'bandPoster', [0.64, 0.64, 0.05], [-1.6, 1.62, -1.98]);
@@ -675,7 +683,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
     mp[i * 3 + 2] = 0.42 - along * 0.95 + Math.cos(i * 31.7) * 0.62;
   }
   motes.setAttribute('position', new THREE.BufferAttribute(mp, 3));
-  const moteMat = new THREE.PointsMaterial({ color: new THREE.Color(3, 1.9, 1.1), map: tex.softDot(), size: 0.009, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
+  const moteMat = new THREE.PointsMaterial({ color: new THREE.Color(3, 1.9, 1.1), map: tex.softDot(), size: 0.0055, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
   const moteCloud = new THREE.Points(motes, moteMat);
   root.add(moteCloud);
 

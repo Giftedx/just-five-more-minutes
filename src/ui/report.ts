@@ -1,4 +1,6 @@
 /** The paperwork. Filled in by Mum, at the kitchen table, in red. */
+import type { essay } from '../dialogue/saturday';
+import { MARKED } from '../dialogue/saturday';
 import type { Snap } from '../score/fridge';
 import type { ReportHistorySummary } from '../score/history';
 import type { Subject } from '../score/remarks';
@@ -81,7 +83,7 @@ export function showReport(parent: HTMLElement, v: ReportView, onNext: () => voi
   return root;
 }
 
-export function showVerdict(parent: HTMLElement, v: WeekVerdict, endings: { found: number; of: number }, week: readonly (Snap | null)[], onNewWeek: () => void): HTMLElement {
+export function showVerdict(parent: HTMLElement, v: WeekVerdict, endings: { found: number; of: number }, week: readonly (Snap | null)[], onNewWeek: () => void, onSaturday: () => void): HTMLElement {
   const heading = el('h1', '', v.title);
   heading.id = 'verdict-title';
   heading.tabIndex = -1;
@@ -98,7 +100,28 @@ export function showVerdict(parent: HTMLElement, v: WeekVerdict, endings: { foun
     weekRow(v.grades, null),
     el('p', 'typed tally', `${v.weekTotal}/500  /  ending ${endings.found} of ${endings.of}`),
     v.stamps.length ? stamps : '',
-    el('footer', '', button('go', 'Another week', onNewWeek), bothyLink()),
+    el('footer', '', button('go', 'Another week', onNewWeek), button('quiet', 'Or first, Saturday. You be Mum.', onSaturday), bothyLink()),
+  );
+  parent.append(root);
+  heading.focus({ preventScroll: true });
+  return root;
+}
+
+/** His, for once. It was due on Monday. */
+export function showEssay(parent: HTMLElement, v: ReturnType<typeof essay>, snap: Snap, onDone: () => void): HTMLElement {
+  const heading = el('h1', '', v.title);
+  heading.id = 'essay-title';
+  heading.tabIndex = -1;
+  const mark = el('strong', 'grade', 'B+');
+  mark.setAttribute('aria-label', 'Grade B plus');
+  const root = sheet('essay', heading.id,
+    el('header', '', el('div', '', el('p', 'typed', 'homework.doc'), heading, el('p', 'typed', `By Mike. History, 8C. ${v.words} words, which is over.`)), mark),
+    el('div', 'evidence',
+      el('div', 'typed prose', ...v.body.map((p) => el('p', '', p))),
+      el('div', 'exhibit', print(snap, 'Saturday', 2), el('p', 'typed', 'Fig. 1. My mum\'s photo')),
+    ),
+    el('p', 'biro remark', MARKED),
+    el('footer', '', button('go', 'Put it on the fridge', onDone), bothyLink()),
   );
   parent.append(root);
   heading.focus({ preventScroll: true });

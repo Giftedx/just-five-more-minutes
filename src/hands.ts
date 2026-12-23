@@ -11,6 +11,7 @@ import type { Evening } from './evening';
 import type { Sound } from './audio/sound';
 import type { MudwickClient } from './mmo/client/client';
 import { CROSS_MS, type Label, type Tone } from './mmo/client/ui';
+import type { Saturday } from './saturday';
 import type { Overlay, OverlayView } from './ui/overlay';
 import { aimAt, lob, type Clutter, type ItemProp, type Target, type TugPoint } from './world/clutter';
 import type { Note, Notes } from './world/notes';
@@ -47,6 +48,8 @@ export interface Reach {
   readonly overlay: Overlay;
   readonly sound: Sound;
   readonly spots: readonly Hotspot[];
+  /** Whose hands they are, if they are not his. */
+  readonly saturday: Saturday | null;
   sit(): void;
   stand(): void;
 }
@@ -57,6 +60,8 @@ const REACH_SEATED = 1.45;
 const ARM = 0.85;
 /** 2004's idea of the hardest anybody could possibly be. */
 const MUM_LEVEL = { is: 126, you: 3 } as const;
+/** The same difference, from the other end. */
+export const MIKE_LEVEL = { is: 13, you: 126 } as const;
 const ease = (dt: number, rate: number): number => 1 - Math.exp(-dt * rate);
 
 export class Hands {
@@ -147,14 +152,16 @@ export class Hands {
     const t = this.target;
     const out: Choice[] = [];
     const near = t !== null && t.distance < (this.house.rig.seated ? REACH_SEATED : REACH_STANDING);
-    const playing = this.house.state === 'playing';
+    const { saturday } = this.house;
+    const playing = this.house.state === 'playing' || (this.house.state === 'saturday' && !saturday?.rooted);
     const { held } = this;
     /** If it is too far away, that is only a matter of walking. */
     const offer = (label: string, run: () => void, tone?: Tone): void => {
       const at = t!.spot.proxy.getWorldPosition(new THREE.Vector3());
       out.push({ label, tone, run: near ? run : () => this.go(at, run) });
     };
-    const computer = !this.house.rig.seated && (t?.spot.id === 'chair' || t?.spot.id === 'monitor');
+    if (this.house.state === 'saturday') saturday?.choices(t?.spot ?? null, offer, out);
+    const computer = !saturday && !this.house.rig.seated && (t?.spot.id === 'chair' || t?.spot.id === 'monitor');
     if (t?.spot.id === 'door' && playing && this.house.evening.dinnerSoon) offer('Go-down Stairs', () => {
       if (!this.house.evening.comeDown()) this.house.overlay.say('She is on her way up. You are on your way down. There is one landing.');
     });
@@ -179,13 +186,14 @@ export class Hands {
     if (carpet && playing) out.push({ label: 'Walk here', run: () => this.go(carpet, null) });
     if (held && playing) out.push({ label: `${held.physical === 'mugs' ? 'Put-down' : 'Throw'} ${held.name}`, tone: 'item', run: () => this.throwHeld(null) });
     const mum = t?.spot.id === 'mum';
-    const tone = mum ? 'npc' : this.house.clutter.items.some((i) => i.id === t?.spot.id) ? 'item' : undefined;
-    if (t) out.push({ label: `Examine ${t.spot.name}`, tone, level: mum ? MUM_LEVEL : undefined, run: () => this.examine(t.spot.examine) });
+    const mike = t?.spot.id === 'mike';
+    const tone = mum || mike ? 'npc' : this.house.clutter.items.some((i) => i.id === t?.spot.id) ? 'item' : undefined;
+    if (t) out.push({ label: `Examine ${t.spot.name}`, tone, level: mum ? MUM_LEVEL : mike ? MIKE_LEVEL : undefined, run: () => this.examine(t.spot.examine) });
     return out;
   }
 
   examine(id: ExamineId): void {
-    this.house.overlay.say(this.examiner.look(id, this.lately(id)));
+    this.house.overlay.say(this.house.saturday?.look(id) ?? this.examiner.look(id, this.lately(id)));
     this.house.sound.mudwick('click');
   }
 
@@ -264,6 +272,7 @@ export class Hands {
     if (target) {
       this.house.evening.place();
       this.house.sound.swish();
+      if (this.house.saturday) return this.house.saturday.scored();
       this.house.overlay.drop('Nothing but bin!', null, '#ffff00');
       this.house.evening.noteThrown(true);
     } else {

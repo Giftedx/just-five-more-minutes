@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { ball, box, capsule, Kit, mat } from './kit';
-import { MikeBust } from './mum';
+import { BOY_SKIN, MikeBust } from './mum';
 
 export type Posture = 'sit' | 'stand' | 'kneel';
 
@@ -31,7 +31,7 @@ export class Boy {
   constructor() {
     const hoodie = mat('#3a5fa8', { roughness: 1 });
     const denim = mat('#2c3850', { roughness: 1 });
-    const skin = mat('#edbd9a', { roughness: 0.75 });
+    const skin = mat(BOY_SKIN, { roughness: 0.8 });
     const add = (kit: Kit): THREE.Object3D => {
       const o = kit.build();
       this.root.add(o);
@@ -43,8 +43,6 @@ export class Boy {
     hood.add(ball(0.1, 20, 14), hoodie, { at: [0, -0.2, -0.088], rot: [0.35, 0, 0], scale: [1.12, 0.86, 0.5] });
     hood.add(new THREE.TorusGeometry(0.07, 0.022, 8, 22), mat('#31528f', { roughness: 1 }), { at: [0, -0.158, -0.082], rot: [1.75, 0, 0], scale: [1.1, 0.8, 1] });
     this.bust.root.add(hood.build());
-    // Wants a haircut.
-    this.head.root.add(new Kit().add(new THREE.SphereGeometry(0.115, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), mat('#5a3a1e', { roughness: 0.8 }), { at: [0, 0.004, -0.018], rot: [-1.15, 0, 0], scale: [0.98, 1, 1] }).build());
     this.root.add(this.bust.root);
     this.torso = bone(0.165, 0.46, hoodie, 0.74);
     this.limbs = [0, 1].map(() => {

@@ -4,7 +4,7 @@
  */
 import { icon, makeCanvas, type IconId } from '../mmo/client/art';
 import type { MumQuest } from '../mmo/client/client';
-import { drawText, textWidth, wrapText } from '../mmo/client/font';
+import { byHand, drawText, textWidth, wrapText } from '../mmo/client/font';
 import { C, drawActionLabel, drawCross, drawOptionMenu, menuRowAt, optionMenuRect, type DialogueView, type Label, type Rect } from '../mmo/client/ui';
 import { mixCorner, Sheet, SHEET_W, type Corner, type Quad } from './sheet';
 
@@ -54,6 +54,8 @@ export class Overlay {
   /** In the hand, rather than across a desk: bigger letters, and clear of the corners. */
   hand = false;
   inset = { left: 0, right: 0 };
+  /** Saturday. Somebody else is looking, and she does not think in Mudwick. */
+  hers = false;
   private rows: Rect | null = null;
   private paper = Infinity;
   /** 0 on the glass, 1 out here. Everything that was on it comes off it. */
@@ -84,8 +86,12 @@ export class Overlay {
     this.sheet.clear = this.hand ? this.inset.left + 80 : 0;
     this.w = Math.ceil(window.innerWidth / scale);
     this.h = Math.ceil(window.innerHeight / scale);
-    this.canvas.width = this.w;
-    this.canvas.height = this.h;
+    const grain = this.hers ? scale * Math.min(2, window.devicePixelRatio || 1) : 1;
+    this.canvas.width = Math.ceil(this.w * grain);
+    this.canvas.height = Math.ceil(this.h * grain);
+    this.ctx.setTransform(grain, 0, 0, grain, 0, 0);
+    if (this.hers) this.sheet.grain = grain;
+    this.canvas.classList.toggle('is-hers', this.hers);
     this.canvas.style.width = `${this.w * scale}px`;
     this.canvas.style.height = `${this.h * scale}px`;
   }
@@ -124,6 +130,10 @@ export class Overlay {
   }
 
   draw(dt: number, view: OverlayView): void {
+    byHand(this.hers, () => this.compose(dt, view));
+  }
+
+  private compose(dt: number, view: OverlayView): void {
     this.now += dt;
     const { ctx, w, h } = this;
     ctx.clearRect(0, 0, w, h);
@@ -163,9 +173,10 @@ export class Overlay {
     }
     if (view.menu) {
       const { at } = view.menu;
-      const r = optionMenuRect(view.menu.labels, 'Choose Option', at ? at.x / scale : cx, at ? at.y / scale : cy + 6, w, h);
+      const title = this.hers ? 'What to do' : 'Choose Option';
+      const r = optionMenuRect(view.menu.labels, title, at ? at.x / scale : cx, at ? at.y / scale : cy + 6, w, h);
       this.rows = r;
-      drawOptionMenu(ctx, r, 'Choose Option', view.menu.labels, view.menu.hover);
+      drawOptionMenu(ctx, r, title, view.menu.labels, view.menu.hover);
     }
     this.drawDrops(cx, cy);
     this.paper = view.dialogue && view.lift > 0.5 ? h - Sheet.height(view.dialogue) - 6 : Infinity;
@@ -210,7 +221,7 @@ export class Overlay {
     const { ctx } = this;
     const s = Math.max(0, Math.ceil(dinnerIn));
     drawText(ctx, `${label} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, x, y, { align: 'right', color: s <= 60 ? (Math.floor(this.now * 2) % 2 ? C.red : C.orange) : C.orange });
-    quests.forEach((q, i) => drawText(ctx, `${q.label} ${q.done}/${q.total}`, x, y + 13 + i * 11, { align: 'right', color: q.done > 0 ? C.yellow : C.red }));
+    quests.forEach((q, i) => drawText(ctx, `${q.label} ${q.done}/${q.total}`, x, y + 13 + i * (this.hers ? 14 : 11), { align: 'right', color: q.done > 0 ? C.yellow : C.red }));
   }
 
   private drawDrops(cx: number, cy: number): void {

@@ -53,6 +53,16 @@ export class Sheet {
     parent.append(this.canvas);
   }
 
+  /** How finely it is drawn. Handwriting needs more than one dot to the pixel. */
+  set grain(k: number) {
+    this.canvas.width = SHEET_W * k;
+    this.canvas.height = DIALOGUE_H * k;
+    this.canvas.style.width = `${SHEET_W}px`;
+    this.canvas.style.height = `${DIALOGUE_H}px`;
+    this.ctx.setTransform(k, 0, 0, k, 0, 0);
+    this.ctx.imageSmoothingEnabled = false;
+  }
+
   /** CSS pixels on the left that belong to somebody's thumb. */
   clear = 0;
 

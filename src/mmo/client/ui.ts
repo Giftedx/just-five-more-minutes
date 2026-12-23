@@ -1,6 +1,6 @@
 /** Stone, parchment and yellow text: the parts shared by both of Mike's worlds. */
 import { hash, makeCanvas } from './art';
-import { drawText, LINE_HEIGHT, textWidth, wrapText } from './font';
+import { drawText, handwritten, LINE_HEIGHT, textWidth, wrapText } from './font';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -72,6 +72,16 @@ export function parchmentPanel(ctx: Ctx, r: Rect): void {
   ctx.fillRect(r.x, r.y, r.w, r.h);
   fillTexture(ctx, 1, { x: r.x + 2, y: r.y + 2, w: r.w - 4, h: r.h - 4 });
   bevel(ctx, { x: r.x + 2, y: r.y + 2, w: r.w - 4, h: r.h - 4 }, '#efe0b8', '#8a744a');
+}
+
+/** A page out of the pad by the phone. */
+function notepaper(ctx: Ctx, r: Rect): void {
+  ctx.fillStyle = 'rgba(20,12,8,0.35)';
+  ctx.fillRect(r.x + 1, r.y + 2, r.w - 1, r.h - 2);
+  ctx.fillStyle = '#f6f0df';
+  ctx.fillRect(r.x, r.y, r.w - 1, r.h - 1);
+  ctx.fillStyle = '#9db7cf66';
+  for (let y = r.y + LINE_HEIGHT + 6; y < r.y + r.h - 3; y += LINE_HEIGHT) ctx.fillRect(r.x, y, r.w - 1, 0.5);
 }
 
 export function button(ctx: Ctx, r: Rect, label: string, state: { hot?: boolean; disabled?: boolean; on?: boolean } = {}): void {
@@ -175,6 +185,17 @@ export function optionMenuRect(labels: readonly Label[], title: string, x: numbe
 }
 
 export function drawOptionMenu(ctx: Ctx, r: Rect, title: string, labels: readonly Label[], hover: number): void {
+  if (handwritten()) {
+    ctx.fillStyle = 'rgba(28,18,12,0.82)';
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    if (hover >= 0) {
+      ctx.fillStyle = 'rgba(255,240,200,0.2)';
+      ctx.fillRect(r.x + 2, r.y + 15 + hover * MENU_ROW.h, r.w - 4, MENU_ROW.h);
+    }
+    drawText(ctx, title, r.x + 4, r.y + 3, { color: '#c8b898', shadow: null });
+    labels.forEach((label, i) => void drawLabel(ctx, label, r.x + 5, r.y + 17 + i * MENU_ROW.h + (MENU_ROW.h - 12) / 2, hover === i));
+    return;
+  }
   ctx.fillStyle = '#5d5447';
   ctx.fillRect(r.x, r.y, r.w, r.h);
   ctx.fillStyle = '#000000';
@@ -219,7 +240,8 @@ export function dialogueOptionAt(r: Rect, view: DialogueView, x: number, y: numb
  * draws the very same box on the air.
  */
 export function drawDialogue(ctx: Ctx, r: Rect, view: DialogueView): void {
-  parchmentPanel(ctx, r);
+  if (handwritten()) notepaper(ctx, r);
+  else parchmentPanel(ctx, r);
   const hx = view.headRight ? r.x + r.w - HEAD - 6 : r.x + 6;
   if (view.head) ctx.drawImage(view.head, hx, r.y + (view.options.length ? 8 : Math.floor((r.h - HEAD) / 2)), HEAD, HEAD);
   const room = view.head ? HEAD + 6 : 6;

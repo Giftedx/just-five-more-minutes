@@ -145,6 +145,8 @@ export class MudwickClient {
   paused = false;
   /** An older hand is on the mouse. Used once, on Friday, after dinner. */
   mumPlaying = false;
+  /** It is his hand on the mouse, and somebody else is watching. */
+  mikePlaying = false;
   /** Something is stuck to the monitor, and the cursor has gone behind it. */
   paper: string | null = null;
 
@@ -360,7 +362,8 @@ export class MudwickClient {
       }
       if (steps === 12) this.acc = 0;
       this.flush();
-      if (this.mumPlaying) this.driveLikeMum();
+      if (this.mumPlaying || this.mikePlaying) this.steer();
+      if (this.mumPlaying) this.typeLikeMum();
       const heard = this.mumPlaying ? null : this.crowd.chatter(this.now, this.sim.worldEvent?.kind ?? null);
       if (heard && this.sim.connected) this.say(heard.text, C.blue, heard.name);
       this.deliver();
@@ -373,14 +376,18 @@ export class MudwickClient {
     }
   }
 
-  /** Two-handed mouse grip. Full sentences. Correct punctuation, mostly. */
-  private driveLikeMum(): void {
+  /** The pointer goes where the work is, near enough. */
+  private steer(): void {
     const target = this.workTarget() ?? this.sim.player.pos;
     const at = this.tileToCanvas(target);
     const p = this.pointer ?? { x: SCREEN_W / 2, y: SCREEN_H / 2 };
     const t = this.now / 1000;
     const want = { x: at.x + Math.sin(t * 1.3) * 16 + Math.sin(t * 5.1) * 3, y: at.y + Math.cos(t * 1.7) * 12 };
     this.pointer = { x: p.x + (want.x - p.x) * 0.025, y: p.y + (want.y - p.y) * 0.025 };
+  }
+
+  /** Two-handed mouse grip. Full sentences. Correct punctuation, mostly. */
+  private typeLikeMum(): void {
     if (this.now < this.mumTypesAt) return;
     const line = this.lastWords ? LAST_WORDS[this.mumTyped++] : MUM_ONLINE[this.mumTyped++ % MUM_ONLINE.length];
     if (!line) return;

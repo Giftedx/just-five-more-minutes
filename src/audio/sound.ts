@@ -423,6 +423,14 @@ export class Sound {
     if (!opening) this.tone(130, { at: 0.75, dur: 0.12, to: 70, gain: 0.12, type: 'triangle', pan: -0.4 });
   }
 
+  knock(): void {
+    this.heard?.('You knock');
+    for (const at of [0, 0.17, 0.42]) {
+      this.tone(185, { at, dur: 0.09, to: 120, gain: 0.2, type: 'triangle' });
+      this.hiss({ at, freq: 950, dur: 0.03, gain: 0.09 });
+    }
+  }
+
   chair(down: boolean): void {
     this.tone(down ? 260 : 190, { dur: 0.3, to: down ? 170 : 290, gain: 0.018, type: 'sawtooth' });
     this.hiss({ freq: 500, dur: 0.28, gain: 0.07, at: down ? 0.35 : 0.02 });
