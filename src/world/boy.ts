@@ -1,11 +1,11 @@
 /**
- * Daniel, all of him. He is only ever seen by a mirror and by his mother, and
+ * Mike, all of him. He is only ever seen by a mirror and by his mother, and
  * neither of them has mentioned the posture. Everything here is placed where
  * it is in the room, joint by joint, so he bends wherever he is put.
  */
 import * as THREE from 'three';
 import { ball, box, capsule, Kit, mat } from './kit';
-import { DanielBust } from './mum';
+import { MikeBust } from './mum';
 
 export type Posture = 'sit' | 'stand' | 'kneel';
 
@@ -19,7 +19,7 @@ interface Bone { mesh: THREE.Object3D; length: number }
 
 export class Boy {
   readonly root = new THREE.Group();
-  private readonly bust = new DanielBust();
+  private readonly bust = new MikeBust();
   readonly head = this.bust.head;
   private readonly torso: Bone;
   private readonly limbs: { upper: Bone; fore: Bone; hand: THREE.Object3D; thigh: Bone; shin: Bone; shoe: THREE.Object3D }[];

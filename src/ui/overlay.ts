@@ -1,5 +1,5 @@
 /**
- * What Daniel sees when he is not looking at the screen: exactly the same
+ * What Mike sees when he is not looking at the screen: exactly the same
  * interface, because by October 2004 it had stopped switching off.
  */
 import { icon, makeCanvas, type IconId } from '../mmo/client/art';

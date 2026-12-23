@@ -123,7 +123,7 @@ export interface ClientOpts extends SimOpts {
   night?: number;
 }
 
-/** Domestic errands, shown to Daniel in the only format he respects. */
+/** Domestic errands, shown to Mike in the only format he respects. */
 export interface MumQuest { label: string; done: number; total: number }
 
 export class MudwickClient {
@@ -282,7 +282,7 @@ export class MudwickClient {
     const seen = clean(worn.text);
     if (!seen.text) return;
     this.spoke = { said: { ...worn, text: seen.text }, at: this.now };
-    this.say(seen.text, C.blue, 'DanTheMan91');
+    this.say(seen.text, C.blue, 'MikeTheMan91');
     if (seen.silly) this.say(`Mudwick has removed the word "${seen.silly}". There are children here.`);
     this.incoming.push({ at: this.now + 1300 + hash(raw.length, Math.floor(this.now), 5) * 1400, say: () => this.crowd.answer(worn.text, this.now) });
     if (seen.secret) this.incoming.push({ at: this.now + 4600, say: () => this.crowd.answer(worn.text, this.now) });
@@ -385,7 +385,7 @@ export class MudwickClient {
     const line = this.lastWords ? LAST_WORDS[this.mumTyped++] : MUM_ONLINE[this.mumTyped++ % MUM_ONLINE.length];
     if (!line) return;
     this.mumTypesAt = this.now + (this.lastWords ? 1750 : line.who === 'mum' ? 1900 : 3300);
-    this.say(line.text, C.blue, line.who === 'mum' ? 'DanTheMan91' : line.who);
+    this.say(line.text, C.blue, line.who === 'mum' ? 'MikeTheMan91' : line.who);
     const ghost = this.crowd.ghosts.find((g) => g.name === line.who);
     if (ghost) this.crowd.sayAs(ghost, line.text, this.now);
     else if (line.who === 'mum') this.spoke = { said: dress(line.text), at: this.now };
@@ -1097,8 +1097,8 @@ export class MudwickClient {
 
   private drawPrompt(x: number, y: number): void {
     const { ctx } = this;
-    drawText(ctx, 'DanTheMan91:', x, y, { color: C.ink, shadow: null });
-    const at = x + textWidth('DanTheMan91: ') + 1;
+    drawText(ctx, 'MikeTheMan91:', x, y, { color: C.ink, shadow: null });
+    const at = x + textWidth('MikeTheMan91: ') + 1;
     if (this.typing) drawText(ctx, `${this.draft}${Math.floor(this.now / 300) % 2 ? '*' : ''}`, at, y, { color: C.blue, shadow: null });
     else drawText(ctx, `${this.fat ? 'Tap here' : 'Press Enter'} to say something`, at, y, { color: '#8a744a', shadow: null });
   }
@@ -1162,7 +1162,7 @@ export class MudwickClient {
     const q = quests.length ? quests[Math.floor(this.now / 2400) % quests.length]! : null;
     if (this.mumPlaying) {
       row(28, 'Bedtime', '-0:52', flash ? C.red : C.yellow, '#d8c8a0');
-      row(41, 'Dan: In bed', '0/1', C.yellow);
+      row(41, 'Mike: In bed', '0/1', C.yellow);
     } else {
       row(28, this.overtime ? 'Extra time' : 'Dinner', `${m}:${String(s).padStart(2, '0')}`, urgent && flash ? C.red : C.yellow, '#d8c8a0');
       row(41, q ? `Mum: ${q.label}` : 'Mum: nothing. Yet.', q ? `${q.done}/${q.total}` : '', q ? C.yellow : '#9a8f78');

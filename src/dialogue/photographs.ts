@@ -10,7 +10,7 @@ export type Exposure = 'screen' | 'essay' | 'up';
 
 export const exposureOf = (activity: Activity): Exposure => (activity === 'away' ? 'up' : activity === 'homework' ? 'essay' : 'screen');
 
-type Bit = readonly [mum: string, daniel: string, mum: string];
+type Bit = readonly [mum: string, mike: string, mum: string];
 
 /** Said straight after the flash: in the chair, and out of it. */
 export const SNAPPED: readonly { sat: Bit; up: Bit }[] = [
@@ -72,8 +72,8 @@ export const BEFORE_CAMERA = 'Before the camera. You will have to take my word f
 
 /** What is in the picture, for anybody who cannot see it. */
 export const SEEN: Readonly<Record<Exposure | 'both', string>> = {
-  screen: 'Daniel from behind, at the computer, taken from the bedroom door',
-  essay: 'Daniel from behind, at the computer, with an essay on the screen, taken from the bedroom door',
-  up: 'Daniel standing up in his bedroom, taken from the door',
-  both: "Mum and Daniel at the computer, squashed into one photograph taken at arm's length. Both of them are lit up by Mudwick",
+  screen: 'Mike from behind, at the computer, taken from the bedroom door',
+  essay: 'Mike from behind, at the computer, with an essay on the screen, taken from the bedroom door',
+  up: 'Mike standing up in his bedroom, taken from the door',
+  both: "Mum and Mike at the computer, squashed into one photograph taken at arm's length. Both of them are lit up by Mudwick",
 };

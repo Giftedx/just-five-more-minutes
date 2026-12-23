@@ -168,7 +168,7 @@ export class PostChain {
   /**
    * Everything that will ever be drawn, drawn once, in the bottom corner, before
    * anybody is looking. Otherwise the graphics card meets Mum for the first
-   * time when Daniel does, and drops a frame out of fright.
+   * time when Mike does, and drops a frame out of fright.
    */
   rehearse(world: THREE.Scene, camera: THREE.Camera): void {
     const { renderer } = this;

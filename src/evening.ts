@@ -219,7 +219,7 @@ export class Evening {
     return CHORES.filter((c) => this.tracker.isCompleted(c)).length;
   }
 
-  // ----- things Daniel does --------------------------------------------------
+  // ----- things Mike does --------------------------------------------------
 
   answer(option: number): boolean {
     return this.talk.answer(option);
@@ -346,7 +346,7 @@ export class Evening {
     const [first, protest, last] = SNAPPED[this.spec.night]![of === 'up' ? 'up' : 'sat'];
     this.talk.start([
       { who: 'mum', text: first, mood: 'amused', hold: 0.8 },
-      { who: 'daniel', text: protest, hold: 0.6 },
+      { who: 'mike', text: protest, hold: 0.6 },
       { who: 'mum', text: last, mood: 'warm' },
     ]);
   }
@@ -414,7 +414,7 @@ export class Evening {
 
   private plead(option: number): void {
     const lines = EXTRA[this.spec.night]!;
-    const said: Line = { who: 'daniel', text: PLEA[option === 1 ? 0 : 1], hold: 0.7 };
+    const said: Line = { who: 'mike', text: PLEA[option === 1 ? 0 : 1], hold: 0.7 };
     if (option !== 1) {
       this.dinner = 'coming';
       this.serve(said, this.shout(lines.coming, 'shocked'));
@@ -426,7 +426,7 @@ export class Evening {
     // Being told no takes about five seconds, and he gets to keep those.
     this.extra = seconds ? { phase: 'granted', left: seconds } : { phase: 'told', left: Infinity };
     if (seconds) this.talk.start([said, this.shout((chores === CHORES.length ? lines.all : lines.some).replace('{n}', inWords(chores)), 'amused')]);
-    else this.talk.start([said, ...lines.none.map((text, i): Line => (i === 1 ? { who: 'daniel', text, hold: 0.8 } : this.shout(text, 'dry')))]);
+    else this.talk.start([said, ...lines.none.map((text, i): Line => (i === 1 ? { who: 'mike', text, hold: 0.8 } : this.shout(text, 'dry')))]);
   }
 
   /** Time nobody had planned for. She is counting it, though. */
@@ -538,7 +538,7 @@ export class Evening {
     }
     const offstage = lineId === 'warn' ? { offstage: true } : {};
     const lines: Line[] = [
-      { who: 'daniel', text: repliesFor(night, lineId)[option - 1]!, hold: 0.7 },
+      { who: 'mike', text: repliesFor(night, lineId)[option - 1]!, hold: 0.7 },
       { who: 'mum', text: retort, mood, ...offstage },
     ];
     if (this.phone === 'talking') lines.push({ who: 'mum', text: SORRY_CAROL, mood: 'amused' });
@@ -713,7 +713,7 @@ export class Evening {
     const [there, protest, last] = STICKING[night]!;
     this.talk.start([
       { who: 'mum', text: there, mood: 'dry', hold: 0.8 },
-      { who: 'daniel', text: protest, hold: 0.6 },
+      { who: 'mike', text: protest, hold: 0.6 },
       { who: 'mum', text: last.replace('{thing}', slots[noting.chore].label), mood: 'amused' },
     ]);
   }

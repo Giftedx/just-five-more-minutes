@@ -70,7 +70,7 @@ export class Stage {
   }
 
   /** Mum is wanted. */
-  cue(where: 'door' | 'inside' | 'gone', pose: MumPose, danielStanding: boolean): void {
+  cue(where: 'door' | 'inside' | 'gone', pose: MumPose, mikeStanding: boolean): void {
     const at = this.mum.root.position;
     const wasInside = at.z < 1.9;
     this.where = where;
@@ -92,7 +92,7 @@ export class Stage {
     } else if (where === 'door') {
       this.path = wasInside ? [THRESHOLD, DOORWAY] : [DOORWAY];
       this.mum.pose = pose;
-    } else if (danielStanding && pose !== 'stick') {
+    } else if (mikeStanding && pose !== 'stick') {
       this.pose = 'crossed';
       this.path = [DOORWAY, THRESHOLD, MIDDLE];
     } else {
@@ -143,13 +143,13 @@ export class Stage {
     this.wantDoor = 1;
   }
 
-  /** `daniel` is where his eyes are. */
-  update(dt: number, daniel: THREE.Vector3): void {
-    this.block(dt, daniel);
+  /** `mike` is where his eyes are. */
+  update(dt: number, mike: THREE.Vector3): void {
+    this.block(dt, mike);
     if (this.onSet) this.mum.update(dt);
   }
 
-  private block(dt: number, daniel: THREE.Vector3): void {
+  private block(dt: number, mike: THREE.Vector3): void {
     const { mum } = this;
     this.t += dt;
     // The door stays open until she is through it.
@@ -166,7 +166,7 @@ export class Stage {
       mum.root.rotation.y = this.room.chair.rotation.y = this.turned * Math.PI * 0.86;
       mum.root.rotation.y += Math.PI;
       mum.root.position.set(SEAT.x + Math.sin(this.room.chair.rotation.y) * 0.07, 0, SEAT.z - Math.cos(this.room.chair.rotation.y) * -0.03);
-      mum.lookAt = this.swivel > 0 ? daniel : this.screen;
+      mum.lookAt = this.swivel > 0 ? mike : this.screen;
       // One hand stays on the mouse for as long as possible.
       mum.reach = this.turned < 0.3 && this.swivel === 0 ? this.grip.copy(this.room.mouse.position).add(PALM) : null;
       return;
@@ -197,7 +197,7 @@ export class Stage {
     mum.walking += ((walking ? 1 : 0) - mum.walking) * (1 - Math.exp(-dt * 9));
     if (walking && this.where !== 'door') {
       if (this.where === 'inside') mum.pose = 'hips';
-      mum.lookAt = this.where === 'gone' ? null : this.peering ? this.screen : daniel;
+      mum.lookAt = this.where === 'gone' ? null : this.peering ? this.screen : mike;
     }
     if (!walking && !this.arrived) {
       this.arrived = true;
@@ -209,11 +209,11 @@ export class Stage {
       }
     }
     if (!walking) {
-      mum.lookAt = daniel;
+      mum.lookAt = mike;
       if (mum.pose === 'phone' && !this.addressing && Math.sin(this.t * 0.53) > -0.3) mum.lookAt = null;
       // Screen, son, screen. Let him fill the silence.
       if (this.peering && !this.addressing && Math.sin(this.t * 1.7) > -0.35) mum.lookAt = this.screen;
-      facing = this.peering ? PEER_FACING : Math.atan2(daniel.x - at.x, daniel.z - at.z);
+      facing = this.peering ? PEER_FACING : Math.atan2(mike.x - at.x, mike.z - at.z);
       if (mum.pose === 'phone') facing += 0.35;
       if (this.peering) {
         mum.glassesOn = true;

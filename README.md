@@ -12,12 +12,12 @@ It is October 2004. You are thirteen, dinner is in five minutes, and your room i
 You sit at a real desk in a real bedroom and play a 2D MMO on the monitor. Your mum comes up the stairs and asks for something small and reasonable. You tell her you are in combat. She looks at the screen. You are picking flowers.
 
 <p align="center">
-  <img src="docs/screenshots/inspection.jpg" alt="Mum leaning in beside the monitor, glasses on, looking at Daniel. The screen shows an essay that reads 'The Tudors were'. She says: That was a goblin a second ago. I watched it become Henry the Eighth." width="900">
+  <img src="docs/screenshots/inspection.jpg" alt="Mum leaning in beside the monitor, glasses on, looking at Mike. The screen shows an essay that reads 'The Tudors were'. She says: That was a goblin a second ago. I watched it become Henry the Eighth." width="900">
 </p>
 
 ## The week
 
-Five weeknights, five minutes each. Coins, levels and gear carry over, and whatever you buy in Mudwick, Daniel has made out of household items by the next evening. So does what Mum thinks of you, at half strength, because she sleeps on it.
+Five weeknights, five minutes each. Coins, levels and gear carry over, and whatever you buy in Mudwick, Mike has made out of household items by the next evening. So does what Mum thinks of you, at half strength, because she sleeps on it.
 
 | Night | What happens |
 |---|---|
@@ -40,7 +40,7 @@ Each night ends with a **Household Incident Report**, marked in red. Friday ends
 <table>
   <tr>
     <td align="center"><img src="docs/screenshots/snap.jpg" alt="Mum in the doorway, holding a yellow disposable camera up to her face with both hands" width="440"><br><sub>Look natural</sub></td>
-    <td align="center"><img src="docs/screenshots/fridge.jpg" alt="A fridge door with magnetic letters reading Five more mins. This week's photographs of Daniel are held up by magnets, with three endings below them and seven empty spaces." width="440"><br><sub>It is mostly what she sees, love</sub></td>
+    <td align="center"><img src="docs/screenshots/fridge.jpg" alt="A fridge door with magnetic letters reading Five more mins. This week's photographs of Mike are held up by magnets, with three endings below them and seven empty spaces." width="440"><br><sub>It is mostly what she sees, love</sub></td>
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/title.jpg" alt="The title screen: a handwritten note over a view of the bedroom at sunset" width="440"><br><sub>The note on the door</sub></td>
@@ -52,14 +52,14 @@ Each night ends with a **Household Incident Report**, marked in red. Friday ends
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/note.jpg" alt="Mum leaning in beside the monitor. A yellow Post-it reading MUGS, Still, Mum x covers the minimap." width="440"><br><sub>Asked twice, she puts it in writing</sub></td>
-    <td align="center"><img src="docs/screenshots/glass.jpg" alt="The monitor has gone off. Daniel is reflected in the dark glass with the hall light on behind him. The text says: It's you. You have not blinked since ten to six." width="440"><br><sub>Dinner</sub></td>
+    <td align="center"><img src="docs/screenshots/glass.jpg" alt="The monitor has gone off. Mike is reflected in the dark glass with the hall light on behind him. The text says: It's you. You have not blinked since ten to six." width="440"><br><sub>Dinner</sub></td>
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/click.jpg" alt="Standing in the bedroom. A small red cross marks a hoodie on the far side of the carpet. Mum's slippers are visible in the doorway." width="440"><br><sub>Click on it, and he goes. It works in there.</sub></td>
     <td align="center"><img src="docs/screenshots/plea.jpg" alt="Mudwick, mid-fight, as Mum shouts: DINNER! The bins are out, and so are your chances! The replies are: Just five more minutes, and: Coming." width="440"><br><sub>Worth a try</sub></td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><img src="docs/screenshots/aloud.jpg" alt="Daniel has told Mudwick: brb my mum is coming. Mum, reflected in the glass behind him, reads it back: I CAN read, you know. I taught you. He is typing: she can READ." width="880"><br><sub>Mudwick has a chat box. Mum has her distance glasses on.</sub></td>
+    <td align="center" colspan="2"><img src="docs/screenshots/aloud.jpg" alt="Mike has told Mudwick: brb my mum is coming. Mum, reflected in the glass behind him, reads it back: I CAN read, you know. I taught you. He is typing: she can READ." width="880"><br><sub>Mudwick has a chat box. Mum has her distance glasses on.</sub></td>
   </tr>
   <tr>
     <td align="center" colspan="2"><img src="docs/screenshots/weather.jpg" alt="The bedroom window on four evenings: broken cloud on Tuesday, rain on Wednesday, a red sky on Thursday with the curtains half shut, and a firework over the rooftops on Friday" width="880"><br><sub>Tuesday to Friday. High-resolution. No quests.</sub></td>
@@ -107,13 +107,13 @@ Turn it on its side. The monitor is wider than it is tall, and it weighs more th
 
 There are two worlds and no seam between them.
 
-**One camera.** `src/world/rig.ts` is Daniel's head. Walking, sitting, leaning in and looking round are one continuous motion, and any of it can be interrupted halfway. There is no "PC mode". When his nose is on the glass, Mudwick fills the view because it is that close.
+**One camera.** `src/world/rig.ts` is Mike's head. Walking, sitting, leaning in and looking round are one continuous motion, and any of it can be interrupted halfway. There is no "PC mode". When his nose is on the glass, Mudwick fills the view because it is that close.
 
 **One mouse.** `src/world/gaze.ts` turns mouse movement into a cursor while he looks at the screen. Shove the cursor against the edge and, after a little resistance, the same movement turns his head. Look back and the cursor is already where he is looking. Where a browser will not lend out the mouse, the cursor on the glass is under the real one.
 
 **Or one finger.** `src/ui/fingers.ts` can tell a tap from a hold from a swipe, and `src/ui/thumbs.ts` is what the keyboard did, written on masking tape. The game does not know which it is being played with: a tap lands where the ray through it meets the glass, or the carpet, and from there on it is a click.
 
-**One photograph.** `src/world/photographer.ts` stands where Mum stands and draws one frame with the renderer his eyes were using. It costs less than an ordinary frame, and it is hidden by the flash. `src/world/boy.ts` is the rest of Daniel, whom only a mirror and his mother ever see. `src/ui/print.ts` is one-hour processing.
+**One photograph.** `src/world/photographer.ts` stands where Mum stands and draws one frame with the renderer his eyes were using. It costs less than an ordinary frame, and it is hidden by the flash. `src/world/boy.ts` is the rest of Mike, whom only a mirror and his mother ever see. `src/ui/print.ts` is one-hour processing.
 
 **One conversation.** What Mum says is on the glass, over Mudwick's own chat box, for as long as that is where he is looking. When he gets up in the middle of it, the same sheet of paper lifts off the screen and comes with him, along with the dinner clock and the cursor. `src/ui/sheet.ts` works out where the chat box is on the window in each frame. A browser check films it and fails if the paper ever jumps or goes missing.
 
@@ -127,7 +127,7 @@ There are two worlds and no seam between them.
 
 **One pane of glass.** The monitor is also a mirror. `src/world/reflection.ts` draws the bedroom behind him into it, so an observant boy can see his mother arrive over the top of a goblin. When the picture goes, only the mirror is left. Her Post-its (`src/world/notes.ts`) are real paper on the same glass, and the cursor goes underneath them.
 
-**One script.** `src/evening.ts` runs the night. It is pure: no DOM, no clock, no three.js. It takes what Daniel is doing and returns stage directions, so a test can live through all five evenings in milliseconds. Mum's replies depend on what is on the screen when he answers.
+**One script.** `src/evening.ts` runs the night. It is pure: no DOM, no clock, no three.js. It takes what Mike is doing and returns stage directions, so a test can live through all five evenings in milliseconds. Mum's replies depend on what is on the screen when he answers.
 
 ```mermaid
 flowchart LR
@@ -157,7 +157,7 @@ flowchart LR
 |---|---|
 | `src/game.ts` | The loop, and who tells whom |
 | `src/controls.ts` | The mouse, the keys and the thumbs |
-| `src/hands.ts` | What Daniel can do about the bedroom |
+| `src/hands.ts` | What Mike can do about the bedroom |
 | `src/save.ts` | Where the paperwork goes, including when the browser will not take it |
 | `src/evening.ts` | One evening from the first shout to dinner |
 | `src/dialogue/` | The script, the typewriter, and which retort fits |

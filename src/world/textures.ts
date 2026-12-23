@@ -1,4 +1,4 @@
-/** Wallpaper, wood, and everything Daniel has blu-tacked to it. */
+/** Wallpaper, wood, and everything Mike has blu-tacked to it. */
 import * as THREE from 'three';
 import { hash, makeCanvas, person, GOBLIN_OUTFITS } from '../mmo/client/art';
 import { drawText } from '../mmo/client/font';

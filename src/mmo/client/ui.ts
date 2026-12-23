@@ -1,4 +1,4 @@
-/** Stone, parchment and yellow text: the parts shared by both of Daniel's worlds. */
+/** Stone, parchment and yellow text: the parts shared by both of Mike's worlds. */
 import { hash, makeCanvas } from './art';
 import { drawText, LINE_HEIGHT, textWidth, wrapText } from './font';
 
@@ -199,7 +199,7 @@ export interface DialogueView {
   head: CanvasImageSource | null;
   /** She wants an answer, and the answers are somewhere else. */
   waiting?: boolean;
-  /** Daniel's lines put his head on the right, like the games taught him. */
+  /** Mike's lines put his head on the right, like the games taught him. */
   headRight: boolean;
 }
 

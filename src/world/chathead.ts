@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { makeCanvas } from '../mmo/client/art';
-import { DanielBust, Mum, type Mood } from './mum';
+import { MikeBust, Mum, type Mood } from './mum';
 
 const SIZE = 56;
 
@@ -15,11 +15,11 @@ export class ChatHeads {
   private readonly camera = new THREE.PerspectiveCamera(24, 1, 0.1, 5);
   private readonly target = new THREE.WebGLRenderTarget(SIZE, SIZE, { depthBuffer: true });
   private readonly mum = new Mum();
-  private readonly daniel = new DanielBust();
+  private readonly mike = new MikeBust();
   private readonly pixels = new Uint8Array(SIZE * SIZE * 4);
   private readonly curve = new Uint8ClampedArray(256);
   private busy = false;
-  private who: 'mum' | 'daniel' | null = null;
+  private who: 'mum' | 'mike' | null = null;
   private since = 1;
   private disposed = false;
 
@@ -28,7 +28,7 @@ export class ChatHeads {
     this.scene.add(new THREE.HemisphereLight('#fff4e0', '#a08878', 2.1));
     const key = new THREE.DirectionalLight('#fff0d8', 2.4);
     key.position.set(-1, 1.2, 2);
-    this.scene.add(key, this.mum.root, this.daniel.root);
+    this.scene.add(key, this.mum.root, this.mike.root);
     this.mum.pose = 'hips';
     this.mum.root.position.y = -1.56;
     this.mum.head.root.position.z = 0.02;
@@ -40,15 +40,15 @@ export class ChatHeads {
   }
 
   /** Draws the speaker at a chatty fifteen frames a second. */
-  update(dt: number, who: 'mum' | 'daniel', mood: Mood, mouth: number, timeS: number): void {
-    const head = who === 'mum' ? this.mum.head : this.daniel.head;
+  update(dt: number, who: 'mum' | 'mike', mood: Mood, mouth: number, timeS: number): void {
+    const head = who === 'mum' ? this.mum.head : this.mike.head;
     head.mood = mood;
     head.mouth = mouth;
     this.mum.root.visible = who === 'mum';
-    this.daniel.root.visible = who === 'daniel';
+    this.mike.root.visible = who === 'mike';
     const turn = (who === 'mum' ? 0.32 : -0.32) + Math.sin(timeS * 1.6) * 0.09;
-    this.mum.root.rotation.y = this.daniel.root.rotation.y = turn;
-    this.daniel.root.rotation.x = Math.sin(timeS * 6) * 0.03 * mouth;
+    this.mum.root.rotation.y = this.mike.root.rotation.y = turn;
+    this.mike.root.rotation.x = Math.sin(timeS * 6) * 0.03 * mouth;
     if (who === 'mum') this.mum.update(dt);
     else head.update(dt);
     this.since += dt;

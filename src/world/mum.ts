@@ -561,8 +561,8 @@ export class Mum {
   }
 }
 
-/** Daniel, thirteen. Only ever seen in dialogue boxes, like the greats. */
-export class DanielBust {
+/** Mike, thirteen. Only ever seen in dialogue boxes, like the greats. */
+export class MikeBust {
   readonly root = new THREE.Group();
   readonly head: Head;
 

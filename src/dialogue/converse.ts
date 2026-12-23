@@ -105,8 +105,8 @@ export interface EpilogueBeat {
 /** By Friday she has heard every excuse there is. She has been taking notes. */
 const FAVOURITE_BACK: readonly [string, string, string, string] = [
   'One sec, love.',
-  "Not now, Daniel, I'm in combat.",
-  "There's an economy on, Daniel.",
+  "Not now, Mike, I'm in combat.",
+  "There's an economy on, Mike.",
   "It's quite historical, this.",
 ];
 
@@ -128,7 +128,7 @@ export function epilogueScript(favouriteOption: number, hat = false): readonly E
       choices: [
         { say: "It's nearly ten, Mum.", mum: 'In a minute.' },
         { say: 'There are mugs in the living room.', mum: "They're long-term assets." },
-        { say: 'You should sell the flax first.', mum: "I've SOLD the flax, Daniel. I'm not an amateur." },
+        { say: 'You should sell the flax first.', mum: "I've SOLD the flax, Mike. I'm not an amateur." },
         hat
           ? { say: 'Is that a paper hat?', mum: "There was one in your bank. I thought, that looks nice. So I went up the loft." }
           : { say: 'You said you were just looking.', mum: "I'm eleven gold off a hat." },
@@ -138,7 +138,7 @@ export function epilogueScript(favouriteOption: number, hat = false): readonly E
       mum: '…Just five more minutes.',
       choices: [
         { say: 'Budge up, then.', mum: 'Bring that other chair. And a biscuit. We need supplies.' },
-        { say: 'Five. …Four.', mum: "MINUTES, Daniel. …And put the kettle on. In a clean mug, if there IS one." },
+        { say: 'Five. …Four.', mum: "MINUTES, Mike. …And put the kettle on. In a clean mug, if there IS one." },
         { say: 'Goodnight, Mum.', mum: 'Night, love. …How do you sit?' },
         { say: "Fine. But I'm telling Carol.", mum: "Carol's by the bridge. She's after some armour trimming." },
       ],

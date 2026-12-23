@@ -24,7 +24,7 @@ export const ROOM_EXAMINE = {
   radiator: ['Warm on one side. Socks on the other. Science.', 'It clanks at night. You have named it Gary.'],
   rug: ['Hides the Incident of 2003.', 'A rug. It really hides the tea together.'],
   door: ['Mum spawns here.', 'There is a sign on it that says KEEP OUT. It has a zero percent success rate.'],
-  mum: ['Level 99 in everything. Has never mentioned it.', 'She has asked for one small thing. You have been to war for less.', 'She can carry eleven shopping bags. You max out at one mug.'],
+  mum: ['Level 99 in everything. Has never mentioned it.', 'She has asked for one small thing. You have been to war for less.', 'She can carry eleven shopping bags. You max out at one mug.', 'Real name: Nikki. You found out when you were seven. It was a lot to take in.'],
   tray: ['The mug tray. A one-way system, in theory.', 'Mum left it there. It is a hint with handles.'],
   bin: ['A bin. Accepts all items. Pays nothing.', "It's empty. The floor around it isn't. Interesting meta."],
   basket: ['A laundry basket. Infinite capacity. Untested.', 'Wicker. Creaks when judged.'],

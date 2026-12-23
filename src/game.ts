@@ -188,7 +188,7 @@ export class Game {
     this.canvas = document.createElement('canvas');
     this.canvas.id = 'room-canvas';
     this.canvas.tabIndex = -1;
-    this.canvas.setAttribute('aria-label', "Daniel's bedroom, October 2004");
+    this.canvas.setAttribute('aria-label', "Mike's bedroom, October 2004");
     root.append(this.canvas);
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance' });
     thriftyLights();
@@ -488,7 +488,7 @@ export class Game {
     };
     talk.onLine = (line) => {
       if (line.who === 'mum') this.mood = line.mood ?? 'warm';
-      if (!line.muffled) this.overlay.announce(`${line.who === 'mum' ? 'Mum' : 'Daniel'}: ${line.text}`);
+      if (!line.muffled) this.overlay.announce(`${line.who === 'mum' ? 'Mum' : 'Mike'}: ${line.text}`);
     };
   }
 
@@ -508,7 +508,7 @@ export class Game {
         client.gossip('note', 2600);
         break;
       case 'photo':
-        this.photographer.daniel(this.pictured, c.of, c.flash);
+        this.photographer.mike(this.pictured, c.of, c.flash);
         if (c.flash) this.click();
         break;
       case 'ring': sound.phone(); break;
@@ -766,7 +766,7 @@ export class Game {
       onAnswer: (option) => {
         const choice = beat.choices[option - 1]!;
         this.stage.swivelTo(this.endStep >= 3 ? 1 : 0);
-        this.talk.start([{ who: 'daniel', text: choice.say, hold: 0.7 }, { who: 'mum', text: choice.mum, mood: 'amused', hold: 2.2 }]);
+        this.talk.start([{ who: 'mike', text: choice.say, hold: 0.7 }, { who: 'mum', text: choice.mum, mood: 'amused', hold: 2.2 }]);
       },
     });
   }
@@ -973,7 +973,7 @@ export class Game {
     const v: DialogueView = this.view ?? { speaker: '', text: '', shown: 0, options: [], hover: -1, timeLeft: null, head: null, headRight: false };
     // The light is on, and there is somebody in his chair.
     const nobody = this.state === 'epilogue' && this.endStep <= 1 && mum && line.text.startsWith('(');
-    v.speaker = nobody ? 'Somebody' : !mum ? 'Daniel' : line.muffled ? 'Somewhere behind you' : line.offstage ? 'Mum (downstairs)' : 'Mum';
+    v.speaker = nobody ? 'Somebody' : !mum ? 'Mike' : line.muffled ? 'Somewhere behind you' : line.offstage ? 'Mum (downstairs)' : 'Mum';
     v.text = line.text;
     v.shown = talk.shown;
     // Somebody with thumbs gets them on slips of paper instead.
@@ -1097,7 +1097,7 @@ export class Game {
     this.silver += (0.05 + off * 0.45 - this.silver) * ease(dt, 3);
     this.ghost += ((stage.onSet && this.state === 'playing' ? (this.mum.root.position.z > 0.9 ? 0.42 : 0.16) * Math.min(1, stage.door * 2) : 0) * this.power - this.ghost) * ease(dt, 5);
     this.crt.setSilver(this.silver, this.ghost);
-    mirror.self.head.mouth = this.talk.talking === 'daniel' ? this.mouth : 0;
+    mirror.self.head.mouth = this.talk.talking === 'mike' ? this.mouth : 0;
     mirror.self.head.staring = off > 0;
     mirror.self.head.mood = off > 0.5 ? 'dry' : 'warm';
     mirror.update(dt, this.scene, this.rig.camera, this.pictured.how, off > 0, stage.onSet);

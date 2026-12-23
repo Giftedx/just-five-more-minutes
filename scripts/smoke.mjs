@@ -313,7 +313,7 @@ try {
       assert.deepEqual(await read(page, (g) => [g.client.draft, g.rig.standing ?? !g.rig.seated]), ['wave:we wanted a mum', false], 'W is a letter');
       await page.keyboard.press('Enter');
       assert.deepEqual(await read(page, (g) => [g.client.typing, g.client.spoke.said.text, g.client.spoke.said.motion]), [false, 'we wanted a mum', 'wave']);
-      await skip(page, 'somebody to answer', (g) => g.client.chat.some((l) => l.who && l.who !== 'DanTheMan91'));
+      await skip(page, 'somebody to answer', (g) => g.client.chat.some((l) => l.who && l.who !== 'MikeTheMan91'));
       await skip(page, 'Mum to read it out', (g) => g.talk.current?.text.startsWith("'we wanted a mum'"));
       await skip(page, 'her to finish', (g) => !g.talk.current && g.evening.mumAt === 'gone');
       // The minimap is a map. It is also a button.
@@ -456,7 +456,7 @@ try {
         if (g.talk.options.length) g.talk.answer(2);
         return g.state === 'report';
       });
-      const print = page.getByRole('button', { name: /Daniel from behind.*The suspect/ });
+      const print = page.getByRole('button', { name: /Mike from behind.*The suspect/ });
       // It is a picture of something.
       const shades = await print.locator('img').evaluate(async (img) => {
         await img.decode();

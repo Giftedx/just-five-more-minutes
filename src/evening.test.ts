@@ -51,7 +51,7 @@ describe('Evening', () => {
     expect(cues.map((c) => c.cue.type)).toEqual(['footsteps', 'mum', 'mum']);
     expect(cues[1]!.cue).toMatchObject({ where: 'door', pose: 'towel' });
     expect(cues[2]!.cue).toMatchObject({ where: 'gone' });
-    expect(said.map((s) => s.who)).toEqual(['mum', 'daniel', 'mum']);
+    expect(said.map((s) => s.who)).toEqual(['mum', 'mike', 'mum']);
     expect(said[2]!.text).toBe('So I see. Is the green one winning?');
     expect(e.mumAt).toBe('gone');
   });
@@ -426,7 +426,7 @@ describe('Evening', () => {
     it('has the whole argument about it once', () => {
       const { said } = live(evening(0), 170, lazy);
       const at = said.findIndex((l) => l.text === "That's my MINIMAP!");
-      expect(said[at]!.who).toBe('daniel');
+      expect(said[at]!.who).toBe('mike');
       expect(said[at + 1]!.text).toBe("Then you won't get lost on the way to the mugs.");
     });
 

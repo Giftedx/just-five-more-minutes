@@ -1,5 +1,5 @@
 /**
- * One mouse, two worlds. While Daniel is in the chair his mouse is a cursor
+ * One mouse, two worlds. While Mike is in the chair his mouse is a cursor
  * on the glass. Push it off the edge and, after a little resistance, the
  * same movement becomes turning his head; look back at the screen and the
  * cursor is already wherever he is looking. Pure: angles and pixels only.

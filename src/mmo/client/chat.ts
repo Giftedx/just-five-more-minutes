@@ -49,11 +49,12 @@ export function clean(text: string): { text: string; rude: boolean; silly: strin
   return { text: text.replace(RUDE, stars).replace(RUDER, stars).replace(SECRET, stars), rude, silly, secret };
 }
 
-export type Subject = 'mum' | 'brb' | 'rude' | 'plain';
+export type Subject = 'mum' | 'nikki' | 'brb' | 'rude' | 'plain';
 
 /** What it is about, to somebody reading over a shoulder. */
 export function subjectOf(text: string): Subject {
   if (text.search(RUDE) >= 0) return 'rude';
+  if (/\bni(?:kk|ck|k)(?:i|y|ie)s?\b/i.test(text)) return 'nikki';
   if (/\b(?:mum|mam|mom|mother|parents?)\b/i.test(text)) return 'mum';
   return /\b(?:brb|afk|bbl|(?:one|1) sec|back in a)\b/i.test(text) ? 'brb' : 'plain';
 }
@@ -79,11 +80,11 @@ const ANSWERS: readonly (readonly [about: RegExp, replies: readonly string[]])[]
   [/\bgz\b|grats|congrat/i, ['ty', 'ty ty', 'for what']],
   [/\blol|haha|lmao|rofl|\bxd\b/i, ['lol', 'what', 'u had to be there', 'i dont get it']],
   [/\bhelp|\bstuck|how do/i, ['click on it', 'nobody knows', 'read the sign', 'have u tried the other button']],
-  [/^(hi|hiya|hey|hello|sup|yo|o hai|alright)\b/i, ['hi dan', 'sup', 'o hi', 'hi. do u have food', 'hi who is this']],
+  [/^(hi|hiya|hey|hello|sup|yo|o hai|alright)\b/i, ['hi mike', 'sup', 'o hi', 'hi. do u have food', 'hi who is this']],
   [/\?\s*$/, ['idk', 'ask wyn', 'yes', 'no', 'its a school night', 'why do u want to know']],
 ];
 const SHOUTING: readonly string[] = ['y u shouting', 'ur caps is on', 'shh my mum is asleep'];
-const WHATEVER: readonly string[] = ['k', 'ok dan', 'same', 'cool story', 'what', 'lol ok', 'who asked', 'thats deep', 'my cousin said that', '?'];
+const WHATEVER: readonly string[] = ['k', 'ok mike', 'same', 'cool story', 'what', 'lol ok', 'who asked', 'thats deep', 'my cousin said that', '?'];
 
 /** Never the same answer twice in an evening, and sometimes no answer, which is also accurate. */
 export function answerTo(raw: string, told: ReadonlySet<string>, rng: Rng): string | null {

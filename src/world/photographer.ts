@@ -33,7 +33,7 @@ export class Photographer {
   ) {}
 
   /** From the door, which is where she is always looking at him from. */
-  daniel(s: Subject, of: Exposure, flash: boolean): void {
+  mike(s: Subject, of: Exposure, flash: boolean): void {
     const from = new THREE.Vector3(DOOR.x + 0.06, 1.56, DOOR.z - 0.14);
     const near = s.how !== 'sit' && Math.hypot(from.x - s.eye.x, from.z - s.eye.z) < 1.3;
     // Right in front of her. She takes a step back on to the landing, and still only gets the top half.

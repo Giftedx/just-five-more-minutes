@@ -100,7 +100,7 @@ export function drawLogin(ctx: Ctx, now: number, view: LoginView): void {
   const panel: Rect = { x: 146, y: 158, w: 220, h: 134 };
   stonePanel(ctx, panel);
   drawText(ctx, 'Welcome back to Mudwick', 256, 170, { align: 'center', color: C.yellow });
-  drawText(ctx, 'Username: DanTheMan91', 176, 192);
+  drawText(ctx, 'Username: MikeTheMan91', 176, 192);
   drawText(ctx, `Password: *********${Math.floor(now / 400) % 2 ? '|' : ''}`, 176, 207);
   drawText(ctx, view.subtitle, 256, 230, { align: 'center', color: '#d8c8a0' });
   if (view.phase === 'welcome') {
@@ -150,7 +150,7 @@ export function drawHomework(ctx: Ctx, now: number, essay: string): void {
   drawText(ctx, title, 256, page.y + 26, { align: 'center', scale: 2, color: '#101010', shadow: null });
   ctx.fillStyle = '#101010';
   ctx.fillRect(256 - textWidth(title), page.y + 43, textWidth(title) * 2, 1);
-  drawText(ctx, 'by Daniel', 256, page.y + 50, { align: 'center', color: '#404040', shadow: null });
+  drawText(ctx, 'by Mike', 256, page.y + 50, { align: 'center', color: '#404040', shadow: null });
   const lines = wrapText(essay, 148);
   lines.forEach((line, i) => drawText(ctx, line, page.x + 32, page.y + 74 + i * 20, { scale: 2, color: '#181818', shadow: null }));
   const last = lines[lines.length - 1] ?? '';

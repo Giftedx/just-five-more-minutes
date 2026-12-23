@@ -362,7 +362,7 @@ export class Sound {
   // ----- voices -------------------------------------------------------------------
 
   /** One letter of somebody talking. Vowels sing; the rest is consonants. */
-  letter(who: 'mum' | 'daniel', letter: string, muffled: boolean, offstage: boolean): void {
+  letter(who: 'mum' | 'mike', letter: string, muffled: boolean, offstage: boolean): void {
     const now = this.now;
     if (now === null || now - this.lastSyllable < 0.062) return;
     const l = letter.toLowerCase();

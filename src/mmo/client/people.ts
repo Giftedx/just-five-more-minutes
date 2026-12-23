@@ -41,21 +41,21 @@ const DEREK: readonly string[] = [
   'cant stay long, out to dinner at 6', 'wife thinks im ironing', 'does anyone here like coasters', 'lovely area this',
 ];
 const CAROL: readonly string[] = [
-  'free armour trimming', 'has anyone seen my sister', 'ooh a duck', 'is this the internet', 'my candle is lit x',
+  'free armour trimming', 'has anyone seen my sister nikki', 'ooh a duck', 'is this the internet', 'my candle is lit x',
 ];
 
 /** News travels, mostly in lower case. */
 export type Gossip = 'mum' | 'afk' | 'back' | 'domestics' | 'note' | 'flash';
 const GOSSIP: Readonly<Record<Gossip, readonly string[]>> = {
   mum: [
-    'is that ur mum', 'dans mum is here', 'hi dans mum', 'tell her i said hi', 'say ur doing homework', 'he stopped moving. its his mum', 'every time lol',
+    'is that ur mum', 'mikes mum is here', 'hi mikes mum', 'tell her i said hi', 'say ur doing homework', 'he stopped moving. its his mum', 'every time lol',
     'mine does this', 'say ur in combat',
   ],
-  afk: ['wheres dan', 'dan went afk', 'dibs on his logs', 'he got called', 'dan?', 'he will be back. they always come back'],
-  back: ['wb', 'wb dan', 'did u do ur mugs', 'what did she want', 'was it chores', 'he lives'],
+  afk: ['wheres mike', 'mike went afk', 'dibs on his logs', 'he got called', 'mike?', 'he will be back. they always come back'],
+  back: ['wb', 'wb mike', 'did u do ur mugs', 'what did she want', 'was it chores', 'he lives'],
   domestics: ['gz', 'whats domestics', 'is domestics members only', 'gz on the housework', 'my mum is 99 domestics', 'how do u train that'],
-  note: ['dan is walking into a tree', 'can u not see me', 'why did u stop', 'u ok dan', 'is it lag'],
-  flash: ['did dan just get struck by lightning', 'dan why did u go white', 'was that a photo lol', 'can i get a copy', 'cheese'],
+  note: ['mike is walking into a tree', 'can u not see me', 'why did u stop', 'u ok mike', 'is it lag'],
+  flash: ['did mike just get struck by lightning', 'mike why did u go white', 'was that a photo lol', 'can i get a copy', 'cheese'],
 };
 
 export class Crowd {

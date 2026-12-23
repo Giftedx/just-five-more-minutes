@@ -49,11 +49,11 @@ describe('Conversation', () => {
   it('lets him interrupt her, which he will', () => {
     const c = new Conversation();
     c.start([mum('A very long question about the state of the carpet.')], {
-      options: ['One sec!'], onAnswer: () => c.start([{ who: 'daniel', text: 'One sec!' }, mum('Mm.')]),
+      options: ['One sec!'], onAnswer: () => c.start([{ who: 'mike', text: 'One sec!' }, mum('Mm.')]),
     });
     run(c, 0.1);
     expect(c.answer(1)).toBe(true);
-    expect(c.current?.who).toBe('daniel');
+    expect(c.current?.who).toBe('mike');
     run(c, 2.2);
     expect(c.current?.text).toBe('Mm.');
   });
@@ -94,7 +94,7 @@ describe('Conversation', () => {
 describe('the script', () => {
   const lines: LineId[] = ['intro', 'mugs', 'wrappers', 'laundry', 'warn'];
 
-  it('gives Daniel four answers and Mum the last word, every time, all week', () => {
+  it('gives Mike four answers and Mum the last word, every time, all week', () => {
     for (let night = 0; night < 5; night++) for (const line of [...lines, 'inspect'] as const) {
       const ex = exchangeFor(night, line);
       expect(ex.mum.length).toBeGreaterThan(5);

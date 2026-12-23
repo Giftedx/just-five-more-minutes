@@ -2,7 +2,7 @@
  * Who is talking, how much of it has come out, and whose turn it is next.
  * Pure: time goes in, words come out a letter at a time.
  */
-export type Speaker = 'mum' | 'daniel';
+export type Speaker = 'mum' | 'mike';
 export type MumMood = 'warm' | 'dry' | 'stern' | 'amused' | 'shocked';
 
 export interface Line {

@@ -1,6 +1,6 @@
 /**
  * The house pixel font. Mudwick is written in it; so, increasingly, is
- * Daniel's bedroom. Glyphs are columns, low bit at the top, eight rows deep.
+ * Mike's bedroom. Glyphs are columns, low bit at the top, eight rows deep.
  */
 const GLYPHS: Readonly<Record<string, string>> = {
   ' ': '0000', '!': '5f', '"': '030003', '#': '147f147f14', $: '242e7f3a12', '%': '2313086462', '&': '3649562050',

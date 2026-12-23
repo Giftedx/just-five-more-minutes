@@ -1,6 +1,6 @@
 /**
  * One mouse, one keyboard, ten thumbs. Everything he does with his actual
- * hands arrives here, and leaves as something Daniel meant to do.
+ * hands arrives here, and leaves as something Mike meant to do.
  */
 import * as THREE from 'three';
 import type { Sound } from './audio/sound';

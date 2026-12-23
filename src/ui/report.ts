@@ -90,7 +90,7 @@ export function showVerdict(parent: HTMLElement, v: WeekVerdict, endings: { foun
   const last = week[5];
   const rest = DAYS.map((day, i) => (week[i] ? print(week[i], day, i) : el('span', '')));
   const root = sheet('weekly', heading.id,
-    el('p', 'typed', 'End of week. In the matter of Daniel.'),
+    el('p', 'typed', 'End of week. In the matter of Mike.'),
     heading,
     last ? el('div', 'last', print(last, 'The last one', 3)) : '',
     el('p', 'biro blurb', v.blurb),

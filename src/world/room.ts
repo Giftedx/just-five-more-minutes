@@ -1,5 +1,5 @@
 /**
- * Daniel's bedroom, October 2004, ten to six. West-facing sort of light,
+ * Mike's bedroom, October 2004, ten to six. West-facing sort of light,
  * pine-effect everything, and a computer with its own gravity.
  */
 import * as THREE from 'three';

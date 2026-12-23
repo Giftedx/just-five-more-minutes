@@ -1,5 +1,5 @@
 /**
- * Daniel's head. It is always exactly one camera in exactly one room:
+ * Mike's head. It is always exactly one camera in exactly one room:
  * walking, sitting down, leaning in and looking round are all the same
  * continuous motion, and any of them can be interrupted halfway.
  */

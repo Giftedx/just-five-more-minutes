@@ -36,7 +36,7 @@ export interface NightSpec {
   night: 0 | 1 | 2 | 3 | 4;
   day: string;
   title: string;
-  /** The thing in Wyn's window that Daniel cannot live without tonight. */
+  /** The thing in Wyn's window that Mike cannot live without tonight. */
   goal: GearId;
   slots: Record<ChoreId, PhysicalChore>;
   beats: NightBeats;

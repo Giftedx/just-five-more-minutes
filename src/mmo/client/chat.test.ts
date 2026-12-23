@@ -36,6 +36,8 @@ describe('what it is about', () => {
   it('is her, usually', () => {
     expect(subjectOf('brb my mum is here')).toBe('mum');
     expect(subjectOf('brb')).toBe('brb');
+    expect(subjectOf('my mum is called nikki')).toBe('nikki');
+    expect(subjectOf('nickname')).toBe('plain');
     expect(subjectOf('my mum is a bloody legend')).toBe('rude');
     expect(subjectOf('selling mumbo jumbo')).toBe('plain');
   });
