@@ -22,6 +22,8 @@ const STICK_HEAD = new THREE.Vector3(0.7, 0, -1.16);
 const DESK_SIDE = new THREE.Vector3(0.24, 0, -0.62);
 /** If he is up and about, she stops here instead and simply takes it in. */
 const MIDDLE = new THREE.Vector3(-0.72, 0, 1.12);
+/** Where a hand goes on a mouse. */
+const PALM = new THREE.Vector3(0, 0.035, 0.03);
 const SEAT = { x: 0.9, z: -0.86 } as const;
 const NOWHERE: Collider = { x0: -99, x1: -99, z0: -99, z1: -99 };
 const WALK = 1.55;
@@ -53,6 +55,7 @@ export class Stage {
   private turned = 0;
   private readonly screen = new THREE.Vector3(...CRT_AT);
   private readonly aim = new THREE.Vector3();
+  private readonly grip = new THREE.Vector3();
   private readonly body: Collider = { ...NOWHERE };
 
   constructor(private readonly room: RoomWorld, readonly mum: Mum) {
@@ -111,6 +114,7 @@ export class Stage {
     this.arrived = true;
     this.where = 'inside';
     this.swivel = this.turned = 0;
+    this.mum.hand = 0;
     Object.assign(this.body, NOWHERE);
     this.door = this.wantDoor = 1;
     this.applyDoor();
@@ -163,6 +167,8 @@ export class Stage {
       mum.root.rotation.y += Math.PI;
       mum.root.position.set(SEAT.x + Math.sin(this.room.chair.rotation.y) * 0.07, 0, SEAT.z - Math.cos(this.room.chair.rotation.y) * -0.03);
       mum.lookAt = this.swivel > 0 ? daniel : this.screen;
+      // One hand stays on the mouse for as long as possible.
+      mum.reach = this.turned < 0.3 && this.swivel === 0 ? this.grip.copy(this.room.mouse.position).add(PALM) : null;
       return;
     }
     const at = mum.root.position;

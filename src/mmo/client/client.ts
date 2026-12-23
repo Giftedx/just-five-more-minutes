@@ -8,7 +8,7 @@ import { MAP_H, MAP_W, tileChar, TRADER_TILE } from '../sim/map';
 import { formatGp, levelOf, SKILL_NAMES, xpForLevel } from '../sim/osrs';
 import { bfsPath, chebyshev, nearestApproach } from '../sim/path';
 import { BREAD_PRICE, INVENTORY_SIZE, MudwickSim, type SimOpts } from '../sim/sim';
-import { MUM_ONLINE, type Activity } from '../../dialogue/script';
+import { LAST_WORDS, MUM_ONLINE, type Activity } from '../../dialogue/script';
 import type { AwayPlan, ItemKind, MenuOption, MilestoneId, Point, SimEvent, SkillName, WorldEventKind } from '../sim/types';
 import {
   cursorSprite, drawWaterGlints, GOBLIN_OUTFITS, hash, house, icon, makeCanvas, paintTerrain, person, PERSON_H,
@@ -32,6 +32,13 @@ const SIDE: Rect = { x: 368, y: 4, w: 140, h: 376 };
 const MAP_R = 48;
 const MAP_C = { x: SIDE.x + 84, y: SIDE.y + 54 };
 const TABS_Y = SIDE.y + 172;
+/** The bits of the interface that he takes with him when he gets up. */
+export const TAKEAWAY = {
+  chat: [{ x: CHAT.x, y: CHAT.y }, { x: CHAT.x + CHAT.w, y: CHAT.y }, { x: CHAT.x + CHAT.w, y: CHAT.y + CHAT.h }, { x: CHAT.x, y: CHAT.y + CHAT.h }],
+  label: { x: VIEW.x + 6, y: VIEW.y + 6 },
+  clock: { x: SIDE.x + SIDE.w - 9, y: SIDE.y + 140 },
+} as const;
+
 const MAP_K = 4;
 const PANEL: Rect = { x: SIDE.x + 4, y: TABS_Y + 24, w: SIDE.w - 8, h: SIDE.h - 200 };
 const SHOP: Rect = { x: 24, y: 14, w: 320, h: 244 };
@@ -169,6 +176,7 @@ export class MudwickClient {
   private levelFlash = -Infinity;
   private cam = { x: 0, y: 0 };
   private draft = '';
+  private lastWords = false;
   private spoke: { said: Said; at: number } | null = null;
   private wyn: { said: Said; at: number } | null = null;
   private wynSaid = 0;
@@ -360,9 +368,20 @@ export class MudwickClient {
     const want = { x: at.x + Math.sin(t * 1.3) * 16 + Math.sin(t * 5.1) * 3, y: at.y + Math.cos(t * 1.7) * 12 };
     this.pointer = { x: p.x + (want.x - p.x) * 0.025, y: p.y + (want.y - p.y) * 0.025 };
     if (this.now < this.mumTypesAt) return;
-    const line = MUM_ONLINE[this.mumTyped++ % MUM_ONLINE.length]!;
-    this.mumTypesAt = this.now + (line.who === 'mum' ? 1900 : 3300);
+    const line = this.lastWords ? LAST_WORDS[this.mumTyped++] : MUM_ONLINE[this.mumTyped++ % MUM_ONLINE.length];
+    if (!line) return;
+    this.mumTypesAt = this.now + (this.lastWords ? 1750 : line.who === 'mum' ? 1900 : 3300);
     this.say(line.text, C.blue, line.who === 'mum' ? 'DanTheMan91' : line.who);
+    const ghost = this.crowd.ghosts.find((g) => g.name === line.who);
+    if (ghost) this.crowd.sayAs(ghost, line.text, this.now);
+    else if (line.who === 'mum') this.spoke = { said: dress(line.text), at: this.now };
+  }
+
+  /** One more thing, and then she is coming off. */
+  wrapUp(): void {
+    this.lastWords = true;
+    this.mumTyped = 0;
+    this.mumTypesAt = this.now + 900;
   }
 
   private flush(): void {
@@ -1093,15 +1112,25 @@ export class MudwickClient {
       progressBar(ctx, { x: box.x + 5, y: box.y + 14, w: box.w - 10, h: 9 }, f, owned ? '#3f9a3a' : '#c8921e');
       drawText(ctx, owned ? 'Yours. Obviously.' : f >= 1 ? 'Go and see Wyn!' : `${formatGp(sim.player.coins)} / ${g.price}`, box.x + box.w / 2, box.y + 15, { align: 'center' });
     }
-    const m = Math.floor(Math.max(0, this.dinnerIn) / 60);
-    const s = Math.floor(Math.max(0, this.dinnerIn) % 60);
+    // Rounded up, like every other promise in this house.
+    const left = Math.max(0, Math.ceil(this.dinnerIn));
+    const m = Math.floor(left / 60);
+    const s = left % 60;
     const urgent = this.dinnerIn < 60;
-    drawText(ctx, this.overtime ? 'Extra time' : 'Dinner', box.x + 5, box.y + 28, { color: '#d8c8a0' });
-    drawText(ctx, `${m}:${String(s).padStart(2, '0')}`, box.x + box.w - 5, box.y + 28, { align: 'right', color: urgent && Math.floor(this.now / 400) % 2 ? C.red : C.yellow });
+    const flash = Math.floor(this.now / 400) % 2;
+    const row = (y: number, what: string, howMuch: string, hot: string, cold = hot): void => {
+      drawText(ctx, what, box.x + 5, box.y + y, { color: cold });
+      drawText(ctx, howMuch, box.x + box.w - 5, box.y + y, { align: 'right', color: hot });
+    };
     const quests = this.mumQuests;
     const q = quests.length ? quests[Math.floor(this.now / 2400) % quests.length]! : null;
-    drawText(ctx, q ? `Mum: ${q.label}` : 'Mum: nothing. Yet.', box.x + 5, box.y + 41, { color: q ? C.yellow : '#9a8f78' });
-    if (q) drawText(ctx, `${q.done}/${q.total}`, box.x + box.w - 5, box.y + 41, { align: 'right', color: C.yellow });
+    if (this.mumPlaying) {
+      row(28, 'Bedtime', '-0:52', flash ? C.red : C.yellow, '#d8c8a0');
+      row(41, 'Dan: In bed', '0/1', C.yellow);
+    } else {
+      row(28, this.overtime ? 'Extra time' : 'Dinner', `${m}:${String(s).padStart(2, '0')}`, urgent && flash ? C.red : C.yellow, '#d8c8a0');
+      row(41, q ? `Mum: ${q.label}` : 'Mum: nothing. Yet.', q ? `${q.done}/${q.total}` : '', q ? C.yellow : '#9a8f78');
+    }
 
     const tw = PANEL.w / TABS.length;
     TABS.forEach((t, i) => {

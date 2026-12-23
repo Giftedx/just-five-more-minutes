@@ -888,7 +888,9 @@ export const DINNER: readonly string[] = [
   "DINNER! They're HERE! Be charming! Be ANYONE!",
 ];
 /** What the avatar's owner types, once the avatar's owner is Mum. */
-export const MUM_ONLINE: readonly { who: 'mum' | 'steve' | 'flaxbaron' | 'xX_Dark_Lord_Xx' | 'PrincessGem'; text: string }[] = [
+export interface Typed { who: 'mum' | 'steve' | 'flaxbaron' | 'xX_Dark_Lord_Xx' | 'PrincessGem' | 'candle_carol'; text: string }
+
+export const MUM_ONLINE: readonly Typed[] = [
   { who: 'mum', text: 'Hello. This is Daniels mum.' },
   { who: 'steve', text: '???' },
   { who: 'mum', text: 'Have you all had your tea' },
@@ -903,4 +905,14 @@ export const MUM_ONLINE: readonly { who: 'mum' | 'steve' | 'flaxbaron' | 'xX_Dar
   { who: 'mum', text: 'Whos flax is this' },
   { who: 'steve', text: 'mine' },
   { who: 'mum', text: 'Its very well kept' },
+];
+
+/** With him kneeling next to her, reading over her shoulder. She has taught him nothing if not that. */
+export const LAST_WORDS: readonly Typed[] = [
+  { who: 'mum', text: 'Sorry about that. That was Daniel' },
+  { who: 'steve', text: 'is he in trouble' },
+  { who: 'mum', text: 'Always, love' },
+  { who: 'candle_carol', text: 'IS THAT YOU?? ITS TEN OCLOCK' },
+  { who: 'mum', text: 'Just five more minutes Carol' },
+  { who: 'candle_carol', text: 'ok. where do i click' },
 ];

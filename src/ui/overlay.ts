@@ -5,11 +5,19 @@
 import { icon, makeCanvas, type IconId } from '../mmo/client/art';
 import type { MumQuest } from '../mmo/client/client';
 import { drawText, textWidth, wrapText } from '../mmo/client/font';
-import { C, DIALOGUE_H, drawActionLabel, drawCross, drawDialogue, drawOptionMenu, optionMenuRect, type DialogueView, type Label } from '../mmo/client/ui';
+import { C, drawActionLabel, drawCross, drawOptionMenu, optionMenuRect, type DialogueView, type Label } from '../mmo/client/ui';
+import { mixCorner, Sheet, SHEET_W, type Corner, type Quad } from './sheet';
 
 export interface RoomMenu { labels: readonly Label[]; hover: number }
 
+/** Where Mudwick's own copy of all this is, in CSS pixels of the window. */
+export interface OnGlass { chat: Quad; label: Corner; clock: Corner; cursor: Corner }
+
 export interface OverlayView {
+  /** Null when the monitor is behind him. */
+  glass: OnGlass | null;
+  /** 0: the conversation is on the glass. 1: it is in the room. */
+  lift: number;
   /** In the bedroom, as opposed to behind the glass. */
   inRoom: boolean;
   /** "Take Mug", and how many more things could be done to it. */
@@ -40,6 +48,13 @@ export class Overlay {
   private hintAlpha = 0;
   private lastHint: OverlayView['hint'] = null;
   private spoken = '';
+  private readonly sheet: Sheet;
+  private scale = 1;
+  /** 0 on the glass, 1 out here. Everything that was on it comes off it. */
+  private out = 0;
+  private lastAction: OverlayView['action'] = null;
+  private glass: OnGlass | null = null;
+  private noteAt: Corner | null = null;
   private now = 0;
 
   constructor(parent: HTMLElement) {
@@ -49,12 +64,15 @@ export class Overlay {
     this.live = document.createElement('div');
     this.live.className = 'live';
     this.live.setAttribute('aria-live', 'polite');
-    parent.append(this.canvas, this.live);
+    parent.append(this.canvas);
+    this.sheet = new Sheet(parent);
+    parent.append(this.live);
     this.resize();
   }
 
   resize(): void {
     const scale = Math.max(window.innerHeight >= 560 ? 2 : 1, Math.floor(window.innerHeight / 340));
+    this.scale = scale;
     this.w = Math.ceil(window.innerWidth / scale);
     this.h = Math.ceil(window.innerHeight / scale);
     this.canvas.width = this.w;
@@ -75,6 +93,11 @@ export class Overlay {
     this.drops = [];
   }
 
+  /** A new scene. Nothing has to come from anywhere. */
+  settle(out: 0 | 1): void {
+    this.out = out;
+  }
+
   drop(text: string, id: IconId | null = null, color = '#ffffff'): void {
     const last = this.drops[this.drops.length - 1];
     this.drops.push({ icon: id, text, color, at: Math.max(this.now, last ? last.at + 0.28 : 0) });
@@ -92,48 +115,60 @@ export class Overlay {
     ctx.clearRect(0, 0, w, h);
     const cx = Math.floor(w / 2);
     const cy = Math.floor(h / 2);
-    if (view.inRoom) {
+    // The glass goes past quickly. Remember where it was.
+    if (view.glass) this.glass = view.glass;
+    const { glass, scale } = this;
+    const step = dt / 0.38;
+    this.out = Math.max(0, Math.min(1, this.out + (view.inRoom ? step : -step)));
+    if (view.inRoom) this.lastAction = view.action;
+    const k = this.out * this.out * (3 - 2 * this.out);
+    const from = (corner: Corner | undefined, x: number, y: number): Corner => {
+      if (!corner || k >= 1) return { x, y };
+      const at = mixCorner({ x: corner.x / scale, y: corner.y / scale }, { x, y }, k);
+      return { x: Math.round(at.x), y: Math.round(at.y) };
+    };
+    if (k > 0) {
       const x = view.cross;
       if (x) drawCross(ctx, Math.round((x.x * 0.5 + 0.5) * w), Math.round((0.5 - x.y * 0.5) * h), x.k, x.red);
       if (view.crosshair && !view.menu) {
+        const dot = from(glass?.cursor, cx, cy);
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
-        ctx.fillRect(cx - 2, cy - 2, 4, 4);
+        ctx.fillRect(dot.x - 2, dot.y - 2, 4, 4);
         ctx.fillStyle = view.action ? C.yellow : '#ffffff';
-        ctx.fillRect(cx - 1, cy - 1, 2, 2);
+        ctx.fillRect(dot.x - 1, dot.y - 1, 2, 2);
       }
-      if (view.action && !view.menu) {
-        drawActionLabel(ctx, view.action, view.action.more, 8, 8);
+      ctx.globalAlpha = Math.min(1, k * 1.6);
+      if (this.lastAction && !view.menu) {
+        const at = from(glass?.label, 8, 8);
+        drawActionLabel(ctx, this.lastAction, this.lastAction.more, at.x, at.y);
       }
-      if (view.dinnerIn !== null) this.drawList(view.overtime ? 'Extra' : 'Dinner', view.dinnerIn, view.quests);
+      if (view.dinnerIn !== null) this.drawList(view.overtime ? 'Extra' : 'Dinner', view.dinnerIn, view.quests, from(glass?.clock, w - 8, 8));
+      ctx.globalAlpha = 1;
     }
     if (view.menu) {
       const r = optionMenuRect(view.menu.labels, 'Choose Option', cx, cy + 6, w, h);
       drawOptionMenu(ctx, r, 'Choose Option', view.menu.labels, view.menu.hover);
     }
     this.drawDrops(cx, cy);
-    let floor = h - 8;
-    if (view.dialogue) {
-      const bw = Math.min(400, w - 16);
-      // Statements need less paper than questions.
-      const bh = view.dialogue.options.length ? DIALOGUE_H : 72;
-      floor -= bh + 4;
-      drawDialogue(ctx, { x: Math.floor((w - bw) / 2), y: h - bh - 6, w: bw, h: bh }, view.dialogue);
-    }
+    this.sheet.draw(view.dialogue, view.lift, view.lift < 1 ? glass?.chat ?? null : null, view.glass !== null, scale, w, h);
     if (this.note && this.now < this.note.until) {
-      const lines = wrapText(this.note.text, Math.min(420, w - 24));
+      const lines = wrapText(this.note.text, Math.min(SHEET_W, w - 24));
+      // Above the paper if there is paper, and on its way there if there was not.
+      const to = view.dialogue && view.lift > 0 ? { x: Math.floor((w - SHEET_W) / 2) + 2, y: h - Sheet.height(view.dialogue) - 12 } : { x: 8, y: h - 8 };
+      this.noteAt = this.noteAt ? mixCorner(this.noteAt, to, 1 - Math.exp(-dt * 12)) : to;
+      const { x, y } = this.noteAt;
       ctx.globalAlpha = Math.min(1, (this.note.until - this.now) * 3);
-      lines.forEach((l, i) => drawText(ctx, l, view.dialogue ? cx : 8, floor - (lines.length - i) * 11, { color: this.note!.color, align: view.dialogue ? 'center' : 'left' }));
+      lines.forEach((l, i) => drawText(ctx, l, Math.round(x), Math.round(y) - (lines.length - i) * 11, { color: this.note!.color }));
       ctx.globalAlpha = 1;
-    }
+    } else this.noteAt = null;
     this.drawHint(dt, view.dialogue ? null : view.hint, cx, h - 3);
   }
 
-  private drawList(label: string, dinnerIn: number, quests: readonly MumQuest[]): void {
-    const { ctx, w } = this;
-    const x = w - 8;
+  private drawList(label: string, dinnerIn: number, quests: readonly MumQuest[], { x, y }: Corner): void {
+    const { ctx } = this;
     const s = Math.max(0, Math.ceil(dinnerIn));
-    drawText(ctx, `${label} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, x, 8, { align: 'right', color: s <= 60 ? (Math.floor(this.now * 2) % 2 ? C.red : C.orange) : C.orange });
-    quests.forEach((q, i) => drawText(ctx, `${q.label} ${q.done}/${q.total}`, x, 21 + i * 11, { align: 'right', color: q.done > 0 ? C.yellow : C.red }));
+    drawText(ctx, `${label} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, x, y, { align: 'right', color: s <= 60 ? (Math.floor(this.now * 2) % 2 ? C.red : C.orange) : C.orange });
+    quests.forEach((q, i) => drawText(ctx, `${q.label} ${q.done}/${q.total}`, x, y + 13 + i * 11, { align: 'right', color: q.done > 0 ? C.yellow : C.red }));
   }
 
   private drawDrops(cx: number, cy: number): void {
@@ -175,6 +210,7 @@ export class Overlay {
 
   dispose(): void {
     this.canvas.remove();
+    this.sheet.dispose();
     this.live.remove();
   }
 }

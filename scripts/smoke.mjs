@@ -170,6 +170,43 @@ try {
       await until(page, 'nothing to have happened, officer', (g) => g.rig.onScreen);
     }),
 
+    scenario('one conversation, two worlds', { skipTitle: 1, seed: 7 }, {}, async (page) => {
+      await until(page, 'the game', (g) => g?.rig.onScreen);
+      await skip(page, 'a question', (g) => g.talk.options.length > 0 && g.talk.shown >= g.talk.current.text.length && g.onGlass);
+      const film = await read(page, (g) => {
+        cancelAnimationFrame(g.raf);
+        g.frame = () => undefined;
+        const paper = document.querySelector('.sheet');
+        const look = () => {
+          g.overlay.draw(1 / 60, g.overlayView(1 / 60));
+          const up = paper.style.display !== 'none';
+          const r = paper.getBoundingClientRect();
+          return { glass: g.client.dialogue !== null, ink: up ? Number(paper.style.opacity) : 0, at: up ? [r.left, r.top, r.right, r.bottom] : null, box: g.glass?.chat };
+        };
+        const shoot = (n) => Array.from({ length: n }, () => {
+          g.step(1 / 60);
+          return look();
+        });
+        look();
+        g.stand();
+        const up = shoot(60);
+        g.sit();
+        return { up, down: shoot(100) };
+      });
+      const jump = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+      for (const [way, shots] of Object.entries(film)) {
+        assert.ok(shots.every((s) => s.glass || s.ink > 0.99), `${way}: never without a sheet of paper`);
+        const seen = shots.filter((s) => s.at);
+        const worst = Math.max(...seen.slice(1).map((s, i) => jump(s.at, seen[i].at)));
+        assert.ok(worst < 90, `${way}: the paper never jumps, and moved ${worst.toFixed(0)}px in a sixtieth of a second`);
+        const landing = way === 'up' ? seen[0] : seen.at(-1);
+        const [a, , c] = landing.box;
+        assert.ok(jump(landing.at, [a.x, a.y, c.x, c.y]) < 25, `${way}: it comes off the glass where the glass had it: ${JSON.stringify(landing)}`);
+      }
+      assert.ok(film.up.at(-1).ink === 1 && !film.up.at(-1).glass, 'it followed him out');
+      assert.ok(film.down.at(-1).at === null && film.down.at(-1).glass, 'and back in again');
+    }),
+
     scenario('press Enter to say something', { skipTitle: 1, seed: 7, night: 1, t: 30 }, {}, async (page) => {
       await until(page, 'the game', (g) => g?.rig.onScreen && g.rig.sit === 1 && !g.talk.current);
       await page.keyboard.press('Enter');
@@ -320,6 +357,16 @@ try {
       await page.getByRole('link', { name: 'Back to the bothy' }).waitFor();
       await page.waitForTimeout(400);
       assert.equal(await read(page, (g) => g.evening.t), t);
+      await page.getByLabel('Mouse speed').fill('2');
+      assert.equal(await read(page, (g) => {
+        const was = g.rig.gaze.cursor.x;
+        g.moved(10, 0);
+        const fast = g.rig.gaze.cursor.x - was;
+        g.setFeel(1);
+        g.moved(10, 0);
+        return Math.round((fast / (g.rig.gaze.cursor.x - was - fast)) * 10);
+      }), 20);
+      assert.equal(await page.evaluate(() => localStorage.getItem('j5mm-mouse')), '1');
       await page.getByRole('button', { name: 'Carry on' }).click();
       await until(page, 'time to resume', (g, t) => g.evening.t > t, t);
       assert.equal(await page.locator('.pause').count(), 0);

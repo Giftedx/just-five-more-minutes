@@ -11,7 +11,7 @@ import { BLACK_GLASS, HOMEWORK_LINES, NOTES } from './dialogue/script';
 import { SESSION_LENGTH } from './director/director';
 import { NIGHTS, nightSpec, type NightSpec } from './director/nights';
 import { Evening, type Cue, type Witness } from './evening';
-import { MudwickClient } from './mmo/client/client';
+import { MudwickClient, TAKEAWAY } from './mmo/client/client';
 import { CROSS_MS, type DialogueView, type Label, type Tone } from './mmo/client/ui';
 import { gearById } from './mmo/sim/gear';
 import type { SimEvent } from './mmo/sim/types';
@@ -23,7 +23,8 @@ import { subjects } from './score/remarks';
 import { computeScore } from './score/score';
 import { collectedEndingCount, ENDING_ARCHIVE, endingGallery, gradeFor, weekVerdict } from './score/week';
 import { createSessionSeed, formatSessionSeed } from './session';
-import { Overlay, type OverlayView } from './ui/overlay';
+import { Overlay, type OnGlass, type OverlayView } from './ui/overlay';
+import { LANDING, type Corner } from './ui/sheet';
 import { showPause } from './ui/pause';
 import { showReport, showVerdict } from './ui/report';
 import { showTitle } from './ui/title';
@@ -39,7 +40,7 @@ import { Pace, pixelRatio } from './world/pace';
 import { PostChain } from './world/post';
 import { Reflection } from './world/reflection';
 import { FLOOR, wayTo } from './world/path';
-import { anglesOf, EYE_STANDING, Rig, turn } from './world/rig';
+import { anglesOf, Rig, turn } from './world/rig';
 import { buildRoom, CRT_AT, DOOR, proxyBox, type Hotspot, type RoomWorld } from './world/room';
 import { Stage } from './world/stage';
 
@@ -85,6 +86,10 @@ const AT_THE_DOOR = { x: -0.62, z: 1.42, yaw: -0.5, pitch: -0.17 } as const;
 const MUM_LEVEL = { is: 126, you: 3 } as const;
 /** Friday, 21:52. Across the carpet towards the light. */
 const CREEP = [AT_THE_DOOR, { x: -0.3, z: 1 }, { x: 0.12, z: 0.62 }] as const;
+/** Beside her, with his chin about level with the desk. */
+const BESIDE = { x: 0.42, z: -0.86 } as const;
+/** Long enough to read everything Carol has to say. */
+const LINGER = 11.5;
 const DIGITS = ['Digit1', 'Digit2', 'Digit3', 'Digit4'] as const;
 const NUMPAD = ['Numpad1', 'Numpad2', 'Numpad3', 'Numpad4'] as const;
 const WALK_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
@@ -308,6 +313,14 @@ export class Game {
     });
   }
 
+  /** How far his neck goes for how far his hand does. */
+  private feel = store((s) => Math.min(3, Math.max(0.3, Number(s.getItem('j5mm-mouse')) || 1)), 1);
+
+  private setFeel(v: number): void {
+    this.feel = v;
+    store((s) => s.setItem('j5mm-mouse', String(v)), undefined);
+  }
+
   private setVolume(v: number): void {
     this.sound.setVolume(v);
     store((s) => s.setItem('j5mm-volume', String(v)), undefined);
@@ -416,6 +429,8 @@ export class Game {
 
   private moved(dx: number, dy: number): void {
     const { menu, rig, client } = this;
+    dx *= this.feel;
+    dy *= this.feel;
     if (menu) {
       menu.travel += dy;
       while (Math.abs(menu.travel) > 13) {
@@ -971,6 +986,7 @@ export class Game {
     this.rig.seated = false;
     this.rig.sit = 0;
     Object.assign(this.rig.stand, AT_THE_DOOR);
+    this.overlay.settle(1);
     this.stage.seatAtDesk();
     this.mum.hat.visible = this.wearsHat;
     if (this.hat) this.hat.visible = false;
@@ -985,6 +1001,8 @@ export class Game {
     this.grabMouse();
   }
 
+  private beside = false;
+
   /** There is one in the bank. There are eleven more in the loft. */
   private get wearsHat(): boolean {
     return this.client.sim.gear.has('hat');
@@ -995,11 +1013,12 @@ export class Game {
     this.talk.update(dt);
     // Closer, one floorboard at a time.
     const { stand } = this.rig;
-    const mark = CREEP[Math.min(CREEP.length - 1, Math.max(0, this.endStep - 1))]!;
-    const k = ease(dt, 0.7);
+    const mark = this.beside ? BESIDE : CREEP[Math.min(CREEP.length - 1, Math.max(0, this.endStep - 1))]!;
+    const k = ease(dt, this.beside ? 1.3 : 0.7);
+    this.rig.kneel += ((this.beside ? 1 : 0) - this.rig.kneel) * k;
     stand.x += (mark.x - stand.x) * k;
     stand.z += (mark.z - stand.z) * k;
-    const her = anglesOf(new THREE.Vector3(stand.x, EYE_STANDING, stand.z), this.tmp.set(0.86, 1.08, -0.95));
+    const her = anglesOf(new THREE.Vector3(stand.x, this.rig.camera.position.y, stand.z), this.beside ? this.rig.worldPoint({ x: 440, y: 225 }) : this.tmp.set(0.86, 0.68, -0.95));
     stand.yaw += turn(stand.yaw, her.yaw) * k;
     stand.pitch += (her.pitch - stand.pitch) * k;
     if (this.beat < 0) {
@@ -1009,8 +1028,15 @@ export class Game {
     if (!this.talk.idle || this.talk.asking) return;
     const beat = script[this.endStep];
     if (!beat) {
+      if (!this.beside) {
+        // He was only going to look over her shoulder for a second.
+        this.beside = true;
+        this.overlay.settle(0);
+        this.stage.swivelTo(0);
+        this.client.wrapUp();
+      }
       this.endT += dt;
-      this.post.fade = Math.max(0, this.post.fade - dt * 0.4);
+      if (this.endT > LINGER) this.post.fade = Math.max(0, this.post.fade - dt * 0.4);
       if (this.post.fade <= 0) this.verdict();
       return;
     }
@@ -1067,8 +1093,9 @@ export class Game {
     this.pauseCard = null;
     this.canvas.classList.toggle('is-playing', !on);
     if (!on) return;
-    this.pauseCard = showPause(this.root, this.sound.getVolume(), {
+    this.pauseCard = showPause(this.root, { volume: this.sound.getVolume(), mouse: this.feel }, {
       volume: (v) => this.setVolume(v),
+      mouse: (v) => this.setFeel(v),
       resume: () => {
         this.pause(false);
         this.grabMouse();
@@ -1143,8 +1170,9 @@ export class Game {
     room.tick(this.time, dt);
     const seated = rig.seated ? 1 : 0;
     if (this.state !== 'epilogue') room.chair.rotation.y += (seated ? 0 - room.chair.rotation.y : -0.55 - room.chair.rotation.y) * ease(dt, 3);
-    if (rig.onScreen) {
-      const { x, y } = rig.gaze.cursor;
+    const hand = rig.onScreen ? rig.gaze.cursor : client.mumPlaying ? client.pointer : null;
+    if (hand) {
+      const { x, y } = hand;
       room.mouse.position.x += (this.mouseHome.x + (x / 512 - 0.5) * 0.07 - room.mouse.position.x) * ease(dt, 25);
       room.mouse.position.z += (this.mouseHome.z + (y / 384 - 0.5) * 0.05 - room.mouse.position.z) * ease(dt, 25);
     }
@@ -1234,17 +1262,40 @@ export class Game {
     const faceless = line.muffled || line.offstage;
     if (!faceless) this.heads.update(dt, line.who, mum ? this.mood : 'warm', this.mouth, this.time);
     const v: DialogueView = this.view ?? { speaker: '', text: '', shown: 0, options: [], hover: -1, timeLeft: null, head: null, headRight: false };
-    v.speaker = !mum ? 'Daniel' : line.muffled ? 'Somewhere behind you' : line.offstage ? 'Mum (downstairs)' : 'Mum';
+    // The light is on, and there is somebody in his chair.
+    const nobody = this.state === 'epilogue' && this.endStep <= 1 && mum && line.text.startsWith('(');
+    v.speaker = nobody ? 'Somebody' : !mum ? 'Daniel' : line.muffled ? 'Somewhere behind you' : line.offstage ? 'Mum (downstairs)' : 'Mum';
     v.text = line.text;
     v.shown = talk.shown;
     v.options = talk.options;
     v.timeLeft = this.state === 'playing' ? this.evening.patience : null;
-    v.head = faceless ? null : this.heads.canvas;
+    v.head = faceless || nobody ? null : this.heads.canvas;
     v.headRight = !mum;
     if (!talk.options.length) v.hover = -1;
+    // A new subject starts wherever he is. An old one follows him.
+    const down = this.onGlass;
+    if (!this.view) this.lift = down ? 0 : 1;
+    else this.lift = clamp01(this.lift + (down ? -dt : dt) / 0.42);
     this.view = v;
-    this.client.dialogue = this.onGlass ? v : null;
-    if (this.onGlass && this.client.pointer) this.client.movePointer(this.client.pointer.x, this.client.pointer.y);
+    this.client.dialogue = this.lift < LANDING && this.client.homework === null ? v : null;
+    if (down && this.client.pointer) this.client.movePointer(this.client.pointer.x, this.client.pointer.y);
+  }
+
+  /** 0: the conversation is on the glass. 1: it has followed him out. */
+  private lift = 1;
+
+  /** Mudwick's furniture, as seen from where he is. Not when it is behind him, or edge-on. */
+  private get glass(): OnGlass | null {
+    const { camera } = this.rig;
+    let seen = true;
+    const at = ({ x, y }: Corner): Corner => {
+      const p = this.rig.worldPoint({ x, y }).project(camera);
+      if (p.z >= 1 || Math.abs(p.x) > 1.7 || Math.abs(p.y) > 1.7) seen = false;
+      return { x: (p.x * 0.5 + 0.5) * window.innerWidth, y: (0.5 - p.y * 0.5) * window.innerHeight };
+    };
+    const [a, b, c, d] = TAKEAWAY.chat;
+    const made: OnGlass = { chat: [at(a), at(b), at(c), at(d)], label: at(TAKEAWAY.label), clock: at(TAKEAWAY.clock), cursor: at(this.rig.gaze.cursor) };
+    return seen ? made : null;
   }
 
   /** The conversation happens wherever he is looking. */
@@ -1335,7 +1386,7 @@ export class Game {
 
   private overlayView(dt: number): OverlayView {
     const { rig, evening } = this;
-    const inRoom = this.playable && !rig.onScreen;
+    const inRoom = this.playable && !rig.onScreen && !this.beside;
     const choices = inRoom && !this.menu ? this.choices() : [];
     let hint: OverlayView['hint'] = null;
     if (this.state === 'playing' && !this.talk.current) {
@@ -1354,7 +1405,9 @@ export class Game {
     return {
       inRoom,
       action: choices[0] ? { ...choices[0], more: choices.length - 1 } : null,
-      dialogue: this.view && !this.onGlass && this.state !== 'report' ? this.view : null,
+      glass: this.glass,
+      lift: this.lift,
+      dialogue: this.view && this.state !== 'report' ? this.view : null,
       menu: this.menu ? { labels: this.menu.choices, hover: this.menu.hover } : null,
       dinnerIn: this.state === 'playing' && this.clock ? evening.remaining : null,
       overtime: evening.overtime,

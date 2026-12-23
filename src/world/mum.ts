@@ -21,6 +21,10 @@ interface Joints {
   head: Vec3;
 }
 
+/** Where a tea towel lives: position, rotation, and how much of it there is. */
+const IN_HAND = [0, 0.17, 0.2, -0.2, 0.15, 0.1, 1, 1] as const;
+const ON_SHOULDER = [-0.108, 0.4, 0.125, -0.16, -0.25, 0.05, 0.55, 0.85] as const;
+
 const POSES: Readonly<Record<Pose, Joints>> = {
   towel: { arms: [[-0.2, 0, 0, -1.65, 0, -0.45], [-0.3, 0, -0.15, -1.5, 0, 0.6]], bend: 0.02, tilt: 0, head: [0.06, 0, 0] },
   crossed: { arms: [[-0.5, 0, 0.18, -1.35, 0, -1.25], [-0.62, 0, -0.18, -1.3, 0, 1.25]], bend: -0.03, tilt: 0.05, head: [0, 0, 0.08] },
@@ -292,6 +296,8 @@ export class Mum {
   glassesOn = false;
   /** Something she is putting her hand on, and nobody is stopping her. */
   reach: THREE.Vector3 | null = null;
+  /** Which one she does it with: power buttons with the left, mice with the right. */
+  hand: 0 | 1 = 1;
   private reachK = 0;
   private readonly palm = new THREE.Vector3();
   private readonly stretch = new THREE.Quaternion();
@@ -485,7 +491,7 @@ export class Mum {
     if (this.reach) this.palm.copy(this.reach);
     if (this.reachK > 0.01) {
       // Point the whole arm at it. It is a short arm with a lot of certainty.
-      const [, { shoulder, elbow }] = this.arms;
+      const { shoulder, elbow } = this.arms[this.hand];
       this.root.updateWorldMatrix(true, false);
       this.torso.updateMatrix();
       this.torso.updateWorldMatrix(false, false);
@@ -528,14 +534,14 @@ export class Mum {
     this.receiver.visible = this.pose === 'phone';
     this.basket.visible = this.pose === 'basket';
     this.towel.visible = !this.basket.visible && !sitting;
-    this.towel.scale.set(this.pose === 'towel' ? 1 : 0.55, this.pose === 'towel' ? 1 : 0.85, 1);
-    if (this.pose === 'towel') {
-      this.towel.position.set(0.0, 0.17, 0.29);
-      this.towel.rotation.set(-0.2, 0.15, 0.1);
-    } else {
-      this.towel.position.set(-0.108, 0.4, 0.125);
-      this.towel.rotation.set(-0.16, -0.25, 0.05);
-    }
+    // In her hands, or thrown over a shoulder. It gets there the way they do.
+    const to = this.pose === 'towel' ? IN_HAND : ON_SHOULDER;
+    const { position, rotation, scale } = this.towel;
+    const flick = k === 1 ? 1 : 1 - Math.exp(-dt * 11);
+    const near = (from: number, i: number): number => from + (to[i]! - from) * flick;
+    position.set(near(position.x, 0), near(position.y, 1), near(position.z, 2));
+    rotation.set(near(rotation.x, 3), near(rotation.y, 4), near(rotation.z, 5));
+    scale.set(near(scale.x, 6), near(scale.y, 7), 1);
     this.head.update(dt);
   }
 }

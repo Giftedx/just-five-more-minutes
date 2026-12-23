@@ -43,12 +43,15 @@ try {
   await page.reload();
   await until(page, 'the light to still be on', (g) => g?.state === 'epilogue');
   const said = [];
+  let beside = false;
   while (await read(page, (g) => g.state === 'epilogue')) {
     const now = await read(page, (g) => ({ line: g.talk.current?.text ?? null, asking: g.talk.options.length > 0 }));
     if (now.line && said.at(-1) !== now.line) said.push(now.line);
+    beside ||= await read(page, (g) => g.beside);
     if (now.asking) await page.keyboard.press('1');
     await page.waitForTimeout(80);
   }
+  assert.ok(beside, 'he budges up');
   assert.ok(said.includes('…Just five more minutes.'), `she says it: ${JSON.stringify(said)}`);
   assert.ok(said.some((l) => l.includes('economy')), `and gives him his own excuse back: ${JSON.stringify(said)}`);
 

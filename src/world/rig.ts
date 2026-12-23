@@ -15,6 +15,7 @@ const WALK_SPEED = 2.5;
 const SIT_SECONDS = 1.15;
 const FOV_STAND = 68;
 const FOV_BACK = 58;
+const FOV_LOW = 37;
 const FOV_LEAN = 40;
 /** Where his eyes are when he remembers his posture. */
 const SAT_BACK = new THREE.Vector3(0.9, 1.17, -0.72);
@@ -56,6 +57,8 @@ export class Rig {
   sitSeconds = SIT_SECONDS;
   /** How close he dares get to the glass with company. */
   leanLimit = 1;
+  /** 0 on his feet .. 1 on his knees, next to somebody's chair. */
+  kneel = 0;
   /** 0..1, set by the game: tunnel vision. */
   immersion = 0;
   readonly keys = new Set<string>();
@@ -253,7 +256,7 @@ export class Rig {
     const step = this.bobAmount * this.bounce;
     const bob = Math.sin(this.bobPhase * 2) * 0.014 * step;
     const sway = Math.sin(this.bobPhase) * 0.008 * step;
-    this.eye.set(this.stand.x + Math.cos(this.stand.yaw) * sway, EYE_STANDING + bob, this.stand.z - Math.sin(this.stand.yaw) * sway);
+    this.eye.set(this.stand.x + Math.cos(this.stand.yaw) * sway, EYE_STANDING - this.kneel * 0.42 + bob, this.stand.z - Math.sin(this.stand.yaw) * sway);
     const p = this.camera.position.lerpVectors(this.eye, seat, k);
     // Bodies drop into chairs before they lean forward.
     const arc = Math.sin(k * Math.PI);
@@ -262,7 +265,8 @@ export class Rig {
     const a = this.display();
     this.camera.rotation.set(a.pitch - arc * 0.02, a.yaw, 0);
     const seatFov = FOV_BACK + (FOV_LEAN - FOV_BACK) * smoother(this.lean);
-    this.camera.fov = FOV_STAND + (seatFov - FOV_STAND) * k;
+    const fov = FOV_STAND + (FOV_LOW - FOV_STAND) * this.kneel;
+    this.camera.fov = fov + (seatFov - fov) * k;
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
   }

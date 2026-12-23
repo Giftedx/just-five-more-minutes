@@ -14,17 +14,23 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['1 2 3 4', 'answer your mother'],
 ];
 
-export function showPause(parent: HTMLElement, volume: number, on: { resume: () => void; volume: (v: number) => void }): HTMLElement {
+type Setting = 'volume' | 'mouse';
+
+export function showPause(parent: HTMLElement, now: Readonly<Record<Setting, number>>, on: { resume: () => void } & Record<Setting, (v: number) => void>): HTMLElement {
   const list = el('dl', '');
   for (const [k, v] of KEYS) list.append(el('dt', '', k), el('dd', '', v));
-  const slider = el('input', '');
-  Object.assign(slider, { type: 'range', min: '0', max: '1', step: '0.05', id: 'pause-volume' });
-  slider.value = String(volume);
-  slider.addEventListener('input', () => on.volume(Number(slider.value)));
-  const label = el('label', '', 'Volume');
-  label.htmlFor = slider.id;
+  const slide = (what: Setting, name: string, min: string, max: string): HTMLElement => {
+    const slider = el('input', '');
+    Object.assign(slider, { type: 'range', min, max, step: '0.05', id: `pause-${what}` });
+    slider.value = String(now[what]);
+    slider.addEventListener('input', () => on[what](Number(slider.value)));
+    const label = el('label', '', name);
+    label.htmlFor = slider.id;
+    return el('div', 'volume', label, slider);
+  };
   const resume = button('go', 'Carry on', on.resume);
-  const root = el('div', 'pause', el('h2', '', 'Paused'), el('p', '', "You can't pause gravy, but you can pause this."), list, el('div', 'volume', label, slider), resume, bothyLink());
+  const settings = el('div', 'settings', slide('volume', 'Volume', '0', '1'), slide('mouse', 'Mouse speed', '0.3', '3'));
+  const root = el('div', 'pause', el('h2', '', 'Paused'), el('p', '', "You can't pause gravy, but you can pause this."), list, settings, resume, bothyLink());
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', 'Paused');
   parent.append(root);

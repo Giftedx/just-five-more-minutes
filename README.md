@@ -41,7 +41,7 @@ Each night ends with a **Household Incident Report**, marked in red. Friday ends
     <td align="center"><img src="docs/screenshots/mudwick.jpg" alt="Mudwick Online filling the monitor: a goblin pen, a minimap, an inventory and a chat box" width="440"><br><sub>The important thing</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/mum.jpg" alt="Mum in the doorway drying a pan, with four possible replies" width="440"><br><sub>The other important thing</sub></td>
+    <td align="center"><img src="docs/screenshots/mum.jpg" alt="Mum in the doorway with a tea towel, and four possible replies" width="440"><br><sub>The other important thing</sub></td>
     <td align="center"><img src="docs/screenshots/report.jpg" alt="The Household Incident Report, graded B, with handwritten comments" width="440"><br><sub>The consequences</sub></td>
   </tr>
   <tr>
@@ -59,7 +59,7 @@ Each night ends with a **Household Incident Report**, marked in red. Friday ends
     <td align="center" colspan="2"><img src="docs/screenshots/weather.jpg" alt="The bedroom window on four evenings: broken cloud on Tuesday, rain on Wednesday, a red sky on Thursday with the curtains half shut, and a firework over the rooftops on Friday" width="880"><br><sub>Tuesday to Friday. High-resolution. No quests.</sub></td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><img src="docs/screenshots/transition.jpg" alt="Four frames of one continuous movement from standing in the bedroom to the game filling the view" width="880"><br><sub>Sitting down. One camera, no cut.</sub></td>
+    <td align="center" colspan="2"><img src="docs/screenshots/transition.jpg" alt="Four frames of one continuous movement, from standing in the bedroom to the game filling the view. Mum is waiting for an answer, and the paper with her question on it settles down on to the chat box." width="880"><br><sub>Sitting down. One camera, no cut. She is still waiting.</sub></td>
   </tr>
 </table>
 
@@ -76,7 +76,7 @@ Each night ends with a **Household Incident Report**, marked in red. Friday ends
 | `Enter` | Say something in Mudwick. People answer. So does Mum, who can read. |
 | `F` | `homework.doc` |
 | `1` to `4` | Answer your mother |
-| `Esc` | Pause. You can't pause gravy, but you can pause this. |
+| `Esc` | Pause. You can't pause gravy, but you can pause this. Volume and mouse speed are in here. |
 
 It needs a mouse, a keyboard and a window at least 900 pixels wide.
 
@@ -89,6 +89,8 @@ There are two worlds and no seam between them.
 **One camera.** `src/world/rig.ts` is Daniel's head. Walking, sitting, leaning in and looking round are one continuous motion, and any of it can be interrupted halfway. There is no "PC mode". When his nose is on the glass, Mudwick fills the view because it is that close.
 
 **One mouse.** `src/world/gaze.ts` turns mouse movement into a cursor while he looks at the screen. Shove the cursor against the edge and, after a little resistance, the same movement turns his head. Look back and the cursor is already where he is looking.
+
+**One conversation.** What Mum says is on the glass, over Mudwick's own chat box, for as long as that is where he is looking. When he gets up in the middle of it, the same sheet of paper lifts off the screen and comes with him, along with the dinner clock and the cursor. `src/ui/sheet.ts` works out where the chat box is on the window in each frame. A browser check films it and fails if the paper ever jumps or goes missing.
 
 **One way of getting about.** Click on the carpet and there is a yellow cross; click on a sock and it is red. It is the same cross, drawn by the same function, in both worlds. `src/world/path.ts` finds the way round the bed.
 
