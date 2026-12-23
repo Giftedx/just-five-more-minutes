@@ -46,6 +46,10 @@ try {
   }));
   assert.deepEqual(boot, { hasGame: true, roomCanvases: 1, titleScreens: 1 });
 
+  // Mounted below a root, the way out is that root. Standing alone, it is the real hub.
+  const out = await page.getByRole('link', { name: 'Back to the bothy' }).evaluate((a) => a.href);
+  assert.equal(out, targetUrl.pathname === '/' ? 'https://ha.ggis.xyz/' : `${expectedOrigin}/`);
+
   console.log(`ARTIFACT PASS — ${targetUrl.href}`);
 } finally {
   await context.close();

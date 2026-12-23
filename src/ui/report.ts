@@ -3,6 +3,7 @@ import type { ReportHistorySummary } from '../score/history';
 import type { Subject } from '../score/remarks';
 import type { WeekVerdict } from '../score/week';
 import { gradeFor } from '../score/week';
+import { bothyLink } from './bothy';
 import { button, el, weekRow } from './dom';
 
 export interface ReportView {
@@ -66,7 +67,7 @@ export function showReport(parent: HTMLElement, v: ReportView, onNext: () => voi
     el('p', 'typed tally', v.tally.join('  /  ')),
     el('div', 'verdict', el('span', 'typed', 'Finding'), el('strong', '', v.ending), best),
     v.grades.length ? weekRow(v.grades, null) : '',
-    el('footer', '', button('go', v.next, onNext), el('span', 'typed seed', `${v.total}/100, form ${v.seed}`)),
+    el('footer', '', button('go', v.next, onNext), bothyLink(), el('span', 'typed seed', `${v.total}/100, form ${v.seed}`)),
   );
   parent.append(root);
   heading.focus({ preventScroll: true });
@@ -86,7 +87,7 @@ export function showVerdict(parent: HTMLElement, v: WeekVerdict, endings: { foun
     weekRow(v.grades, null),
     el('p', 'typed tally', `${v.weekTotal}/500  /  ending ${endings.found} of ${endings.of}`),
     v.stamps.length ? stamps : '',
-    el('footer', '', button('go', 'Another week', onNewWeek)),
+    el('footer', '', button('go', 'Another week', onNewWeek), bothyLink()),
   );
   parent.append(root);
   heading.focus({ preventScroll: true });

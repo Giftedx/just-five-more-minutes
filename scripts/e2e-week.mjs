@@ -55,6 +55,7 @@ try {
   // Unread mail stays unread.
   await page.reload();
   await page.locator('.report.weekly').waitFor();
+  await page.locator('.report.weekly').getByRole('link', { name: 'Back to the bothy' }).waitFor();
   assert.equal(await page.locator('#verdict-title').innerText(), title, 'the verdict does not change its mind overnight');
   await page.getByRole('button', { name: 'Another week' }).click();
   await page.locator('.title-screen').waitFor();

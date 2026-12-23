@@ -61,6 +61,8 @@ Each night ends with a **Household Incident Report**, marked in red. Friday ends
 
 It needs a mouse, a keyboard and a window at least 900 pixels wide.
 
+**Back to the bothy** leads to the hub at [ha.ggis.xyz](https://ha.ggis.xyz/). It is on the title, pause and report screens. Finished nights are saved; a night you walk out of is not.
+
 ## How it works
 
 There are two worlds and no seam between them.

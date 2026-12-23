@@ -1,4 +1,5 @@
 /** Mum has not paused. */
+import { bothyLink } from './bothy';
 import { button, el } from './dom';
 
 const KEYS: readonly (readonly [string, string])[] = [
@@ -21,7 +22,7 @@ export function showPause(parent: HTMLElement, volume: number, on: { resume: () 
   const label = el('label', '', 'Volume');
   label.htmlFor = slider.id;
   const resume = button('go', 'Carry on', on.resume);
-  const root = el('div', 'pause', el('h2', '', 'Paused'), el('p', '', "You can't pause gravy, but you can pause this."), list, el('div', 'volume', label, slider), resume);
+  const root = el('div', 'pause', el('h2', '', 'Paused'), el('p', '', "You can't pause gravy, but you can pause this."), list, el('div', 'volume', label, slider), resume, bothyLink());
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', 'Paused');
   parent.append(root);

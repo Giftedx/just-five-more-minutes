@@ -1,4 +1,5 @@
 /** The note on the door. Behind it, the bedroom is already running. */
+import { bothyLink } from './bothy';
 import { button, el, weekRow } from './dom';
 
 export interface TitleView {
@@ -52,6 +53,8 @@ export function showTitle(parent: HTMLElement, view: TitleView, on: TitleHandler
     });
     footer.append(reset);
   }
+
+  footer.append(bothyLink());
 
   const note = el('section', 'note',
     el('h1', '', 'Just five', el('br', ''), 'more minutes'),

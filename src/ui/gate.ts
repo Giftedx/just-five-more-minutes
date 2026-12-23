@@ -1,5 +1,6 @@
 /** Supported-device gate for the full game. */
 
+import { bothyLink } from './bothy';
 import { el } from './dom';
 
 export type DeviceBlockReason = 'pointer' | 'viewport';
@@ -13,7 +14,7 @@ const COPY: Readonly<Record<DeviceBlockReason, { title: string; text: string }>>
 
 function renderGate(gate: HTMLDivElement, reason: DeviceBlockReason): void {
   const { title, text } = COPY[reason];
-  gate.replaceChildren(el('section', 'note', el('h1', '', title), el('p', '', text)));
+  gate.replaceChildren(el('section', 'note', el('h1', '', title), el('p', '', text), el('p', '', bothyLink())));
 }
 
 export function deviceBlockReason(): DeviceBlockReason | null {

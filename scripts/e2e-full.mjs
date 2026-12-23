@@ -84,6 +84,7 @@ try {
 
   const report = page.locator('.report');
   await report.waitFor();
+  await report.getByRole('link', { name: 'Back to the bothy' }).waitFor();
   assert.equal(await report.locator('tbody tr').count(), 4);
   assert.match(await report.locator('.grade').innerText(), /^[A-F]/);
   assert.match(await report.locator('.seed').innerText(), /\d+\/100, form 00C0FFEE/);

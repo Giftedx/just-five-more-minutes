@@ -43,8 +43,10 @@ try {
       await page.locator('.gate').waitFor();
       assert.equal(await page.locator('.gate').getAttribute('data-reason'), 'viewport');
       assert.equal(await page.locator('#room-canvas').count(), 0);
+      await page.getByRole('link', { name: 'Back to the bothy' }).waitFor();
       await page.setViewportSize({ width: 1000, height: 640 });
       await until(page, 'the game to start by itself', (g) => g?.state === 'playing');
+      assert.equal(await page.getByRole('link').count(), 0, 'no way out during play');
       assert.equal(await page.locator('.gate').count(), 0);
       await page.setViewportSize({ width: 820, height: 600 });
       await page.locator('.gate').waitFor();
@@ -55,6 +57,7 @@ try {
       await page.locator('.title-screen').waitFor();
       assert.equal(await page.locator('#room-canvas').count(), 1);
       assert.match(await page.locator('.tonight').innerText(), /Monday: Casserole/);
+      await page.getByRole('link', { name: 'Back to the bothy' }).waitFor();
       await watchCamera(page);
       await page.getByRole('button', { name: 'Sit down' }).click();
       await until(page, 'his nose to reach the glass', (g) => g.rig.engaged > 0.98);
@@ -123,6 +126,7 @@ try {
       await read(page, (g) => g.pause(true));
       await page.locator('.pause').waitFor();
       const t = await read(page, (g) => g.evening.t);
+      await page.getByRole('link', { name: 'Back to the bothy' }).waitFor();
       await page.waitForTimeout(400);
       assert.equal(await read(page, (g) => g.evening.t), t);
       await page.getByRole('button', { name: 'Carry on' }).click();

@@ -137,8 +137,8 @@ h1:focus-visible { outline: none; }
 .best { color: var(--red); font-size: 1.3rem; transform: rotate(-3deg); }
 .report .week { max-width: 340px; margin-top: 12px; }
 .report .week-day b { height: 34px; font-size: 1.6rem; line-height: 32px; }
-.report footer { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; }
-.seed { font-size: 0.8rem; color: #23303f88; }
+.report footer { display: flex; align-items: center; gap: 22px; margin-top: 18px; }
+.seed { margin-left: auto; font-size: 0.8rem; color: #23303f88; }
 
 .weekly .paper { width: min(640px, 100%); padding: 46px 54px 36px; transform: rotate(-0.8deg); }
 .weekly h1 { margin-top: 8px; font: 400 3.4rem/1 var(--hand); color: var(--red); letter-spacing: 0; }
