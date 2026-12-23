@@ -7,6 +7,7 @@ import type { ChoreId } from '../director/director';
 import type { NightSpec, PhysicalChore } from '../director/nights';
 import type { ExamineId } from '../dialogue/examine';
 import { ball, box, cylinder, Kit, lathe, mat, type Vec3 } from './kit';
+import { rollOut } from './path';
 import { DESK_TOP, proxyBox, type Hotspot, type RoomWorld } from './room';
 import * as tex from './textures';
 
@@ -337,6 +338,8 @@ export class Clutter {
       p.y = ground;
       item.root.rotation.set(0, item.root.rotation.y, 0);
       item.flight = null;
+      const to = ground ? p : rollOut(p, this.room.colliders);
+      if (to !== p) item.slide = { from: p.clone(), to: new THREE.Vector3(to.x, 0, to.z), k: 0 };
       this.onLanded?.(item, null);
     }
   }

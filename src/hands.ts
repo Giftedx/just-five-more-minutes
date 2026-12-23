@@ -60,6 +60,8 @@ export const REACH_STANDING = 2.0;
 const REACH_SEATED = 1.45;
 /** How close his feet get before he bends down. */
 const ARM = 0.85;
+/** The far side of the bed is a matter of leaning. */
+const STRETCH = 1.4;
 /** 2004's idea of the hardest anybody could possibly be. */
 const MUM_LEVEL = { is: 126, you: 3 } as const;
 /** The same difference, from the other end. */
@@ -97,8 +99,8 @@ export class Hands {
     const live = [...this.house.spots, ...this.house.notes.list.map((n) => n.spot), ...this.house.clutter.hotspots()].filter((s) => s.id !== 'mum' || this.house.stage.onSet);
     this.ray.setFromCamera(this.aim, this.house.rig.camera);
     const hits = this.ray.intersectObjects(live.map((s) => s.proxy), false).map((hit) => ({ hit, spot: live.find((s) => s.proxy === hit.object)! }));
-    // A chair is mostly gaps. If there is something to do behind it, he means that.
-    const past = hits[0]?.spot.id === 'chair' ? hits.find(({ spot }) => this.house.clutter.items.some((i) => i.id === spot.id) || (this.held && this.house.clutter.targetFor(this.held)?.id === spot.id)) : undefined;
+    // A chair is mostly gaps, and so is a slipper. If there is something to do behind it, he means that.
+    const past = /chair|slippers/.test(hits[0]?.spot.id ?? '') ? hits.find(({ spot }) => this.house.clutter.items.some((i) => i.id === spot.id) || (this.held && this.house.clutter.targetFor(this.held)?.id === spot.id)) : undefined;
     const { hit, spot } = past ?? hits[0] ?? {};
     if (hit && spot) this.target = { spot, distance: hit.distance };
     const { origin, direction } = this.ray.ray;
@@ -128,7 +130,7 @@ export class Hands {
     from.z = stand.z;
     if (errand.tries === 0 || (rig.way.length && errand.stuck > 0.4)) {
       const { colliders } = this.house.room;
-      const way = errand.tries++ > 3 ? null : wayTo(stand, at, errand.reach, colliders) ?? (errand.run ? null : wayTo(stand, at, 0.7, colliders));
+      const way = errand.tries++ > 3 ? null : wayTo(stand, at, errand.reach, colliders) ?? wayTo(stand, at, errand.run ? STRETCH : 0.7, colliders);
       if (!way) {
         rig.way = [];
         this.errand = null;
@@ -239,6 +241,7 @@ export class Hands {
   private take(item: ItemProp): void {
     if (!this.house.evening.tracker.canPickUp(item.id)) return;
     this.held = item;
+    item.slide = null;
     item.proxy.scale.setScalar(0.001);
     this.root.attach(item.root);
     this.house.evening.pickUp(item.id);

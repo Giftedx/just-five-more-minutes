@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { wrapText } from '../client/font';
 import { GEAR } from './gear';
-import { FOREMAN_TILE, ROCK_TILES, SPAWN_TILE } from './map';
+import { EXAMINE_TEXTS, FOREMAN_TILE, ROCK_TILES, SPAWN_TILE } from './map';
 import { bfsPath, nearestApproach } from './path';
 import { MudwickSim, ORE_PRICE, WORLD_EVENT_TICKS } from './sim';
 
@@ -65,6 +65,18 @@ describe('world events', () => {
     for (let i = 0; i < WORLD_EVENT_TICKS; i++) sim.step();
     expect(sim.goblinById('foreman')).toBeUndefined();
     expect(sim.drainEvents()).toContainEqual({ type: 'worldEventEnded', kind: 'foreman', claimed: false });
+  });
+
+  it('a rock with a star in it does not look like the others', () => {
+    const sim = new MudwickSim(1);
+    const rock = sim.rocks[0]!;
+    const look = (): unknown => sim.optionsAt(rock.pos.x, rock.pos.y).find((o) => o.act.kind === 'examine')!.act;
+    const star = { kind: 'examine', text: EXAMINE_TEXTS.rockStar };
+    expect(look()).not.toEqual(star);
+    sim.startWorldEvent('stardust');
+    expect(look()).toEqual(star);
+    rock.depleted = true;
+    expect(look()).not.toEqual(star);
   });
 
   it('the foreman pays out handsomely and exactly once', () => {

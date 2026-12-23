@@ -523,7 +523,12 @@ export class MudwickClient {
       case 'gravestoneLost': this.say('Your gravestone crumbles. Someone is wearing your logs.'); break;
       case 'dropped': this.say(`You drop the ${ITEM_NAMES[e.item].toLowerCase()}. ${e.item === 'shrimpBurnt' ? 'The ground looks away.' : 'Nobody saw.'}`); break;
       case 'breadBought': this.say('You buy bread. There is bread downstairs. It is free.'); break;
-      case 'loggedOut': this.say('You have been disconnected.', '#8a1408'); break;
+      case 'loggedOut':
+        // Nothing on that list is any of his business until Linda has finished.
+        this.menu = null;
+        this.shopOpen = false;
+        this.say('You have been disconnected.', '#8a1408');
+        break;
       case 'loggedIn': this.say('Reconnected. Nobody noticed you were gone. Steve noticed.', C.cyan); break;
       case 'worldEvent': this.say(EVENT_COPY[e.kind].start, '#8a1408'); break;
       case 'worldEventEnded': {

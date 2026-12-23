@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Evening, type Cue, type EveningOpts, type Witness } from './evening';
 import { nightSpec } from './director/nights';
-import { SESSION_LENGTH, type ChoreId } from './director/director';
+import { PROMPT_DURATION, SESSION_LENGTH, type ChoreId } from './director/director';
 import { MudwickSim } from './mmo/sim/sim';
 import { EXTRA, GIVEN, GRACE, OUTDOORS, READ_ALOUD, THANKS, THROWN } from './dialogue/script';
 import { exposureOf, SNAPPED } from './dialogue/photographs';
@@ -54,6 +54,47 @@ describe('Evening', () => {
     expect(said.map((s) => s.who)).toEqual(['mum', 'mike', 'mum']);
     expect(said[2]!.text).toBe('So I see. Is the green one winning?');
     expect(e.mumAt).toBe('gone');
+  });
+
+  it('does not break off her own inspection to ask for the laundry', () => {
+    const e = evening(3);
+    live(e, 299, (x) => {
+      for (const [chore, at] of [['mugs', 60], ['wrappers', 146]] as const) if (x.t >= at && !x.tracker.isCompleted(chore)) doChore(x, chore);
+      if (x.talk.options.length && x.director.activePrompt?.lineId !== 'inspect') x.answer(1);
+    });
+    const at = (id: string): number => e.director.prompts.find((p) => p.lineId === id)!.openedAt;
+    expect(at('laundry') - at('inspect')).toBeGreaterThanOrEqual(PROMPT_DURATION);
+    expect(e.director.prompts.map((p) => p.lineId)).toEqual(['intro', 'mugs', 'wrappers', 'inspect', 'laundry', 'warn']);
+  });
+
+  it('gives him the last minute from wherever she is standing', () => {
+    const e = evening(0);
+    // As late as she ever asks for anything, and he does not answer.
+    live(e, 170);
+    e.director.extendNextChore(90);
+    e.talk.onLine = null;
+    let warned: { offstage: boolean; at: string } | null = null;
+    while (e.t < 250) {
+      e.update(0.1, playing);
+      if (!warned && e.director.activePrompt?.lineId === 'warn') warned = { offstage: e.talk.current?.offstage ?? false, at: e.mumAt };
+    }
+    expect(warned).toEqual({ offstage: false, at: 'door' });
+    const alone = evening(0);
+    let shouted = false;
+    live(alone, 245, (x) => {
+      if (x.talk.options.length && x.director.activePrompt?.lineId !== 'warn') x.answer(1);
+      if (x.director.activePrompt?.lineId === 'warn') shouted ||= x.talk.current?.offstage ?? false;
+    });
+    expect(shouted).toBe(true);
+  });
+
+  it('does not start on the weather with a question due', () => {
+    const e = evening(0);
+    live(e, 60, (x) => void (x.talk.options.length && x.answer(3)));
+    e.director.extendNextChore(2.5);
+    const { said } = live(e, 110, (x) => void (x.talk.options.length && x.answer(3)));
+    expect(e.director.prompts.map((p) => p.lineId)).toContain('wrappers');
+    expect(said.map((s) => s.text)).not.toContain(OUTDOORS[0]);
   });
 
   it('gets through as nonsense first when he is deep in the game', () => {
