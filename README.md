@@ -27,6 +27,8 @@ Five weeknights, five minutes each. Coins, levels and gear carry over, and whate
 | **Thursday** | Mum has noticed things, and would like to see the screen. |
 | **Friday** | The Hendersons are coming at six, and Mudwick has double XP. |
 
+When she shouts that it is on the table, you may say **"Just five more minutes!"** What you get depends on what you did when she asked. It is not five minutes. If she says no, it is no.
+
 Each night ends with a **Household Incident Report**, marked in red. Friday ends with a verdict on the whole week. There are ten endings, and one more thing at ten to ten.
 
 ## Screenshots
@@ -45,6 +47,10 @@ Each night ends with a **Household Incident Report**, marked in red. Friday ends
     <td align="center"><img src="docs/screenshots/glass.jpg" alt="The monitor has gone off. Daniel is reflected in the dark glass with the hall light on behind him. The text says: It's you. You have not blinked since ten to six." width="440"><br><sub>Dinner</sub></td>
   </tr>
   <tr>
+    <td align="center"><img src="docs/screenshots/click.jpg" alt="Standing in the bedroom. A small red cross marks a hoodie on the far side of the carpet. Mum's slippers are visible in the doorway." width="440"><br><sub>Click on it, and he goes. It works in there.</sub></td>
+    <td align="center"><img src="docs/screenshots/plea.jpg" alt="Mudwick, mid-fight, as Mum shouts: DINNER! The bins are out, and so are your chances! The replies are: Just five more minutes, and: Coming." width="440"><br><sub>Worth a try</sub></td>
+  </tr>
+  <tr>
     <td align="center" colspan="2"><img src="docs/screenshots/transition.jpg" alt="Four frames of one continuous movement from standing in the bedroom to the game filling the view" width="880"><br><sub>Sitting down. One camera, no cut.</sub></td>
   </tr>
 </table>
@@ -54,10 +60,10 @@ Each night ends with a **Household Incident Report**, marked in red. Friday ends
 | Input | What it does |
 |---|---|
 | Mouse | A cursor on the glass. Push past the edge of the screen and it becomes your neck. |
-| Left click | Do the obvious thing |
+| Left click | Do the obvious thing. If it is across the room, he walks over, exactly as he would in there. |
 | Right click | Choose Option. This works on the bedroom as well. You have been playing too long. |
 | `E` | Stand up, sit down, pick up, put down |
-| `W` `A` `S` `D` | Walk |
+| `W` `A` `S` `D` | Walk, or change his mind about walking |
 | `Space` (hold) | Glance at the door |
 | `F` | `homework.doc` |
 | `1` to `4` | Answer your mother |
@@ -74,6 +80,8 @@ There are two worlds and no seam between them.
 **One camera.** `src/world/rig.ts` is Daniel's head. Walking, sitting, leaning in and looking round are one continuous motion, and any of it can be interrupted halfway. There is no "PC mode". When his nose is on the glass, Mudwick fills the view because it is that close.
 
 **One mouse.** `src/world/gaze.ts` turns mouse movement into a cursor while he looks at the screen. Shove the cursor against the edge and, after a little resistance, the same movement turns his head. Look back and the cursor is already where he is looking.
+
+**One way of getting about.** Click on the carpet and there is a yellow cross; click on a sock and it is red. It is the same cross, drawn by the same function, in both worlds. `src/world/path.ts` finds the way round the bed.
 
 **One picture.** Mudwick is a 512×384 canvas used as the texture of a curved piece of glass. A shader in `src/world/crt.ts` keeps its pixels crisp up close and lets it look like a television from the door.
 

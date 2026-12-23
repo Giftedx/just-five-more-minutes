@@ -91,7 +91,40 @@ const transform = (o: PartOpts): THREE.Matrix4 => new THREE.Matrix4().compose(
   new THREE.Vector3(...(o.scale ?? [1, 1, 1])),
 );
 
-/** One geometry out of many: position, normal, uv, and an index. */
+/**
+ * Most of this house is one plain colour or another, and changing brush costs
+ * more than painting. So everything plain is painted first and drawn once:
+ * colour on every corner, and in the fourth number how shiny it is, plus two
+ * for every tenth of it that is metal.
+ */
+function gloss(side: THREE.Side): THREE.MeshStandardMaterial {
+  const paint = new THREE.MeshStandardMaterial({ side, roughness: 1, metalness: 1, vertexColors: true });
+  paint.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fract( vColor.a * 0.5 ) * 2.0;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = floor( vColor.a * 0.5 ) * 0.1;');
+  };
+  return paint;
+}
+
+const PAINT = new Map([THREE.FrontSide, THREE.DoubleSide].map((side) => [side as THREE.Side, gloss(side)]));
+
+/** The paint for it, if it is only paint: no pattern, no glow, nothing you can see through. */
+function plain(m: THREE.Material): THREE.Material | undefined {
+  if (!(m instanceof THREE.MeshStandardMaterial) || m.map || m.transparent || m.emissive.getHex()) return undefined;
+  return PAINT.get(m.side);
+}
+
+function coat(g: THREE.BufferGeometry, { color, roughness, metalness }: THREE.MeshStandardMaterial): void {
+  const { count } = g.attributes['position']!;
+  const all = new Float32Array(count * 4);
+  // Never quite on the line between one metal and the next.
+  const finish = Math.round(metalness * 10) * 2 + Math.min(Math.max(roughness, 0.01), 1);
+  for (let i = 0; i < count; i++) all.set([color.r, color.g, color.b, finish], i * 4);
+  g.setAttribute('color', new THREE.BufferAttribute(all, 4));
+}
+
+/** One geometry out of many: position, normal, uv, paint if it is painted, and an index. */
 function weld(parts: readonly THREE.BufferGeometry[]): THREE.BufferGeometry {
   let vertices = 0;
   let corners = 0;
@@ -102,7 +135,8 @@ function weld(parts: readonly THREE.BufferGeometry[]): THREE.BufferGeometry {
   }
   const out = new THREE.BufferGeometry();
   const index = vertices > 65535 ? new Uint32Array(corners) : new Uint16Array(corners);
-  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]] as const) {
+  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 4]] as const) {
+    if (name === 'color' && !parts[0]!.attributes[name]) continue;
     const all = new Float32Array(vertices * size);
     let at = 0;
     for (const g of parts) {
@@ -124,7 +158,7 @@ function weld(parts: readonly THREE.BufferGeometry[]): THREE.BufferGeometry {
   return out.setIndex(new THREE.BufferAttribute(index, 1));
 }
 
-/** Collects parts, then merges everything that shares a material. Parts are used up: never add one twice. */
+/** Collects parts, then merges everything that can be drawn at once. Parts are used up: never add one twice. */
 export class Kit {
   private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
 
@@ -145,7 +179,15 @@ export class Kit {
 
   build(shadows: { cast?: boolean; receive?: boolean } = {}): THREE.Group {
     const group = new THREE.Group();
+    const lots = new Map<THREE.Material, THREE.BufferGeometry[]>();
     for (const [material, parts] of this.parts) {
+      const paint = plain(material);
+      if (paint) for (const g of parts) coat(g, material as THREE.MeshStandardMaterial);
+      const lot = lots.get(paint ?? material);
+      if (lot) lot.push(...parts);
+      else lots.set(paint ?? material, [...parts]);
+    }
+    for (const [material, parts] of lots) {
       const mesh = new THREE.Mesh(weld(parts), material);
       mesh.castShadow = (shadows.cast ?? true) && !material.transparent;
       mesh.receiveShadow = shadows.receive ?? true;

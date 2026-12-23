@@ -79,7 +79,7 @@ const MONDAY: NightScript = {
     cross: 'One minute. The casserole waits for no goblin.',
     heard: '…win it!… …shave your goblin…',
     replies: [
-      r('Just five more minutes!', "You've had five minutes. They were lovely. They're gone."),
+      r("I've only just sat down!", "You've had four minutes. They were lovely. They're gone."),
       r("You can't pause it, it's online!", "You can't pause gravy either."),
       r("I'm THIS close to a sword.", "I've got a knife AND a fork down here."),
       r('History will remember this moment.', 'History can lay the table.'),
@@ -332,7 +332,7 @@ const FRIDAY: NightScript = {
     cross: "One minute! That's their car! Whatever you're saving, SAVE IT!",
     heard: '…save the goblins!… (she did say that)',
     replies: [
-      r('Just five more minutes!', "I know, love. I know. But there's a quiche."),
+      r("But it's FRIDAY!", "I know, love. I know. But there's a quiche."),
       r('Cover me!', "I've got the door. Go, go, go."),
       r("It's nine hundred for a paper hat!", "There's a box of crackers in the loft. You only had to say."),
       r("It's not just a game, you know.", "I know it isn't. Wash your hands."),
@@ -409,16 +409,48 @@ export const NOT_COMBAT: Readonly<Record<Exclude<Activity, 'combat'>, readonly (
   ],
 };
 
-/** Third time of asking for the same excuse in one evening. */
-export const AGAIN: readonly [string, string, string, string] = [
-  "That's sec number {n}. We've nearly got ourselves a minute.",
-  "That's {n} wars since you got in from school.",
-  "That's {n} economic crises before dinner. I'd fire the chancellor.",
-  "That's {n} grand principles and no socks.",
+/** Third time of asking for the same excuse in one evening. After that she lets it go. */
+export const AGAIN: readonly (readonly [string, string, string, string])[] = [
+  [
+    "That's sec number three. We've nearly got ourselves a minute.",
+    "That's three wars since you got in from school.",
+    "That's three economic crises before dinner. I'd fire the chancellor.",
+    "That's three grand principles and no socks.",
+  ],
+  [
+    'Three secs. I could have done all of the bins in those.',
+    "Third war tonight. Do they know it's a Tuesday?",
+    'Third crash of the evening. And you still want pocket money.',
+    "Three philosophies and a crisp packet. That's your whole generation, that is.",
+  ],
+  [
+    "Sec number three. I'll tell Carol to ring back in 'one'.",
+    "That's three battles. Even Nelson stopped for a sit-down.",
+    "Three times you've mentioned money, and not once was it the phone bill.",
+    "That's a third principle. Carol's got a cushion that says that.",
+  ],
+  [
+    "Three. I've been keeping a tally. I'm running out of wall.",
+    "Combat, for the third time. I've got you down as 'combat (alleged)'.",
+    "The economy again. It's always the economy. It's never the washing-up.",
+    "Three principles. I've only got the one. It's 'floor'.",
+  ],
+  [
+    "Sec three. The Hendersons don't do secs. They do 'promptly'.",
+    'A third war. Derek was nearly in the Territorials. You can swap stories.',
+    "Third crisis tonight. Derek's in insurance. Come down and frighten him.",
+    'You can have all three of those principles with a bit of quiche.',
+  ],
 ];
 
 /** Comes before the opener from Tuesday onward, once the lies have a running total. */
-export const LIE_REMINDER = "You owe me {n} 'one secs' from this week, by the way. I've been keeping them.";
+export const LIE_REMINDER: readonly string[] = [
+  '',
+  "You owe me {n} 'one secs' from this week, by the way. I've been keeping them.",
+  "That's {n} 'one secs' you owe me now. There's interest on those.",
+  "Your 'one secs' are up to {n}. They've got their own page.",
+  "{n} 'one secs' this week, Daniel. I could have had a weekend in Whitby.",
+];
 
 // ----- the inspection ---------------------------------------------------------
 
@@ -489,18 +521,50 @@ export const IN_HAND: Readonly<Partial<Record<Physical, string>>> = {
   wrappers: "It's in your hand, Daniel. The bin's right there. I believe in you.",
   laundry: "You're wearing half of it on your arm. Follow through.",
 };
-/** One observation each, once a night. The rest of the time she lets it go. */
+/** One observation each, once a night, and never the same way two nights running. */
 export const NOTICED = {
-  carrying: "You've got it in your hand. You're arguing with me and you've got it in your hand.",
-  half: 'There were {total}. Now there\'s {left}. You were doing so well.',
-  dead: "You're dead, Daniel. I heard it. I'd call that more of a former combat.",
-  losing: "And losing, by the look of it. The houseplant's got more health than that.",
-  rich: "{gold} gold. And you still owe me a pound.",
-  poor: "You've got {gold} gold, love. That's not an economy. That's down the back of the settee.",
-} as const;
+  carrying: [
+    "You've got it in your hand. You're arguing with me and you've got it in your hand.",
+    "It's halfway there, love. You're having this row with a job you've nearly finished.",
+  ],
+  half: [
+    "There were {total}. Now there's {left}. You were doing so well.",
+    '{left} to go out of {total}. Even your goblins get finished off.',
+    "You did some of them. I noticed. {left} left. I'll notice that too.",
+  ],
+  dead: [
+    "You're dead, Daniel. I heard it. I'd call that more of a former combat.",
+    "You WERE in combat. Now you're in a queue to be in combat.",
+  ],
+  losing: [
+    "And losing, by the look of it. The houseplant's got more health than that.",
+    "Not for much longer, you're not. Look at that little red bar.",
+  ],
+  rich: [
+    '{gold} gold. And you still owe me a pound.',
+    "{gold} gold on there, and I'm buying your socks.",
+    "You're worth {gold} gold. I'm worth a hand with this.",
+  ],
+  poor: [
+    "You've got {gold} gold, love. That's not an economy. That's down the back of the settee.",
+    "{gold} gold. The economy's had a quiet one, then.",
+  ],
+} as const satisfies Record<string, readonly string[]>;
 /** She came up for a word and found this. */
-export const FOUND_CARRYING = "You're carrying {thing}. On purpose. …Hang on, I want to remember this.";
-export const FOUND_DOING_IT = "I came up to ask about {thing}, and it's in your hand. …No, don't mind me. I'm just going to stand here a minute.";
+export const FOUND_CARRYING: readonly string[] = [
+  "You're carrying {thing}. On purpose. …Hang on, I want to remember this.",
+  "Is that {thing}? Moving? And I haven't even raised my voice?",
+  "You've got {thing} with you. Don't explain it. Carol will only ask me to prove it.",
+  "You're holding {thing}. I haven't got a page for this.",
+  "That's {thing}, that is. With company coming. …I'm not crying, it's the onions.",
+];
+export const FOUND_DOING_IT: readonly string[] = [
+  "I came up to ask about {thing}, and it's in your hand. …No, don't mind me. I'm just going to stand here a minute.",
+  "I was coming up about {thing}. You're ahead of me. Nobody in this house is ever ahead of me.",
+  "I came about {thing}, and there it is in your hand. I'll go and practise looking surprised.",
+  "Fourteen stairs, to say '{thing}'. And you've got it. I'm not even cross. I'm just puffed.",
+  "I came up to shout about {thing}. I'd taken the breath and everything. …I'll use it on the quiche.",
+];
 
 // ----- in writing ----------------------------------------------------------------
 
@@ -527,7 +591,13 @@ export const STICKING_AGAIN: readonly string[] = [
   "I've started colour coding. You don't want to see what comes after pink.",
   "And there's another. Derek Henderson finds them in his sandwiches.",
 ];
-export const PEELED: readonly [string, string] = ['I heard that peel.', "There's ninety-eight left in the pack, love."];
+export const PEELED: readonly (readonly [string, string])[] = [
+  ['I heard that peel.', "There's ninety-eight left in the pack, love."],
+  ["Paper's cheap, Daniel. I'm patient.", "Keep them. You can write me a letter."],
+  ["You can peel the note, love. The job's still stuck.", "It's like an Advent calendar up there."],
+  ['Peeling is on page five.', "I've got a laminated one. See how you get on with that."],
+  ["Don't stick it under the desk. Janet looks under desks.", "Keep going. I'll wallpaper the landing."],
+];
 
 /** What has gone missing downstairs, the evening after he bought something. */
 export const MISSING: Readonly<Partial<Record<GearId, string>>> = {
@@ -548,11 +618,13 @@ export const DOWNSTAIRS: readonly (readonly string[])[] = [
   ["Where's the big plate? The one we don't use!", "Nobody touch the good hand soap!"],
 ];
 
-/** Mum's running commentary on the career of DanTheMan91. */
-export const DEATH_BARKS: readonly string[] = [
-  "Was that you dying? It had that sound.",
-  "You've died again, love. I can tell from the sigh.",
-  "That's the sad trombone. Come and have dinner, you're dead anyway.",
+/** Mum's running commentary on the career of DanTheMan91. Two a night. */
+export const DEATH_BARKS: readonly (readonly [string, string])[] = [
+  ['Was that you dying? It had that sound.', "You've died again, love. I can tell from the sigh."],
+  ["That's the sad trombone. Come and lay the table, you're dead anyway.", 'Dead again? That goblin must look forward to you.'],
+  ['Oh, that was a big sigh. Was it the same one?', "That's twice now. Do they send flowers?"],
+  ["You've died. I went to write it down and it was already there.", "Dead again. You're nothing if not consistent."],
+  ["Don't die NOW, Daniel, there's people coming!", 'TWICE? On a FRIDAY?'],
 ];
 
 /** Notes on what happens when a boy reaches for F. One more line every time. */
@@ -576,17 +648,43 @@ export const IGNORED: readonly (readonly [string, string])[] = [
   ["I'll ask again when you're twenty.", 'Janet Henderson has a boy who answers. I hear about him a lot.'],
 ];
 
-/** The nearest thing this house has to a level-up jingle. */
-export const THANKS: Readonly<Record<'mugs' | 'wrappers' | 'laundry' | 'bed' | 'curtains', readonly [string, string]>> = {
-  mugs: ['Thank you! See? Eleven seconds. I timed it.', 'Thank you. The mugs and I have missed each other.'],
-  wrappers: ['Thank you! The bin was starting to feel left out.', 'Thank you. I heard the bin. It sounded surprised.'],
-  laundry: ["Thank you, love! I'll tell the washing machine to brace.", "Thank you. I'll be wearing gloves, but thank you."],
-  bed: ["Oh, that's lovely. That's a bed, that is.", "That's better. I'd forgotten it was rectangular."],
-  curtains: ['There we are! Look at that. Outside!', "Good. Now the neighbours can see I've got a son."],
-};
+/** The nearest thing this house has to a level-up jingle: when pleased, and when pleased but not showing it. */
+export const THANKS: readonly Readonly<Partial<Record<Physical, readonly [string, string]>>>[] = [
+  {
+    mugs: ['Thank you! See? Eleven seconds. I timed it.', 'Thank you. The mugs and I have missed each other.'],
+    wrappers: ['Thank you! The bin was starting to feel left out.', 'Thank you. I heard the bin. It sounded surprised.'],
+    laundry: ["Thank you, love! I'll tell the washing machine to brace.", "Thank you. I'll be wearing gloves, but thank you."],
+  },
+  {
+    mugs: ["Three mugs! That's the full set! I'd started on the eggcups.", "Thank you. I'll tell the cupboard the search is off."],
+    bed: ["Oh, that's lovely. That's a bed, that is.", "That's better. I'd forgotten it was rectangular."],
+    wrappers: ['Thank you! The lorry men will want to shake your hand.', 'Thank you. Just in time. They were going to take the whole room.'],
+  },
+  {
+    mugs: ["Thank you, love! I'll tell Carol when she rings. She'll need a sit-down.", "Thank you. That's one less thing for Carol to ask me about."],
+    laundry: ["Thank you! I heard the basket creak. I've gone a bit emotional.", "Thank you. I'll do it on a boil wash. With the window open."],
+    bed: ["A made bed! On a WEDNESDAY! I don't know who to ring first!", "Thank you. So it wasn't a lie. That's nice for me."],
+  },
+  {
+    wrappers: ["Thank you! That's a line off the list. I've got a special pen for it.", "Thank you. That's page two. It's double-sided, page two."],
+    curtains: ['There we are! Look at that. Outside!', "Good. Now the neighbours can see I've got a son."],
+    laundry: ["Thank you! It's gone! I'd half thought about giving it a name.", 'Thank you. I will wash it before it finds its way back.'],
+  },
+  {
+    mugs: ['Thank you! Let her count them NOW. In a cupboard. Clean.', "Thank you. That's one cupboard Janet's allowed to open."],
+    wrappers: ["Thank you, love! It's BLUE! I'd have sworn that carpet was brown!", "Thank you. I'll tell Derek we've always had a carpet."],
+    laundry: ["Thank you! The good towels are in! You did that! You and the towels!", "Thank you. The good towels are settling in. Don't visit them."],
+  },
+];
 
 /** Done before she had even asked. */
-export const PRE_EMPTED = "I was going to ask you about {thing}. It's done. …Who are you?";
+export const PRE_EMPTED: readonly string[] = [
+  "I was going to ask you about {thing}. It's done. …Who are you?",
+  "I came up about {thing}. It's done. I've got nothing. I'll just… stand here, then.",
+  "I'd put my hands on my hips about {thing}, and it's done. …What do I do with my hands now?",
+  "Next on the list was {thing}. It's done. I've never had to turn over before.",
+  "I was all set to go off like a rocket about {thing}. It's done. …I'm going to go off anyway. WELL DONE!",
+];
 
 /** Mum, to someone else entirely. Daniel only ever hears this half. */
 export const CAROL_CALL: readonly string[] = [
@@ -632,6 +730,72 @@ export const BLACK_GLASS: readonly string[] = [
   "It's you. You could do with some daylight, and a wash.",
   "It's you. You look a bit taller. It has been a long week.",
 ];
+// ----- just five more minutes ------------------------------------------------------
+
+/** The whole game, really. First he asks. Second, and it has been known to happen, he does not. */
+export const PLEA: readonly [string, string] = ['Just five more minutes!', 'Coming!'];
+
+/** What a tidy room buys, per chore, in seconds. She does not negotiate. She does arithmetic. */
+export const GRACE: readonly [none: number, one: number, two: number, all: number] = [0, 15, 25, 45];
+const SECONDS: readonly string[] = ['no', 'Fifteen', 'Twenty-five', 'Forty-five'];
+export const inWords = (chores: number): string => SECONDS[chores] ?? SECONDS[0]!;
+
+export interface Dinner {
+  /** He has done everything he was asked. She checks for a catch, and there is not one. */
+  all: string;
+  some: string;
+  /** He has not. Mum, Daniel, Mum. */
+  none: readonly [string, string, string];
+  /** When the extra has run out as well. */
+  time: string;
+  /** "Coming!" */
+  coming: string;
+  /** He said nothing at all. */
+  silence: string;
+}
+export const EXTRA: readonly Dinner[] = [
+  {
+    all: '…You did the lot, didn\'t you. Go on, then. {n} seconds. The gravy\'s shy.',
+    some: 'You did some of the tidying. You can have some of the minutes. {n} seconds.',
+    none: ['Five.', '…Minutes?', 'Four.'],
+    time: "That's time! And don't say 'one sec', I'm holding a ladle!",
+    coming: '…Coming? Just like that? …Have you got a temperature?',
+    silence: "That's all right. I'll tell your dinner you're thinking about it.",
+  },
+  {
+    all: "I can see carpet from down here. …{n} seconds. Don't get used to it.",
+    some: "Part tidy, part time. {n} seconds, and I'm doing it on the microwave.",
+    none: ['You can have five.', 'Five MINUTES?', "Five sausages. They're on the table. They're not getting any warmer."],
+    time: "DING! That was the microwave! It was also you!",
+    coming: "First time of asking! I'm putting that on the calendar. In pen.",
+    silence: "No answer. I'll put him out with the bins, then.",
+  },
+  {
+    all: 'Carol says let him, he\'s been good. Carol\'s not holding a hot dish. …{n} seconds.',
+    some: "I asked Carol. She said five minutes. She's soft. {n} seconds.",
+    none: ["Carol, he wants five more minutes. …I know. …No, I KNOW.", "Is that a yes?", "She's laughing, love. It's quite a loud laugh."],
+    time: 'Time! Carol counted it down with me! From HULL!',
+    coming: "Carol, he said 'coming'! …No, he did! …She wants to hear it for herself.",
+    silence: "I'll eat yours, then. I'll eat it DOWN THE PHONE.",
+  },
+  {
+    all: "There's nothing left on my list. I've turned it over and everything. …{n} seconds.",
+    some: "You met me halfway, so I'll meet you on the stairs. {n} seconds.",
+    none: ["That's on the list. Page nine. 'Will ask for five more minutes'.", "What's page ten?", "'Was told no'."],
+    time: "Time! You're the only thing left on here! I've got my pen out!",
+    coming: '…Oh. I had a whole speech ready. It had a second page.',
+    silence: "Silence. That's page eleven.",
+  },
+  {
+    all: "I'll show Derek the airing cupboard. {n} seconds, love. You've earned every one.",
+    some: "Janet's found something to say about the curtains. That'll be {n} seconds.",
+    none: ["Daniel. Derek Henderson has tucked his napkin in.", "…Four more minutes?", "He's looking at the quiche, love. I can't hold him."],
+    time: "TIME! Derek's started on the breadsticks! Come DOWN!",
+    coming: "There he is! That's my lad! …That's him, Janet, that's the one I mean!",
+    silence: "He's just washing his hands! He's VERY thorough! …DANIEL!",
+  },
+];
+
 /** Dinner, over the sound of a monitor sighing. */
 export const DINNER: readonly string[] = [
   "DINNER! It's on the table! It's getting a skin!",

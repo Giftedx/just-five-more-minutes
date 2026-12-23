@@ -4,6 +4,7 @@ import { button, el } from './dom';
 
 const KEYS: readonly (readonly [string, string])[] = [
   ['Mouse', 'play Mudwick; push past the edge to look round'],
+  ['Click', 'go there, and do that. Both worlds'],
   ['E', 'stand up, sit down, pick up'],
   ['W A S D', 'walk'],
   ['Right-click', 'examine absolutely anything'],

@@ -5,7 +5,8 @@
  */
 import * as THREE from 'three';
 import type { MumPose } from '../evening';
-import { smoother, turn, type Collider } from './rig';
+import type { Collider } from './path';
+import { smoother, turn } from './rig';
 import type { Mum } from './mum';
 import { CRT_AT, DOOR, type RoomWorld } from './room';
 

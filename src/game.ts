@@ -12,7 +12,7 @@ import { SESSION_LENGTH } from './director/director';
 import { NIGHTS, nightSpec, type NightSpec } from './director/nights';
 import { Evening, type Cue, type Witness } from './evening';
 import { MudwickClient } from './mmo/client/client';
-import type { DialogueView } from './mmo/client/ui';
+import { CROSS_MS, type DialogueView } from './mmo/client/ui';
 import { gearById } from './mmo/sim/gear';
 import type { SimEvent } from './mmo/sim/types';
 import {
@@ -38,6 +38,7 @@ import { Notes, type Note } from './world/notes';
 import { Pace, pixelRatio } from './world/pace';
 import { PostChain } from './world/post';
 import { Reflection } from './world/reflection';
+import { FLOOR, wayTo } from './world/path';
 import { anglesOf, EYE_STANDING, Rig, turn } from './world/rig';
 import { buildRoom, CRT_AT, DOOR, proxyBox, type Hotspot, type RoomWorld } from './world/room';
 import { Stage } from './world/stage';
@@ -54,9 +55,22 @@ export interface GameOptions {
 
 type State = 'title' | 'playing' | 'dinner' | 'report' | 'epilogue' | 'verdict';
 interface Choice { label: string; run: () => void }
+/** "Take Sock", from the far side of the room. */
+interface Errand {
+  at: THREE.Vector3;
+  reach: number;
+  run: (() => void) | null;
+  /** He keeps his eye on it, until told to look somewhere else. */
+  watch: boolean;
+  tries: number;
+  stuck: number;
+  from: { x: number; z: number };
+}
 
 const REACH_STANDING = 2.0;
 const REACH_SEATED = 1.45;
+/** How close his feet get before he bends down. */
+const ARM = 0.85;
 /** How long the internet takes. */
 const DIAL_SECONDS = 3.4;
 /** The evening starts by itself if he just sits there admiring the login screen. */
@@ -130,6 +144,10 @@ export class Game {
   private menu: { choices: Choice[]; hover: number; travel: number } | null = null;
   private target: { spot: Hotspot; distance: number } | null = null;
   private held: ItemProp | null = null;
+  /** The bit of carpet he is looking at, if he is looking at carpet. */
+  private carpet: THREE.Vector3 | null = null;
+  private errand: Errand | null = null;
+  private cross: { at: THREE.Vector3; t: number; red: boolean } | null = null;
   private mouth = 0;
   private mouthWant = 0;
   private mood: MumMood = 'warm';
@@ -380,6 +398,7 @@ export class Game {
     client.onReply = (option) => void this.talk.answer(option);
     client.onSound = (name) => sound.mudwick(name);
     client.onEvents = (events) => this.report(events);
+    rig.bounce = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1;
     rig.onStep = () => sound.step1(true);
     stage.onStep = () => sound.step1(false, this.pan(this.mum.root.position));
     stage.onDoor = (opening) => sound.door(opening);
@@ -397,6 +416,7 @@ export class Game {
       return;
     }
     rig.look(dx, dy);
+    if (this.errand && Math.abs(dx) + Math.abs(dy) > 3) this.errand.watch = false;
     if (rig.onScreen) client.movePointer(rig.gaze.cursor.x, rig.gaze.cursor.y);
   }
 
@@ -436,6 +456,7 @@ export class Game {
       return true;
     }
     if (WALK_KEYS.has(code)) {
+      this.errand = null;
       if (this.rig.seated && this.state === 'playing') this.stand();
       this.rig.keys.add(code);
       return true;
@@ -475,6 +496,7 @@ export class Game {
 
   private sit(): void {
     if (this.state !== 'playing') return;
+    this.errand = null;
     this.rig.sitDown();
     this.sound.chair(true);
     this.client.hush('afk');
@@ -492,13 +514,62 @@ export class Game {
   // ----- hands -------------------------------------------------------------------------
 
   private look(): void {
-    this.target = null;
-    if (this.rig.onScreen || this.menu) return;
+    if (this.menu) return;
+    this.target = this.carpet = null;
+    if (this.rig.onScreen) return;
     const live = [...this.spots, ...this.notes.list.map((n) => n.spot), ...this.clutter.hotspots()].filter((s) => s.id !== 'mum' || this.stage.onSet);
     this.ray.setFromCamera(new THREE.Vector2(0, 0), this.rig.camera);
-    const hit = this.ray.intersectObjects(live.map((s) => s.proxy), false)[0];
-    const spot = hit && live.find((s) => s.proxy === hit.object);
+    const hits = this.ray.intersectObjects(live.map((s) => s.proxy), false).map((hit) => ({ hit, spot: live.find((s) => s.proxy === hit.object)! }));
+    // A chair is mostly gaps. If there is something to do behind it, he means that.
+    const past = hits[0]?.spot.id === 'chair' ? hits.find(({ spot }) => this.clutter.items.some((i) => i.id === spot.id) || (this.held && this.clutter.targetFor(this.held)?.id === spot.id)) : undefined;
+    const { hit, spot } = past ?? hits[0] ?? {};
     if (hit && spot) this.target = { spot, distance: hit.distance };
+    const { origin, direction } = this.ray.ray;
+    const far = -origin.y / Math.min(-1e-3, direction.y);
+    if (hit && hit.distance < far && spot?.id !== 'rug') return;
+    const on = this.ray.ray.at(far, new THREE.Vector3());
+    if (Math.abs(on.x) < FLOOR.x && Math.abs(on.z) < FLOOR.z) this.carpet = on;
+  }
+
+  /** Click on a thing, and he goes and does it. It works in there. */
+  private go(at: THREE.Vector3, run: (() => void) | null): void {
+    this.cross = { at: at.clone(), t: 0, red: run !== null };
+    this.sound.mudwick('click');
+    this.stand();
+    this.errand = { at, reach: run ? ARM : 0.1, run, watch: run !== null, tries: 0, stuck: 1, from: { x: NaN, z: 0 } };
+  }
+
+  private walkOver(dt: number): void {
+    const { errand, rig } = this;
+    if (!errand || rig.seated || rig.sit > 0.5) return;
+    const { stand } = rig;
+    const { at, from } = errand;
+    // Mothers move. So has the way round them.
+    const moved = Math.hypot(stand.x - from.x, stand.z - from.z);
+    errand.stuck = moved > dt * 0.4 ? 0 : errand.stuck + dt;
+    from.x = stand.x;
+    from.z = stand.z;
+    if (errand.tries === 0 || (rig.way.length && errand.stuck > 0.4)) {
+      const { colliders } = this.room;
+      const way = errand.tries++ > 3 ? null : wayTo(stand, at, errand.reach, colliders) ?? (errand.run ? null : wayTo(stand, at, 0.7, colliders));
+      if (!way) {
+        rig.way = [];
+        this.errand = null;
+        this.overlay.say("I can't reach that!");
+        return;
+      }
+      errand.stuck = 0;
+      rig.way = way;
+    }
+    if (errand.watch) {
+      const a = anglesOf(rig.camera.position, at);
+      const k = ease(dt, 6);
+      stand.yaw += turn(stand.yaw, a.yaw) * k;
+      stand.pitch += (a.pitch - stand.pitch) * k;
+    }
+    if (rig.way.length) return;
+    this.errand = null;
+    errand.run?.();
   }
 
   /** What can be done to whatever is in front of him, best idea first. */
@@ -506,24 +577,33 @@ export class Game {
     const t = this.target;
     const out: Choice[] = [];
     const near = t !== null && t.distance < (this.rig.seated ? REACH_SEATED : REACH_STANDING);
+    const playing = this.state === 'playing';
     const { held } = this;
-    if (held && this.state === 'playing') {
+    /** If it is too far away, that is only a matter of walking. */
+    const offer = (label: string, run: () => void): void => {
+      const at = t!.spot.proxy.getWorldPosition(new THREE.Vector3());
+      out.push({ label, run: near ? run : () => this.go(at, run) });
+    };
+    const computer = !this.rig.seated && (t?.spot.id === 'chair' || t?.spot.id === 'monitor');
+    if (held && playing) {
       const target = t ? this.clutter.targets.find((x) => x.id === t.spot.id) : undefined;
-      if (target && near) out.push({ label: `Put ${held.name} -> ${target.name}`, run: () => this.put(target) });
-      else if (target && target.accepts === held.physical && target.id !== 'tray') out.push({ label: `Throw ${held.name} -> ${target.name}`, run: () => this.throwHeld(target) });
+      if (target && !near && target.accepts === held.physical && target.id !== 'tray') out.push({ label: `Throw ${held.name} -> ${target.name}`, run: () => this.throwHeld(target) });
+      if (target) offer(`Put ${held.name} -> ${target.name}`, () => this.put(target));
       else if (t?.spot.id === 'mum') out.push({ label: `Give ${held.name} -> Mum`, run: () => this.overlay.say('She has got her hands full with you.') });
-      if (near && !this.rig.seated && (t.spot.id === 'chair' || t.spot.id === 'monitor')) out.push({ label: 'Sit-at Computer', run: () => this.sit() });
-      out.push({ label: `${held.physical === 'mugs' ? 'Put-down' : 'Throw'} ${held.name}`, run: () => this.throwHeld(null) });
-    } else if (t && near && this.state === 'playing') {
+      if (computer) offer('Sit-at Computer', () => this.sit());
+    } else if (t && playing) {
       const { id } = t.spot;
       const item = this.clutter.items.find((i) => i.id === id);
       const tug = this.clutter.tugs.find((x) => x.id === id);
       const note = this.notes.list.find((n) => n.stuck && n.spot.id === id);
-      if (note) out.push({ label: 'Peel-off Note', run: () => this.peel(note) });
-      if (item) out.push({ label: `Take ${item.name}`, run: () => this.take(item) });
-      else if (tug) out.push({ label: tug.physical === 'bed' ? 'Straighten Duvet' : 'Open Curtain', run: () => this.tug(tug) });
-      else if ((id === 'chair' || id === 'monitor') && !this.rig.seated) out.push({ label: 'Sit-at Computer', run: () => this.sit() });
+      if (note) offer('Peel-off Note', () => this.peel(note));
+      if (item) offer(`Take ${item.name}`, () => this.take(item));
+      else if (tug) offer(tug.physical === 'bed' ? 'Straighten Duvet' : 'Open Curtain', () => this.tug(tug));
+      else if (computer) offer('Sit-at Computer', () => this.sit());
     }
+    const { carpet } = this;
+    if (carpet && playing) out.push({ label: 'Walk here', run: () => this.go(carpet, null) });
+    if (held && playing) out.push({ label: `${held.physical === 'mugs' ? 'Put-down' : 'Throw'} ${held.name}`, run: () => this.throwHeld(null) });
     if (t) out.push({ label: `Examine ${t.spot.name}`, run: () => this.examine(t.spot.examine) });
     return out;
   }
@@ -709,6 +789,8 @@ export class Game {
         break;
       case 'dinner':
         this.state = 'dinner';
+        this.errand = null;
+        this.rig.way = [];
         this.menu = null;
         this.endT = 0;
         break;
@@ -967,7 +1049,8 @@ export class Game {
       if (!rig.onScreen && this.wasOnScreen) client.letGo();
       this.wasOnScreen = rig.onScreen;
       if (this.clock) this.direct(evening.update(fast, this.witness()));
-      client.dinnerIn = SESSION_LENGTH - evening.t;
+      client.dinnerIn = evening.remaining;
+      client.overtime = evening.overtime;
     } else if (this.state === 'dinner') {
       evening.update(fast, this.witness());
       this.dinner(dt * Math.min(4, this.opts.speed));
@@ -978,6 +1061,8 @@ export class Game {
     if (this.state !== 'dinner' && this.state !== 'report') client.update(dt * 1000, !rig.seated && this.state === 'playing');
 
     this.look();
+    this.walkOver(dt);
+    if (this.cross && (this.cross.t += dt) * 1000 > CROSS_MS) this.cross = null;
     this.carry(dt);
     clutter.update(dt);
     if (this.pressing) {
@@ -1199,7 +1284,7 @@ export class Game {
           ? [['Click', 'trees, flax, goblins'], ['Right-click', 'more options']]
           : [['Space', 'look at the door'], ['F', 'homework.doc'], ['E', 'stand up']];
       } else if (!rig.seated && this.spec.night === 0 && this.sinceAct > 3 && evening.choresDone === 0) {
-        hint = [['Click', this.held ? 'put it somewhere' : 'pick up'], ['Right-click', 'examine'], ['W A S D', 'walk']];
+        hint = [['Click', this.held ? 'where it goes' : 'walk there, pick it up'], ['Right-click', 'more options'], ['W A S D', 'walk']];
       }
     } else if (this.talk.options.length && this.view && !this.onGlass) hint = null;
     return {
@@ -1207,11 +1292,20 @@ export class Game {
       action: choices[0] ? { label: choices[0].label, more: choices.length - 1 } : null,
       dialogue: this.view && !this.onGlass && this.state !== 'report' ? this.view : null,
       menu: this.menu ? { labels: this.menu.choices.map((c) => c.label), hover: this.menu.hover } : null,
-      dinnerIn: this.state === 'playing' && this.clock ? SESSION_LENGTH - evening.t : null,
+      dinnerIn: this.state === 'playing' && this.clock ? evening.remaining : null,
+      overtime: evening.overtime,
       quests: evening.list,
       hint,
       crosshair: inRoom,
+      cross: inRoom ? this.crossed() : null,
     };
+  }
+
+  /** The mark stays where he put it, even if his head does not. */
+  private crossed(): OverlayView['cross'] {
+    if (!this.cross) return null;
+    const { x, y, z } = this.tmp.copy(this.cross.at).project(this.rig.camera);
+    return z < 1 ? { x, y, k: (this.cross.t * 1000) / CROSS_MS, red: this.cross.red } : null;
   }
 
   private get ratio(): number {

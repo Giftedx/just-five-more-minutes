@@ -7,13 +7,11 @@ import * as THREE from 'three';
 import type { Crt } from './crt';
 import { GLASS_H, GLASS_W } from './crt';
 import { Gaze, LOOK_SENSITIVITY, type Angles, type GlassView, type Pixel } from './gaze';
+import { pushOut, type Collider, type Spot } from './path';
 import { SCREEN_H, SCREEN_W } from '../mmo/client/screens';
-
-export interface Collider { x0: number; x1: number; z0: number; z1: number }
 
 export const EYE_STANDING = 1.5;
 const WALK_SPEED = 2.5;
-const RADIUS = 0.2;
 const SIT_SECONDS = 1.15;
 const FOV_STAND = 68;
 const FOV_BACK = 58;
@@ -44,31 +42,6 @@ export function anglesOf(from: THREE.Vector3, to: THREE.Vector3): Angles {
   return { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
 }
 
-export function pushOut(x: number, z: number, colliders: readonly Collider[]): { x: number; z: number } {
-  for (let pass = 0; pass < 2; pass++) {
-    for (const c of colliders) {
-      const nx = Math.max(c.x0, Math.min(c.x1, x));
-      const nz = Math.max(c.z0, Math.min(c.z1, z));
-      const dx = x - nx;
-      const dz = z - nz;
-      const d = Math.hypot(dx, dz);
-      if (d >= RADIUS) continue;
-      if (d > 1e-5) {
-        x = nx + (dx / d) * RADIUS;
-        z = nz + (dz / d) * RADIUS;
-      } else {
-        const exits = [x - c.x0 + RADIUS, c.x1 - x + RADIUS, z - c.z0 + RADIUS, c.z1 - z + RADIUS];
-        const least = exits.indexOf(Math.min(...exits));
-        if (least === 0) x = c.x0 - RADIUS;
-        else if (least === 1) x = c.x1 + RADIUS;
-        else if (least === 2) z = c.z0 - RADIUS;
-        else z = c.z1 + RADIUS;
-      }
-    }
-  }
-  return { x, z };
-}
-
 export class Rig {
   readonly camera: THREE.PerspectiveCamera;
   readonly gaze = new Gaze();
@@ -86,10 +59,14 @@ export class Rig {
   /** 0..1, set by the game: tunnel vision. */
   immersion = 0;
   readonly keys = new Set<string>();
+  /** Places to walk to, in order. Any key he presses himself comes first. */
+  way: Spot[] = [];
   onStep: (() => void) | null = null;
   /** 0..1 kick of the head when he throws something. */
   private bobPhase = 0;
   private bobAmount = 0;
+  /** 0 for anybody who would rather the floor kept still. */
+  bounce = 1;
   private vx = 0;
   private vz = 0;
   private offset: Angles = { yaw: 0, pitch: 0 };
@@ -132,6 +109,7 @@ export class Rig {
       this.lean = Math.max(this.lean, 0);
     });
     this.keys.clear();
+    this.way = [];
   }
 
   standUp(): void {
@@ -272,8 +250,9 @@ export class Rig {
 
     const k = smoother(this.sit);
     const seat = this.seatEye();
-    const bob = Math.sin(this.bobPhase * 2) * 0.014 * this.bobAmount;
-    const sway = Math.sin(this.bobPhase) * 0.008 * this.bobAmount;
+    const step = this.bobAmount * this.bounce;
+    const bob = Math.sin(this.bobPhase * 2) * 0.014 * step;
+    const sway = Math.sin(this.bobPhase) * 0.008 * step;
     this.eye.set(this.stand.x + Math.cos(this.stand.yaw) * sway, EYE_STANDING + bob, this.stand.z - Math.sin(this.stand.yaw) * sway);
     const p = this.camera.position.lerpVectors(this.eye, seat, k);
     // Bodies drop into chairs before they lean forward.
@@ -300,8 +279,20 @@ export class Rig {
     const sin = Math.sin(this.stand.yaw);
     const cos = Math.cos(this.stand.yaw);
     const speed = WALK_SPEED * (this.keys.has('ShiftLeft') ? 1.35 : 1);
-    const wx = (fx * cos + fz * sin) * speed;
-    const wz = (fz * cos - fx * sin) * speed;
+    let wx = (fx * cos + fz * sin) * speed;
+    let wz = (fz * cos - fx * sin) * speed;
+    if (length > 0) this.way = [];
+    const to = this.way[0];
+    if (to) {
+      const dx = to.x - this.stand.x;
+      const dz = to.z - this.stand.z;
+      const d = Math.hypot(dx, dz);
+      // Round the corners, but stop on the spot.
+      if (d < (this.way.length > 1 ? 0.12 : 0.03)) this.way.shift();
+      const pace = Math.min(speed, this.way.length > 1 ? speed : 0.25 + d * 7) / Math.max(d, 1e-4);
+      wx = dx * pace;
+      wz = dz * pace;
+    }
     const grip = 1 - Math.exp(-dt * 13);
     this.vx += (wx - this.vx) * grip;
     this.vz += (wz - this.vz) * grip;

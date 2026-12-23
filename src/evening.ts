@@ -9,8 +9,8 @@ import { MumState, NIGHTS, type NightSpec, type PhysicalChore } from './director
 import { Conversation, type Line, type MumMood } from './dialogue/conversation';
 import { exchangeFor, noticed, openerFor, reminderFor, repliesFor, retortFor } from './dialogue/converse';
 import {
-  CAROL_CALL, DEATH_BARKS, DINNER, DOWNSTAIRS, FOUND_CARRYING, FOUND_DOING_IT, GOAL_BOUGHT, HOLD_ON_CAROL, IGNORED, LAMP_ON, MISSING,
-  MODEM_BACK, PEELED, PHONE_RINGS, PRE_EMPTED, SORRY_CAROL, STICKING, STICKING_AGAIN, STILL_CLICKING, THANKS, type Activity, type InspectionState,
+  CAROL_CALL, DEATH_BARKS, DINNER, DOWNSTAIRS, EXTRA, FOUND_CARRYING, FOUND_DOING_IT, GOAL_BOUGHT, GRACE, HOLD_ON_CAROL, IGNORED, inWords, LAMP_ON, MISSING,
+  MODEM_BACK, PEELED, PHONE_RINGS, PLEA, PRE_EMPTED, SORRY_CAROL, STICKING, STICKING_AGAIN, STILL_CLICKING, THANKS, type Activity, type InspectionState,
 } from './dialogue/script';
 import type { MudwickSim } from './mmo/sim/sim';
 import type { GearId, WorldEventKind } from './mmo/sim/types';
@@ -66,6 +66,8 @@ const NOTE_REST = 11;
 /** Nobody hears "Dinner" through this much goblin. */
 const OBLIVIOUS = 0.45;
 const LAMP_AT = 210;
+/** Seconds to answer "DINNER!", which is more than anybody else in the country gets. */
+const PLEA_TIME = 10;
 
 export interface EveningOpts {
   spec: NightSpec;
@@ -123,6 +125,13 @@ export class Evening {
   private eventsStarted = 0;
   private lampOn = false;
   private inDanger = false;
+  /**
+   * After "DINNER!": waiting for an answer, hearing the verdict, or living
+   * on borrowed time. The timetable has finished by now; this is all hers.
+   */
+  private extra: { phase: 'asked' | 'told' | 'granted'; left: number } | null = null;
+  private over = false;
+  private dinner: SessionData['dinner'];
   private inspectionFailed = false;
   private readonly facts = { technicallyTrue: false, evidenceBased: false, archivist: false, modemScream: false, oldestTrick: false };
 
@@ -152,11 +161,22 @@ export class Evening {
   }
 
   get ended(): boolean {
-    return this.director.ended;
+    return this.over;
+  }
+
+  /** Seconds he has got left up here. */
+  get remaining(): number {
+    return SESSION_LENGTH - this.t + (this.extra?.phase === 'granted' ? this.extra.left : 0);
+  }
+
+  /** He asked, and she said yes. */
+  get overtime(): boolean {
+    return this.extra?.phase === 'granted';
   }
 
   /** Share of the answering time left, or null if nobody is waiting. */
   get patience(): number | null {
+    if (this.extra?.phase === 'asked') return this.talk.options.length ? Math.max(0, this.extra.left / PLEA_TIME) : null;
     const p = this.director.activePrompt;
     return p && this.talk.options.length ? Math.max(0, 1 - (this.t - p.openedAt) / PROMPT_DURATION) : null;
   }
@@ -188,7 +208,7 @@ export class Evening {
 
   noteDeath(): void {
     this.lastDeath = this.t;
-    const line = DEATH_BARKS[this.deathBarks];
+    const line = DEATH_BARKS[this.spec.night]![this.deathBarks];
     if (line && this.bark(`death${this.deathBarks}`, line, 'amused')) this.deathBarks++;
   }
 
@@ -199,7 +219,7 @@ export class Evening {
   /** He took it down. She has ears. */
   notePeeled(): void {
     const i = this.peeled++;
-    if (i < 2) this.bark(`peel${i}`, PEELED[i as 0 | 1]);
+    if (i < 2) this.bark(`peel${i}`, PEELED[this.spec.night]![i as 0 | 1]);
   }
 
   pickUp(id: string): void {
@@ -224,7 +244,7 @@ export class Evening {
         if (this.seen.inCombat || this.seen.hp <= 4) this.inDanger = true;
         this.cues.push({ type: 'choreDone', chore: e.chore });
         const dry = this.mum.tier >= 2;
-        const line: Line = { who: 'mum', text: THANKS[this.defs[e.chore].physical][dry ? 1 : 0], mood: dry ? 'dry' : 'warm' };
+        const line: Line = { who: 'mum', text: THANKS[this.spec.night]![this.defs[e.chore].physical]![dry ? 1 : 0], mood: dry ? 'dry' : 'warm' };
         if (this.director.activePrompt?.lineId === e.chore) {
           // Done while she was still asking. That is an answer.
           this.director.waive();
@@ -241,7 +261,8 @@ export class Evening {
     this.seen = seen;
     if (!this.ended) {
       for (const e of this.director.update(dt)) this.direct(e);
-      if (!this.ended) this.beats(dt);
+      if (this.extra) this.borrowed(dt);
+      else if (!this.ended) this.beats(dt);
     }
     this.talk.update(dt);
     if (this.mumAt !== 'gone' && this.phone !== 'talking' && !this.noting && this.talk.idle && !this.talk.asking) {
@@ -283,11 +304,62 @@ export class Evening {
         if (e.result === 'ignored') this.shrug(e.lineId);
         break;
       case 'sessionEnd':
-        this.talk.start([{ who: 'mum', text: DINNER[this.spec.night]!, mood: 'warm', offstage: true, hold: 2.4 }]);
         if (this.mumAt !== 'gone') this.send('gone', 'crossed');
-        this.cues.push({ type: 'dinner' });
+        this.call();
         break;
     }
+  }
+
+  /** What the whole evening has been leading up to. */
+  private call(): void {
+    const line = this.shout(DINNER[this.spec.night]!, 'warm');
+    // On his feet already. There is nothing to negotiate about.
+    if (this.seen.activity === 'away') {
+      this.serve(line);
+      return;
+    }
+    this.extra = { phase: 'asked', left: PLEA_TIME };
+    this.talk.start([line], { options: PLEA, onAnswer: (option) => this.plead(option) });
+  }
+
+  private shout(text: string, mood: MumMood): Line {
+    return { who: 'mum', text, mood, offstage: true, hold: 2.4 };
+  }
+
+  private plead(option: number): void {
+    const lines = EXTRA[this.spec.night]!;
+    const said: Line = { who: 'daniel', text: PLEA[option === 1 ? 0 : 1], hold: 0.7 };
+    if (option !== 1) {
+      this.dinner = 'coming';
+      this.serve(said, this.shout(lines.coming, 'shocked'));
+      return;
+    }
+    const chores = this.choresDone;
+    const seconds = GRACE[chores] ?? 0;
+    this.dinner = seconds ? 'granted' : 'refused';
+    // Being told no takes about five seconds, and he gets to keep those.
+    this.extra = seconds ? { phase: 'granted', left: seconds } : { phase: 'told', left: Infinity };
+    if (seconds) this.talk.start([said, this.shout((chores === CHORES.length ? lines.all : lines.some).replace('{n}', inWords(chores)), 'amused')]);
+    else this.talk.start([said, ...lines.none.map((text, i): Line => (i === 1 ? { who: 'daniel', text, hold: 0.8 } : this.shout(text, 'dry')))]);
+  }
+
+  /** Time nobody had planned for. She is counting it, though. */
+  private borrowed(dt: number): void {
+    const { extra } = this;
+    if (!extra) return;
+    this.payThanks();
+    extra.left -= dt;
+    if (extra.phase === 'told' ? !this.talk.idle : extra.left > 0) return;
+    const { silence, time } = EXTRA[this.spec.night]!;
+    if (extra.phase === 'told') this.serve();
+    else this.serve(this.shout(extra.phase === 'asked' ? silence : time, 'warm'));
+  }
+
+  private serve(...lines: Line[]): void {
+    this.extra = null;
+    this.over = true;
+    this.talk.start(lines);
+    this.cues.push({ type: 'dinner' });
   }
 
   private ask(lineId: LineId): void {
@@ -309,13 +381,13 @@ export class Evening {
       if (done >= total) {
         this.director.waive();
         this.barked.add(`thanks-${lineId}`);
-        this.talk.start([...lines, { who: 'mum', text: PRE_EMPTED.replace('{thing}', label), mood: 'shocked' }]);
+        this.talk.start([...lines, { who: 'mum', text: PRE_EMPTED[night]!.replace('{thing}', label), mood: 'shocked' }]);
         return;
       }
       if (this.seen.held === this.defs[lineId].physical && !this.spotted.has('found')) {
         this.spotted.add('found');
         this.director.waive();
-        this.talk.start([...lines, { who: 'mum', text: FOUND_DOING_IT.replace('{thing}', label), mood: 'warm' }]);
+        this.talk.start([...lines, { who: 'mum', text: FOUND_DOING_IT[night]!.replace('{thing}', label), mood: 'warm' }]);
         return;
       }
     }
@@ -323,7 +395,7 @@ export class Evening {
       this.spotted.add('found');
       const { held } = this.seen;
       const slot = CHORES.find((c) => this.defs[c].physical === held);
-      if (slot) say(FOUND_CARRYING.replace('{thing}', this.spec.slots[slot].label), { mood: 'shocked', hold: 1 });
+      if (slot) say(FOUND_CARRYING[night]!.replace('{thing}', this.spec.slots[slot].label), { mood: 'shocked', hold: 1 });
     }
     if (lineId !== 'inspect' && this.seen.immersion > OBLIVIOUS && this.seen.activity !== 'away') {
       say(exchangeFor(night, lineId).heard, { muffled: true, hold: 0.55 });
@@ -348,7 +420,7 @@ export class Evening {
       const { activity } = this.seen;
       const chore = lineId === 'intro' || lineId === 'warn' ? null : lineId;
       const { held, hp, gold } = this.seen;
-      const sight = noticed(option, {
+      const sight = noticed(night, option, {
         asked: chore && this.defs[chore].physical, held, hp, gold, activity, sinceDeath: this.t - this.lastDeath,
         ...(chore ? this.tracker.progress(chore) : { done: 0, total: 0 }),
       }, this.spotted);
@@ -403,9 +475,14 @@ export class Evening {
     return true;
   }
 
+  private payThanks(): void {
+    const { owed } = this;
+    if (owed && (this.t > owed.until || this.bark(owed.id, owed.line.text, owed.line.mood) || this.barked.has(owed.id))) this.owed = null;
+  }
+
   private beats(dt: number): void {
     const { t, spec, seen } = this;
-    if (this.owed && (t > this.owed.until || this.bark(this.owed.id, this.owed.line.text, this.owed.line.mood) || this.barked.has(this.owed.id))) this.owed = null;
+    this.payThanks();
     const next = spec.beats.worldEvents[this.eventsStarted];
     if (next && t >= next.at) {
       this.eventsStarted++;
@@ -549,7 +626,7 @@ export class Evening {
       prompts: this.director.prompts.map((p) => ({ lineId: p.lineId, result: p.result === 'answered' ? 'answered' : 'ignored', option: p.option })),
       chores: CHORES.map((c) => ({ ...this.director.chores[c] })),
       choreCompletedInDanger: this.inDanger, inspectionFailed: this.inspectionFailed,
-      doubleBereavement: stats.doubleBereavement, shrimpBurnt3: stats.shrimpBurnt3, ...this.facts,
+      doubleBereavement: stats.doubleBereavement, shrimpBurnt3: stats.shrimpBurnt3, dinner: this.dinner, ...this.facts,
     };
   }
 }

@@ -3,7 +3,9 @@ import { Evening, type Cue, type EveningOpts, type Witness } from './evening';
 import { nightSpec } from './director/nights';
 import { SESSION_LENGTH, type ChoreId } from './director/director';
 import { MudwickSim } from './mmo/sim/sim';
+import { EXTRA, GRACE, THANKS } from './dialogue/script';
 import { computeScore } from './score/score';
+import { subjects } from './score/remarks';
 
 const playing: Witness = { activity: 'combat', inCombat: true, immersion: 0, hp: 10, deaths: 0, gold: 200, held: null };
 
@@ -89,7 +91,7 @@ describe('Evening', () => {
       if (x.talk.options.length) x.answer(1);
       if (x.t > 55 && !x.tracker.isCompleted('mugs')) doChore(x, 'mugs');
     });
-    expect(after.said.some((s) => s.text.startsWith('Thank you'))).toBe(true);
+    expect(after.said.some((s) => s.text === THANKS[1]!.mugs![0])).toBe(true);
   });
 
   it('gets less patient about things nobody has started', () => {
@@ -168,12 +170,92 @@ describe('Evening', () => {
       const { cues, said } = live(e, SESSION_LENGTH + 1, (x) => { if (manners === 'answers' && x.talk.options.length) x.answer(3); });
       expect(e.ended).toBe(true);
       expect(cues.at(-1)!.cue.type).toBe('dinner');
-      expect(said.at(-1)!.text).toContain('DINNER');
+      expect(said.at(-2)!.text).toContain('DINNER');
+      expect(said.at(-1)!.text).toBe(EXTRA[night]!.silence);
       expect(said.length).toBeGreaterThan(10);
       expect(cues.filter((c) => c.cue.type === 'worldEvent')).toHaveLength(e.spec.beats.worldEvents.length);
       const score = computeScore(e.sessionData(new MudwickSim(night)));
       expect(score.total).toBeGreaterThanOrEqual(0);
       expect(e.director.prompts.every((p) => p.result !== 'open')).toBe(true);
+    }
+  });
+
+  describe('just five more minutes', () => {
+    /** Does the first `chores` things he is asked, then says one thing at the end. */
+    const plead = (night: number, chores: number, option: number, standing = false) => {
+      const e = evening(night);
+      let over = 0;
+      let asked = Infinity;
+      const { cues, said } = live(e, SESSION_LENGTH + 90, (x) => {
+        if (x.t >= SESSION_LENGTH) {
+          over += 0.1;
+          if (x.talk.options.length === 2 && asked === Infinity) {
+            asked = over;
+            x.answer(option);
+          }
+        } else {
+          if (x.talk.options.length) x.answer(2);
+          for (const c of (['mugs', 'wrappers', 'laundry'] as const).slice(0, chores)) if (x.tracker.isRequested(c) && !x.tracker.isCompleted(c)) doChore(x, c);
+        }
+        return { ...playing, activity: standing && x.t > SESSION_LENGTH - 5 ? 'away' : 'combat' };
+      });
+      expect(e.ended).toBe(true);
+      expect(cues.filter((c) => c.cue.type === 'dinner')).toHaveLength(1);
+      for (let i = 0; i < 80; i++) e.update(0.1, playing);
+      const lines = said.slice(said.findIndex((l) => l.text.includes('DINNER')) + 1).map((l) => l.text);
+      return { e, lines, borrowed: over - asked, fact: e.sessionData(new MudwickSim(1)).dinner };
+    };
+
+    it('is a transaction: a tidy room is worth forty-five seconds, and she is counting', () => {
+      for (let night = 0; night < 5; night++) for (const chores of [1, 2, 3]) {
+        const { lines, borrowed, fact } = plead(night, chores, 1);
+        expect(borrowed).toBeCloseTo(GRACE[chores]!, 0);
+        expect(lines[0]).toBe('Just five more minutes!');
+        expect(lines[1]).toContain(['', 'Fifteen', 'Twenty-five', 'Forty-five'][chores]);
+        expect(lines.at(-1)).toBe(EXTRA[night]!.time);
+        expect(fact).toBe('granted');
+      }
+    });
+
+    it('is otherwise a matter of units', () => {
+      const { lines, borrowed, fact } = plead(0, 0, 1);
+      expect(lines).toEqual(['Just five more minutes!', 'Five.', '…Minutes?', 'Four.']);
+      expect(borrowed).toBeGreaterThan(3);
+      expect(borrowed).toBeLessThan(12);
+      expect(fact).toBe('refused');
+    });
+
+    it('need not come up', () => {
+      const { lines, fact } = plead(1, 3, 2);
+      expect(lines).toEqual(['Coming!', EXTRA[1]!.coming]);
+      expect(fact).toBe('coming');
+      const up = plead(1, 3, 1, true);
+      expect(up.lines).toEqual([]);
+      expect(up.fact).toBeUndefined();
+    });
+
+    it('tells him how long he has got', () => {
+      const e = evening(0, { startAt: 295 });
+      live(e, 299);
+      expect(e.remaining).toBeCloseTo(1, 0);
+      expect(e.overtime).toBe(false);
+    });
+  });
+
+  it('is never the same week twice in one week', () => {
+    // Four kinds of boy, Monday to Friday, saying the same thing every single time.
+    for (const [option, chores] of [[1, 3], [1, 0], [2, 3], [3, 1], [4, 2]] as const) {
+      const week: string[] = [];
+      for (let night = 0; night < 5; night++) {
+        const e = evening(night, { lieDebt: night * 3 });
+        const { said } = live(e, SESSION_LENGTH + 90, (x) => {
+          if (x.talk.options.length) x.answer(Math.min(option, x.talk.options.length));
+          for (const c of (['mugs', 'wrappers', 'laundry'] as const).slice(0, chores)) if (x.tracker.isRequested(c) && !x.tracker.isCompleted(c)) doChore(x, c);
+        });
+        week.push(...said.filter((l) => l.who === 'mum' && l.text.length > 30).map((l) => l.text));
+        week.push(...subjects(computeScore(e.sessionData(new MudwickSim(night))), night).map((r) => r.remark));
+      }
+      expect(week.filter((l, i) => week.indexOf(l) !== i), `option ${option}, ${chores} chores`).toEqual([]);
     }
   });
 

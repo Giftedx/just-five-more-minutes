@@ -90,6 +90,22 @@ export function progressBar(ctx: Ctx, r: Rect, f: number, color = '#d8a020'): vo
   ctx.fillRect(r.x + 1, r.y + 1, w, 1);
 }
 
+/** How long a click stays clicked. */
+export const CROSS_MS = 400;
+/** Yellow for going somewhere, red for doing something when he gets there. `k` runs 0..1. */
+export function drawCross(ctx: Ctx, x: number, y: number, k: number, red: boolean): void {
+  const r = 6 * (1 - k) + 1;
+  ctx.strokeStyle = red ? '#ff3a2a' : '#ffe93a';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x - r, y - r);
+  ctx.lineTo(x + r, y + r);
+  ctx.moveTo(x + r, y - r);
+  ctx.lineTo(x - r, y + r);
+  ctx.stroke();
+  ctx.lineWidth = 1;
+}
+
 // ----- Choose Option -----------------------------------------------------------
 
 /** Where a right-click menu goes: under the cursor, but not off the edge. */

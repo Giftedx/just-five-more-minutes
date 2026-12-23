@@ -17,7 +17,7 @@ import { drawText, LINE_HEIGHT, textWidth, wrapText } from './font';
 import { Crowd, type Gossip } from './people';
 import { drawDisconnected, drawHomework, drawLogin, LOGIN_BUTTON, SCREEN_H, SCREEN_W } from './screens';
 import {
-  bevel, button, C, dialogueOptionAt, drawDialogue, drawOptionMenu, inside, optionMenuRect, parchmentPanel, progressBar,
+  bevel, button, C, CROSS_MS, dialogueOptionAt, drawCross, drawDialogue, drawOptionMenu, inside, optionMenuRect, parchmentPanel, progressBar,
   stonePanel, type DialogueView, type Rect,
 } from './ui';
 
@@ -120,6 +120,8 @@ export class MudwickClient {
   mumQuests: readonly MumQuest[] = [];
   /** Seconds to dinner. */
   dinnerIn = 300;
+  /** She said yes. */
+  overtime = false;
   /** Cursor in canvas pixels; null when nobody is holding the mouse. */
   pointer: { x: number; y: number } | null = null;
   paused = false;
@@ -701,19 +703,10 @@ export class MudwickClient {
     const { ctx } = this;
     const m = this.marker;
     if (m) {
-      const k = (this.now - m.at) / 400;
+      const k = (this.now - m.at) / CROSS_MS;
       if (k >= 1) this.marker = null;
       else {
-        const r = 6 * (1 - k) + 1;
-        ctx.strokeStyle = m.red ? '#ff3a2a' : '#ffe93a';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(m.x - VIEW.x - r, m.y - VIEW.y - r);
-        ctx.lineTo(m.x - VIEW.x + r, m.y - VIEW.y + r);
-        ctx.moveTo(m.x - VIEW.x + r, m.y - VIEW.y - r);
-        ctx.lineTo(m.x - VIEW.x - r, m.y - VIEW.y + r);
-        ctx.stroke();
-        ctx.lineWidth = 1;
+        drawCross(ctx, m.x - VIEW.x, m.y - VIEW.y, k, m.red);
       }
     }
     const p = this.pointer;
@@ -896,7 +889,7 @@ export class MudwickClient {
     const m = Math.floor(Math.max(0, this.dinnerIn) / 60);
     const s = Math.floor(Math.max(0, this.dinnerIn) % 60);
     const urgent = this.dinnerIn < 60;
-    drawText(ctx, 'Dinner', box.x + 5, box.y + 28, { color: '#d8c8a0' });
+    drawText(ctx, this.overtime ? 'Extra time' : 'Dinner', box.x + 5, box.y + 28, { color: '#d8c8a0' });
     drawText(ctx, `${m}:${String(s).padStart(2, '0')}`, box.x + box.w - 5, box.y + 28, { align: 'right', color: urgent && Math.floor(this.now / 400) % 2 ? C.red : C.yellow });
     const quests = this.mumQuests;
     const q = quests.length ? quests[Math.floor(this.now / 2400) % quests.length]! : null;

@@ -5,10 +5,10 @@
 import * as THREE from 'three';
 import type { ExamineId } from '../dialogue/examine';
 import { ball, box, capsule, cylinder, Kit, lathe, mat, tube, type Vec3 } from './kit';
-import type { Collider } from './rig';
+import { FLOOR, type Collider } from './path';
 import * as tex from './textures';
 
-export const ROOM = { x: 2.5, z: 2, h: 2.42 } as const;
+export const ROOM = { ...FLOOR, h: 2.42 } as const;
 export const DOOR = { x: -0.8, z: 2, w: 0.82, h: 2.02 } as const;
 export const DESK_TOP = 0.76;
 export const CRT_AT: Vec3 = [0.9, 1.045, -1.5];

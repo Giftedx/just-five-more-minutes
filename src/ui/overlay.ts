@@ -5,7 +5,7 @@
 import { icon, makeCanvas, type IconId } from '../mmo/client/art';
 import { drawActionLabel, type MumQuest } from '../mmo/client/client';
 import { drawText, textWidth, wrapText } from '../mmo/client/font';
-import { C, DIALOGUE_H, drawDialogue, drawOptionMenu, optionMenuRect, type DialogueView } from '../mmo/client/ui';
+import { C, DIALOGUE_H, drawCross, drawDialogue, drawOptionMenu, optionMenuRect, type DialogueView } from '../mmo/client/ui';
 
 export interface RoomMenu { labels: readonly string[]; hover: number }
 
@@ -17,9 +17,13 @@ export interface OverlayView {
   dialogue: DialogueView | null;
   menu: RoomMenu | null;
   dinnerIn: number | null;
+  /** Dinner is ready. This is the bit after that. */
+  overtime: boolean;
   quests: readonly MumQuest[];
   hint: readonly (readonly [key: string, what: string])[] | null;
   crosshair: boolean;
+  /** Where he clicked, -1..1 each way, and how long ago out of 1. */
+  cross: { x: number; y: number; k: number; red: boolean } | null;
 }
 
 interface Drop { icon: IconId | null; text: string; at: number; color: string }
@@ -89,6 +93,8 @@ export class Overlay {
     const cx = Math.floor(w / 2);
     const cy = Math.floor(h / 2);
     if (view.inRoom) {
+      const x = view.cross;
+      if (x) drawCross(ctx, Math.round((x.x * 0.5 + 0.5) * w), Math.round((0.5 - x.y * 0.5) * h), x.k, x.red);
       if (view.crosshair && !view.menu) {
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
         ctx.fillRect(cx - 2, cy - 2, 4, 4);
@@ -98,7 +104,7 @@ export class Overlay {
       if (view.action && !view.menu) {
         drawActionLabel(ctx, view.action.label, view.action.more > 0 ? ` / ${view.action.more} more option${view.action.more === 1 ? '' : 's'}` : '', 8, 8);
       }
-      if (view.dinnerIn !== null) this.drawList(view.dinnerIn, view.quests);
+      if (view.dinnerIn !== null) this.drawList(view.overtime ? 'Extra' : 'Dinner', view.dinnerIn, view.quests);
     }
     if (view.menu) {
       const r = optionMenuRect(view.menu.labels, 'Choose Option', cx, cy + 6, w, h);
@@ -122,11 +128,11 @@ export class Overlay {
     this.drawHint(dt, view.dialogue ? null : view.hint, cx, h - 3);
   }
 
-  private drawList(dinnerIn: number, quests: readonly MumQuest[]): void {
+  private drawList(label: string, dinnerIn: number, quests: readonly MumQuest[]): void {
     const { ctx, w } = this;
     const x = w - 8;
     const s = Math.max(0, Math.ceil(dinnerIn));
-    drawText(ctx, `Dinner ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, x, 8, { align: 'right', color: s <= 60 ? (Math.floor(this.now * 2) % 2 ? C.red : C.orange) : C.orange });
+    drawText(ctx, `${label} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, x, 8, { align: 'right', color: s <= 60 ? (Math.floor(this.now * 2) % 2 ? C.red : C.orange) : C.orange });
     quests.forEach((q, i) => drawText(ctx, `${q.label} ${q.done}/${q.total}`, x, 21 + i * 11, { align: 'right', color: q.done > 0 ? C.yellow : C.red }));
   }
 

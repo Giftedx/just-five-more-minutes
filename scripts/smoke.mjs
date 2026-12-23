@@ -1,11 +1,28 @@
 /** Does it start, does it look at you, does it let you out of the chair. */
 import assert from 'node:assert/strict';
+import { availableParallelism } from 'node:os';
 import { launch, open, read, sitDown, until } from './browser.mjs';
 
 const browser = await launch();
 let passed = 0;
 
-async function scenario(name, params, options, run) {
+/** Every page here draws a bedroom on the processor. More than a few at once and none of them gets to finish. */
+let lanes = Math.max(2, Math.min(4, availableParallelism()));
+const queue = [];
+
+async function scenario(...args) {
+  if (lanes > 0) lanes--;
+  else await new Promise((go) => queue.push(go));
+  try {
+    await play(...args);
+  } finally {
+    const next = queue.shift();
+    if (next) next();
+    else lanes++;
+  }
+}
+
+async function play(name, params, options, run) {
   const { page, context, problems } = await open(browser, params, { context: options });
   try {
     await run(page);
@@ -127,6 +144,49 @@ try {
       assert.equal(await read(page, (g) => g.menu), null);
     }),
 
+    scenario('click on it, and he goes', { skipTitle: 1, seed: 7, t: 100 }, {}, async (page) => {
+      await until(page, 'the game', (g) => g?.rig.onScreen);
+      await watchCamera(page);
+      await page.keyboard.press('e');
+      await until(page, 'him to stand', (g) => g.rig.sit === 0);
+      const click = async (what, label) => {
+        await read(page, (g, id) => g.rig.lookAt([...g.spots, ...g.clutter.hotspots()].find((s) => s.id === id).proxy.getWorldPosition(g.door.clone())), what);
+        await until(page, label, (g, label) => g.choices()[0]?.label === label, label);
+        await page.mouse.down();
+        await page.mouse.up();
+      };
+      const from = await read(page, (g) => ({ ...g.rig.stand }));
+      await click('laundry-0', 'Take Hoodie');
+      assert.equal(await read(page, (g) => g.held), null, 'his arms are not that long');
+      await until(page, 'him to go and get it', (g) => g.held?.id === 'laundry-0');
+      const to = await read(page, (g) => ({ ...g.rig.stand }));
+      assert.ok(Math.hypot(to.x - from.x, to.z - from.z) > 0.5, JSON.stringify([from, to]));
+      // Halfway there, he thinks better of it.
+      await read(page, (g) => {
+        g.throwHeld(null);
+        g.rig.lookAt(g.door.clone().set(-1, 0, 1.2));
+      });
+      await until(page, 'that bit of carpet', (g) => g.carpet && Math.hypot(g.carpet.x + 1, g.carpet.z - 1.2) < 0.05);
+      await read(page, (g) => g.choices().find((c) => c.label === 'Walk here').run());
+      await until(page, 'him to be over there', (g) => !g.errand && Math.hypot(g.rig.stand.x + 1, g.rig.stand.z - 1.2) < 0.15);
+      await click('monitor', 'Sit-at Computer');
+      await until(page, 'him to set off', (g) => g.rig.way.length > 0);
+      await page.keyboard.press('s');
+      await until(page, 'him to stop', (g) => !g.errand && !g.rig.way.length && !g.rig.seated);
+      await click('monitor', 'Sit-at Computer');
+      await until(page, 'him to be back where he belongs', (g) => g.rig.seated && g.rig.onScreen && g.rig.sit === 1);
+      const watch = await page.evaluate(() => window.__watch);
+      assert.ok(watch.step < 6, `he walks there: ${JSON.stringify(watch)}`);
+    }),
+
+    scenario('just five more minutes', { skipTitle: 1, seed: 7, t: 298 }, {}, async (page) => {
+      await until(page, 'the game', (g) => g?.rig.onScreen);
+      await skip(page, 'dinner', (g) => g.evening.talk.options[0] === 'Just five more minutes!');
+      await page.keyboard.press('1');
+      await until(page, 'a counter-offer', () => /Five\./.test(document.querySelector('.live').textContent));
+      await skip(page, 'dinner, again', (g) => g.state === 'dinner');
+    }),
+
     scenario('a career file that has been sat on', {}, {
       storageState: { cookies: [], origins: [{ origin: new URL(process.env.SMOKE_URL ?? 'http://127.0.0.1:4173/').origin, localStorage: [{ name: 'j5mm-career-v1', value: '{"version":1,"week":' }, { name: 'j5mm-volume', value: 'loud' }] }] },
     }, async (page) => {
@@ -178,7 +238,7 @@ try {
       await skip(page, 'her to reach the doorway', (g) => g.stage.arrived);
       const door = await glass();
       assert.deepEqual(door.met, alone.met, 'the graphics card has already met Mum');
-      assert.ok(alone.draws < 60, `an empty bedroom is cheap: ${alone.draws} draw calls`);
+      assert.ok(alone.draws < 45 && door.draws < 90, `the bedroom is cheap, and so is Mum: ${alone.draws}, then ${door.draws} draw calls`);
       assert.ok(door.mum > 300 && door.ghost > alone.ghost + 0.2, `she shows up in the glass: ${JSON.stringify([alone, door])}`);
       await skip(page, 'the screen to go', (g) => g.state === 'dinner' && g.power === 0);
       const off = await glass();

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Conversation, type Line } from './conversation';
 import { epilogueScript, exchangeFor, noticed, reminderFor, repliesFor, retortFor, type Scene } from './converse';
-import { BLACK_GLASS, CAROL_CALL, HOMEWORK_LINES, IN_HAND, INSPECTION_AGAIN, INSPECTION_RETORTS, MISSING, NOT_COMBAT, NOTES, NOTICED, PEELED, SCRIPT, STICKING, STICKING_AGAIN } from './script';
+import { AGAIN, BLACK_GLASS, CAROL_CALL, DEATH_BARKS, EXTRA, FOUND_CARRYING, FOUND_DOING_IT, HOMEWORK_LINES, IN_HAND, INSPECTION_AGAIN, INSPECTION_RETORTS, LIE_REMINDER, MISSING, NOT_COMBAT, NOTES, NOTICED, PEELED, PLEA, PRE_EMPTED, SCRIPT, STICKING, STICKING_AGAIN, THANKS } from './script';
 import type { LineId } from '../director/director';
 
 const run = (c: Conversation, seconds: number): void => {
@@ -119,12 +119,20 @@ describe('the script', () => {
     for (const text of CAROL_CALL) expect(text.length).toBeLessThan(125);
   });
 
+  it('keeps the title for the moment it is for', () => {
+    expect(SCRIPT.flatMap((n) => lines.flatMap((l) => n[l].replies.map((r) => r.say)))).not.toContain(PLEA[0]);
+  });
+
   it('looks at the screen before believing him', () => {
     expect(retortFor(0, 'intro', 2, { activity: 'pick', uses: 1 })).toBe("You're picking flowers, love.");
     expect(retortFor(3, 'mugs', 2, { activity: 'pick', uses: 2, caught: true })).toBe('More flowers. Vicious, are they?');
-    expect(retortFor(1, 'warn', 2, { activity: 'pick', uses: 3, caught: true })).toContain('3 wars');
+    expect(retortFor(1, 'warn', 2, { activity: 'pick', uses: 3, caught: true })).toBe(AGAIN[1]![1]);
     expect(retortFor(0, 'intro', 2, { activity: 'combat', uses: 1 })).toContain('green one');
-    expect(retortFor(0, 'warn', 1, { activity: 'combat', uses: 3 })).toContain('sec number 3');
+    expect(retortFor(0, 'warn', 1, { activity: 'combat', uses: 3 })).toBe(AGAIN[0]![0]);
+  });
+
+  it('mentions the third time once, not every time after', () => {
+    expect(retortFor(2, 'warn', 1, { activity: 'combat', uses: 4 })).toBe(SCRIPT[2]!.warn.replies[0].mum);
   });
 
   it('keeps a running total of the secs', () => {
@@ -134,11 +142,12 @@ describe('the script', () => {
   });
 
   it('fits everything else in the box too, and on the Post-it', () => {
-    const spoken = [...STICKING.flat(), ...STICKING_AGAIN, ...PEELED, ...Object.values(NOTICED), ...Object.values(IN_HAND), ...Object.values(MISSING), ...BLACK_GLASS,
+    const spoken = [...STICKING.flat(), ...STICKING_AGAIN, ...PEELED.flat(), ...Object.values(NOTICED).flat(), ...AGAIN.flat(), ...LIE_REMINDER.slice(1), ...DEATH_BARKS.flat(),
+      ...PRE_EMPTED, ...FOUND_CARRYING, ...FOUND_DOING_IT, ...THANKS.flatMap((n) => Object.values(n).flat()), ...EXTRA.flatMap((n) => Object.values(n).flat() as string[]), ...Object.values(IN_HAND), ...Object.values(MISSING), ...BLACK_GLASS,
       ...Object.values(NOT_COMBAT).flat(2), ...[INSPECTION_RETORTS, INSPECTION_AGAIN].flatMap((t) => Object.values(t).flat())];
     for (const text of spoken) expect(text.length, text).toBeLessThan(125);
     expect(new Set(spoken).size).toBe(spoken.length);
-    for (const list of [STICKING, STICKING_AGAIN, BLACK_GLASS]) expect(list).toHaveLength(5);
+    for (const list of [STICKING, STICKING_AGAIN, BLACK_GLASS, AGAIN, LIE_REMINDER, DEATH_BARKS, PEELED, THANKS, PRE_EMPTED, FOUND_CARRYING, FOUND_DOING_IT, EXTRA]) expect(list).toHaveLength(5);
     for (const note of Object.values(NOTES)) {
       expect(note).toHaveLength(3);
       for (const line of note) expect(line.length, line).toBeLessThan(24);
@@ -149,18 +158,18 @@ describe('the script', () => {
   it('uses her eyes, once each', () => {
     const scene: Scene = { asked: 'mugs', held: null, done: 0, total: 3, activity: 'combat', hp: 10, gold: 200, sinceDeath: Infinity };
     const none = new Set<string>();
-    for (let option = 1; option <= 4; option++) expect(noticed(option, scene, none)).toBeNull();
-    expect(noticed(1, { ...scene, held: 'mugs' }, none)?.text).toBe(IN_HAND.mugs);
-    expect(noticed(4, { ...scene, held: 'mugs' }, none)?.id).toBe('carrying');
-    expect(noticed(4, { ...scene, held: 'wrappers' }, none)).toBeNull();
-    expect(noticed(1, { ...scene, done: 2 }, none)?.text).toContain("There were 3. Now there's 1.");
-    expect(noticed(2, { ...scene, hp: 2 }, none)?.id).toBe('losing');
-    expect(noticed(2, { ...scene, hp: 2, sinceDeath: 4 }, none)?.id).toBe('dead');
-    expect(noticed(2, { ...scene, hp: 2, sinceDeath: 4 }, new Set(['dead', 'losing']))).toBeNull();
-    expect(noticed(3, { ...scene, gold: 1250 }, none)?.text).toContain('1,250 gold');
-    expect(noticed(3, { ...scene, gold: 4 }, none)?.id).toBe('poor');
+    for (let option = 1; option <= 4; option++) expect(noticed(0, option, scene, none)).toBeNull();
+    expect(noticed(0, 1, { ...scene, held: 'mugs' }, none)?.text).toBe(IN_HAND.mugs);
+    expect(noticed(0, 4, { ...scene, held: 'mugs' }, none)?.id).toBe('carrying');
+    expect(noticed(0, 4, { ...scene, held: 'wrappers' }, none)).toBeNull();
+    expect(noticed(0, 1, { ...scene, done: 2 }, none)?.text).toContain("There were 3. Now there's 1.");
+    expect(noticed(0, 2, { ...scene, hp: 2 }, none)?.id).toBe('losing');
+    expect(noticed(0, 2, { ...scene, hp: 2, sinceDeath: 4 }, none)?.id).toBe('dead');
+    expect(noticed(0, 2, { ...scene, hp: 2, sinceDeath: 4 }, new Set(['dead', 'losing']))).toBeNull();
+    expect(noticed(0, 3, { ...scene, gold: 1250 }, none)?.text).toContain('1,250 gold');
+    expect(noticed(0, 3, { ...scene, gold: 4 }, none)?.id).toBe('poor');
     // Over dinner arrangements she lets the money go.
-    expect(noticed(3, { ...scene, asked: null, gold: 4 }, none)).toBeNull();
+    expect(noticed(0, 3, { ...scene, asked: null, gold: 4 }, none)).toBeNull();
   });
 
   it('went up to the loft', () => {

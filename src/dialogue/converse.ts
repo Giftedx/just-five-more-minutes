@@ -39,7 +39,7 @@ export function openerFor(night: number, lineId: LineId, cross: boolean): string
 
 /** Outstanding invoices, presented once an evening, before anything else. */
 export function reminderFor(night: number, lineId: LineId, lieDebt: number): string | null {
-  return lineId === 'intro' && night > 0 && lieDebt >= 2 ? LIE_REMINDER.replace('{n}', String(lieDebt)) : null;
+  return lineId === 'intro' && night > 0 && lieDebt >= 2 ? LIE_REMINDER[night]!.replace('{n}', String(lieDebt)) : null;
 }
 
 export function repliesFor(night: number, lineId: LineId): readonly string[] {
@@ -54,7 +54,7 @@ export function retortFor(night: number, lineId: LineId, option: number, ctx: Re
     const sets = NOT_COMBAT[ctx.activity];
     return sets[night % sets.length]![ctx.caught ? 1 : 0];
   }
-  if (ctx.uses >= 3) return AGAIN[index].replace('{n}', String(ctx.uses));
+  if (ctx.uses === 3) return AGAIN[night]![index];
   return exchangeFor(night, lineId).replies[index].mum;
 }
 
@@ -76,7 +76,7 @@ export interface Scene {
  * A better answer than the one she had ready, if the room has handed her
  * one. Each lands once a night; `used` is what she has already said.
  */
-export function noticed(option: number, s: Scene, used: ReadonlySet<string>): { id: keyof typeof NOTICED | 'inHand'; text: string } | null {
+export function noticed(night: number, option: number, s: Scene, used: ReadonlySet<string>): { id: keyof typeof NOTICED | 'inHand'; text: string } | null {
   const inHand = s.asked && s.held === s.asked ? IN_HAND[s.asked] : undefined;
   const left = s.total - s.done;
   const options: [keyof typeof NOTICED | 'inHand', boolean][] = [
@@ -91,7 +91,7 @@ export function noticed(option: number, s: Scene, used: ReadonlySet<string>): { 
   const hit = options.find(([id, fits]) => fits && !used.has(id));
   if (!hit) return null;
   const [id] = hit;
-  const text = id === 'inHand' ? inHand! : NOTICED[id];
+  const text = id === 'inHand' ? inHand! : NOTICED[id][night % NOTICED[id].length]!;
   return { id, text: text.replace('{total}', String(s.total)).replace('{left}', String(left)).replace('{gold}', s.gold.toLocaleString('en-GB')) };
 }
 
@@ -138,7 +138,7 @@ export function epilogueScript(favouriteOption: number, hat = false): readonly E
       mum: '…Just five more minutes.',
       choices: [
         { say: 'Budge up, then.', mum: 'Bring that other chair. And a biscuit. We need supplies.' },
-        { say: "One sec. I'll put the kettle on.", mum: "Use a clean mug. If there IS one." },
+        { say: 'Five. …Four.', mum: "MINUTES, Daniel. …And put the kettle on. In a clean mug, if there IS one." },
         { say: 'Goodnight, Mum.', mum: 'Night, love. …How do you sit?' },
         { say: "Fine. But I'm telling Carol.", mum: "Carol's by the bridge. She's after some armour trimming." },
       ],

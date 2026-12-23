@@ -55,6 +55,8 @@ export interface SessionData {
   modemScream: boolean;
   oldestTrick: boolean;
   shrimpBurnt3: boolean;
+  /** What he said when it was time, and how that went. Nothing, if he was already up. */
+  dinner?: 'coming' | 'granted' | 'refused' | undefined;
 }
 
 export type ComedyFactId =
@@ -71,7 +73,10 @@ export type ComedyFactId =
   | 'doubleBereavement'
   | 'modemScream'
   | 'oldestTrick'
-  | 'shrimpBurnt3';
+  | 'shrimpBurnt3'
+  | 'coming'
+  | 'granted'
+  | 'refused';
 
 export const COMEDY_NOTES: Readonly<Record<ComedyFactId, string>> = {
   oneSecSpam: 'Stalled three or more times. It was never one sec.',
@@ -88,6 +93,9 @@ export const COMEDY_NOTES: Readonly<Record<ComedyFactId, string>> = {
   modemScream: 'Survived a mid-combat disconnect. The modem screamed for both of them.',
   oldestTrick: 'Flipped to homework.doc at speed. The oldest trick, executed adequately.',
   shrimpBurnt3: 'Cremated three consecutive shrimp. The campfire has filed a complaint.',
+  coming: 'Came down the first time he was called. The table had not been laid. Nobody was ready.',
+  granted: 'Asked for five more minutes. Was given seconds. Spent them on a goblin.',
+  refused: 'Asked for five more minutes. Did not get five more minutes. Will ask again tomorrow.',
 };
 
 export interface ScoreBreakdown {
@@ -183,6 +191,7 @@ export function comedyFacts(data: SessionData): ComedyFactId[] {
   if (data.modemScream) facts.push('modemScream');
   if (data.oldestTrick) facts.push('oldestTrick');
   if (data.shrimpBurnt3) facts.push('shrimpBurnt3');
+  if (data.dinner) facts.push(data.dinner);
   return facts;
 }
 
