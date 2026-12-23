@@ -114,7 +114,7 @@ try {
       await page.reload();
       await until(page, 'the game', (g) => g?.rig.onScreen && g.rig.engaged > 0.98);
       await page.mouse.click(500, 300);
-      await until(page, 'the lock to be refused', (g) => g.loose);
+      await until(page, 'the lock to be refused', (g) => g.controls.loose);
       const want = [120, 200];
       const at = await read(page, (g, [x, y]) => {
         const p = g.rig.worldPoint({ x, y }).project(g.rig.camera);
@@ -126,7 +126,7 @@ try {
       await page.mouse.move(998, 300);
       await until(page, 'the side of the window to turn his head', (g) => !g.rig.onScreen);
       await page.mouse.move(500, 300);
-      await read(page, (g) => { g.rig.gaze.look = { yaw: 0, pitch: 1.2 }; g.look(); });
+      await read(page, (g) => { g.rig.gaze.look = { yaw: 0, pitch: 1.2 }; g.hands.look(); });
       await page.mouse.down();
       await page.mouse.up();
       await until(page, 'a click on the ceiling to bring him back', (g) => g.rig.onScreen);
@@ -189,7 +189,7 @@ try {
         return [(p.x * 0.5 + 0.5) * innerWidth, (0.5 - p.y * 0.5) * innerHeight];
       });
       await tap(mug);
-      await skip(page, 'a mug in his hand', (g) => g.held?.physical === 'mugs');
+      await skip(page, 'a mug in his hand', (g) => g.hands.held?.physical === 'mugs');
       await page.getByRole('button', { name: 'Sit down' }).tap();
       await skip(page, 'him to walk over and sit', (g) => g.rig.seated && g.rig.sit === 1);
       await page.getByRole('button', { name: 'Pause' }).tap();
@@ -197,12 +197,12 @@ try {
     }),
 
     scenario('five evenings, five skies', { skipTitle: 1, seed: 7, night: 4, t: 200 }, {}, async (page) => {
-      assert.equal(await read(page, (g) => g.lately('window')), 'fireworks');
+      assert.equal(await read(page, (g) => g.hands.lately('window')), 'fireworks');
       await skip(page, 'a firework', (g) => g.room.outside.sky.material.uniforms.uBang.value.z > 0);
       assert.equal(await read(page, (g) => g.room.outside.pane), null);
       await page.goto(page.url().replace('night=4', 'night=2'));
       await until(page, 'Wednesday', (g) => g?.spec.night === 2 && g.state === 'playing');
-      assert.equal(await read(page, (g) => g.lately('window')), 'raining');
+      assert.equal(await read(page, (g) => g.hands.lately('window')), 'raining');
       assert.ok(await read(page, (g) => g.room.outside.pane !== null && g.room.sun.intensity === 0), 'rain on the glass and no sun');
     }),
 
@@ -213,13 +213,13 @@ try {
         g.stand();
         for (let t = 0; t < 2; t += 0.05) g.step(0.05);
         g.talk.answer(1);
-        g.take(g.clutter.items.find((i) => i.physical === 'laundry'));
-        g.give(g.held);
+        g.hands.take(g.clutter.items.find((i) => i.physical === 'laundry'));
+        g.hands.give(g.hands.held);
       });
       await skip(page, 'what she thinks of that', (g) => g.talk.current?.text.includes('Why is it WARM?'));
-      assert.equal(await read(page, (g) => g.lately('bin')), null);
+      assert.equal(await read(page, (g) => g.hands.lately('bin')), null);
       await skip(page, 'her back', (g) => g.evening.mumAt === 'gone' && !g.stage.onSet);
-      await page.evaluate(() => window.__game.give(window.__game.clutter.items[0]));
+      await page.evaluate(() => window.__game.hands.give(window.__game.clutter.items[0]));
       assert.equal(await read(page, (g) => g.overlay.note.text), 'She has got her hands full with you.');
     }),
 
@@ -258,9 +258,9 @@ try {
       await page.mouse.move(500, 300);
       for (let x = 480; x > 0; x -= 40) await page.mouse.move(x, 300);
       await page.mouse.move(500, 300);
-      await read(page, (g) => { for (let i = 0; i < 12; i++) g.moved(-90, 0); });
+      await read(page, (g) => { for (let i = 0; i < 12; i++) g.controls.moved(-90, 0); });
       await until(page, 'the edge of the glass to give way', (g) => !g.rig.onScreen && g.rig.seated && g.rig.lean < 0.6);
-      await read(page, (g) => { for (let i = 0; i < 30 && !g.rig.onScreen; i++) g.moved(40, 0); });
+      await read(page, (g) => { for (let i = 0; i < 30 && !g.rig.onScreen; i++) g.controls.moved(40, 0); });
       await until(page, 'the cursor to be waiting for him', (g) => g.rig.onScreen && g.rig.lean > 0.9);
       await page.keyboard.down('Space');
       await until(page, 'a glance at the door', (g) => !g.rig.onScreen && g.rig.seated);
@@ -331,15 +331,15 @@ try {
       await page.keyboard.press('e');
       await until(page, 'him to stand', (g) => g.rig.sit === 0);
       await read(page, (g) => g.rig.lookAt(g.spots.find((s) => s.id === 'monitor').proxy.getWorldPosition(g.door.clone())));
-      await until(page, 'something to look at', (g) => g.choices().length > 0);
+      await until(page, 'something to look at', (g) => g.hands.choices().length > 0);
       await page.mouse.click(500, 320, { button: 'right' });
-      await until(page, 'Choose Option', (g) => g.menu?.choices.at(-1).label === 'Cancel');
-      const at = await read(page, (g) => g.menu.choices.findIndex((c) => c.label.startsWith('Examine')));
+      await until(page, 'Choose Option', (g) => g.controls.menu?.choices.at(-1).label === 'Cancel');
+      const at = await read(page, (g) => g.controls.menu.choices.findIndex((c) => c.label.startsWith('Examine')));
       for (let i = 0; i < at; i++) await page.mouse.wheel(0, 100);
-      await until(page, 'Examine', (g, at) => g.menu.hover === at, at);
+      await until(page, 'Examine', (g, at) => g.controls.menu.hover === at, at);
       await page.mouse.click(500, 320);
       await page.waitForFunction(() => document.querySelector('.live').textContent.length > 10);
-      assert.equal(await read(page, (g) => g.menu), null);
+      assert.equal(await read(page, (g) => g.controls.menu), null);
     }),
 
     scenario('click on it, and he goes', { skipTitle: 1, seed: 7, t: 100 }, {}, async (page) => {
@@ -349,28 +349,28 @@ try {
       await until(page, 'him to stand', (g) => g.rig.sit === 0);
       const click = async (what, label) => {
         await read(page, (g, id) => g.rig.lookAt([...g.spots, ...g.clutter.hotspots()].find((s) => s.id === id).proxy.getWorldPosition(g.door.clone())), what);
-        await until(page, label, (g, label) => g.choices()[0]?.label === label, label);
+        await until(page, label, (g, label) => g.hands.choices()[0]?.label === label, label);
         await page.mouse.down();
         await page.mouse.up();
       };
       const from = await read(page, (g) => ({ ...g.rig.stand }));
       await click('laundry-0', 'Take Hoodie');
-      assert.equal(await read(page, (g) => g.held), null, 'his arms are not that long');
-      await until(page, 'him to go and get it', (g) => g.held?.id === 'laundry-0');
+      assert.equal(await read(page, (g) => g.hands.held), null, 'his arms are not that long');
+      await until(page, 'him to go and get it', (g) => g.hands.held?.id === 'laundry-0');
       const to = await read(page, (g) => ({ ...g.rig.stand }));
       assert.ok(Math.hypot(to.x - from.x, to.z - from.z) > 0.5, JSON.stringify([from, to]));
       // Halfway there, he thinks better of it.
       await read(page, (g) => {
-        g.throwHeld(null);
+        g.hands.throwHeld(null);
         g.rig.lookAt(g.door.clone().set(-1, 0, 1.2));
       });
-      await until(page, 'that bit of carpet', (g) => g.carpet && Math.hypot(g.carpet.x + 1, g.carpet.z - 1.2) < 0.05);
-      await read(page, (g) => g.choices().find((c) => c.label === 'Walk here').run());
-      await until(page, 'him to be over there', (g) => !g.errand && Math.hypot(g.rig.stand.x + 1, g.rig.stand.z - 1.2) < 0.15);
+      await until(page, 'that bit of carpet', (g) => g.hands.carpet && Math.hypot(g.hands.carpet.x + 1, g.hands.carpet.z - 1.2) < 0.05);
+      await read(page, (g) => g.hands.choices().find((c) => c.label === 'Walk here').run());
+      await until(page, 'him to be over there', (g) => !g.hands.errand && Math.hypot(g.rig.stand.x + 1, g.rig.stand.z - 1.2) < 0.15);
       await click('monitor', 'Sit-at Computer');
       await until(page, 'him to set off', (g) => g.rig.way.length > 0);
       await page.keyboard.press('s');
-      await until(page, 'him to stop', (g) => !g.errand && !g.rig.way.length && !g.rig.seated);
+      await until(page, 'him to stop', (g) => !g.hands.errand && !g.rig.way.length && !g.rig.seated);
       await click('monitor', 'Sit-at Computer');
       await until(page, 'him to be back where he belongs', (g) => g.rig.seated && g.rig.onScreen && g.rig.sit === 1);
       const watch = await page.evaluate(() => window.__watch);
@@ -396,7 +396,7 @@ try {
       await until(page, 'him to look at the door, and it to be an option', (g) => {
         if (g.rig.seated || g.rig.sit > 0) return false;
         g.rig.lookAt(g.door);
-        return g.target?.spot.id === 'door' && g.choices()[0].label === 'Go-down Stairs';
+        return g.hands.target?.spot.id === 'door' && g.hands.choices()[0].label === 'Go-down Stairs';
       });
       await page.mouse.down();
       await page.mouse.up();
@@ -555,10 +555,10 @@ try {
       await page.getByLabel('Mouse speed').fill('2');
       assert.equal(await read(page, (g) => {
         const was = g.rig.gaze.cursor.x;
-        g.moved(10, 0);
+        g.controls.moved(10, 0);
         const fast = g.rig.gaze.cursor.x - was;
-        g.setFeel(1);
-        g.moved(10, 0);
+        g.controls.setFeel(1);
+        g.controls.moved(10, 0);
         return Math.round((fast / (g.rig.gaze.cursor.x - was - fast)) * 10);
       }), 20);
       assert.equal(await page.evaluate(() => localStorage.getItem('j5mm-mouse')), '1');

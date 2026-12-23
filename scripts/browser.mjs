@@ -82,12 +82,12 @@ async function act(page, id, label, move = true) {
   for (let attempt = 0; attempt < 4; attempt++) {
     await face(page, id, move);
     try {
-      await until(page, `"${label}" on ${id}`, (g, [id, source]) => g.target?.spot.id === id && new RegExp(source).test(g.choices()[0]?.label ?? ''), [id, label.source], 2500);
+      await until(page, `"${label}" on ${id}`, (g, [id, source]) => g.hands.target?.spot.id === id && new RegExp(source).test(g.hands.choices()[0]?.label ?? ''), [id, label.source], 2500);
       await page.keyboard.press('e');
       return;
     } catch (error) {
       if (attempt === 3) {
-        const seen = await read(page, (g) => ({ target: g.target?.spot.id, distance: g.target?.distance, choices: g.choices().map((c) => c.label), stand: { ...g.rig.stand } }));
+        const seen = await read(page, (g) => ({ target: g.hands.target?.spot.id, distance: g.hands.target?.distance, choices: g.hands.choices().map((c) => c.label), stand: { ...g.rig.stand } }));
         throw new Error(`could not reach ${id}: ${JSON.stringify(seen)}`, { cause: error });
       }
     }
