@@ -73,10 +73,10 @@ const finalFragment = /* glsl */ `
     vec4 s = texture2D(uScene, vUv);
     float room = clamp(s.a, 0.0, 1.0);
     vec3 bloom = texture2D(uBloom, vUv).rgb;
-    vec3 soft = texture2D(uSoft, vUv).rgb;
 
     // The more he plays, the less bedroom there is.
-    vec3 c = mix(s.rgb, soft, uFocus * 0.85);
+    vec3 c = s.rgb;
+    if (uFocus > 0.0) c = mix(c, texture2D(uSoft, vUv).rgb, uFocus * 0.85);
     c += bloom * 0.55;
     c *= uExposure;
     vec2 v = (vUv - 0.5) * vec2(min(uAspect, 1.8) / 1.5, 1.0);
@@ -135,6 +135,8 @@ export class PostChain {
   private target(w: number, h: number, main = false): THREE.WebGLRenderTarget {
     return new THREE.WebGLRenderTarget(Math.max(2, Math.floor(w)), Math.max(2, Math.floor(h)), {
       type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: main, samples: main ? this.samples : 0,
+      // Nobody reads the depth afterwards, so do not carry it home.
+      resolveDepthBuffer: false,
       minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
     });
   }
@@ -163,13 +165,45 @@ export class PostChain {
     this.pass(this.down, to);
   }
 
+  /**
+   * Everything that will ever be drawn, drawn once, in the bottom corner, before
+   * anybody is looking. Otherwise the graphics card meets Mum for the first
+   * time when Daniel does, and drops a frame out of fright.
+   */
+  rehearse(world: THREE.Scene, camera: THREE.Camera): void {
+    const { renderer } = this;
+    const hidden: THREE.Object3D[] = [];
+    const strays: THREE.Object3D[] = [];
+    world.traverse((o) => {
+      if (!o.visible) hidden.push(o);
+      if (o.frustumCulled) strays.push(o);
+    });
+    renderer.setRenderTarget(this.main);
+    // Compiled for this target: a program for the screen is a different program.
+    renderer.compile(world, camera);
+    for (const o of hidden) o.visible = true;
+    for (const o of strays) o.frustumCulled = false;
+    this.main.scissorTest = true;
+    this.main.scissor.set(0, 0, 1, 1);
+    renderer.setRenderTarget(this.main);
+    renderer.render(world, camera);
+    this.main.scissorTest = false;
+    for (const o of hidden) o.visible = false;
+    for (const o of strays) o.frustumCulled = true;
+    renderer.setRenderTarget(null);
+  }
+
   render(world: THREE.Scene, camera: THREE.Camera, timeS: number): void {
     const { renderer } = this;
     renderer.setRenderTarget(this.main);
     renderer.clear();
     renderer.render(world, camera);
-    this.downTo(this.main, this.softA, 0);
-    this.downTo(this.softA, this.softB, 0);
+    // The room only goes soft when he stops noticing it.
+    const soft = this.focus > 0.002;
+    if (soft) {
+      this.downTo(this.main, this.softA, 0);
+      this.downTo(this.softA, this.softB, 0);
+    }
     this.downTo(this.main, this.chain[0]!, 1.6);
     for (let i = 1; i < LEVELS; i++) this.downTo(this.chain[i - 1]!, this.chain[i]!, 0);
     let from = this.chain[LEVELS - 1]!;
@@ -185,7 +219,7 @@ export class PostChain {
     f['uScene']!.value = this.main.texture;
     f['uBloom']!.value = from.texture;
     f['uSoft']!.value = this.softB.texture;
-    f['uFocus']!.value = this.focus;
+    f['uFocus']!.value = soft ? this.focus : 0;
     f['uTime']!.value = timeS;
     f['uAspect']!.value = this.main.width / this.main.height;
     f['uFade']!.value = this.fade;

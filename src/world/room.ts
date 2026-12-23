@@ -122,6 +122,9 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   };
 
   // ----- shell. Walls have thickness, so the sun can only come in the window.
+  // Everything nailed down is one piece of furniture, as far as the graphics
+  // card is concerned. Anything that ever moves gets its own kit.
+  const still = new Kit();
   const shell = new Kit();
   const T = 0.12;
   const { x: X, z: Z, h: H } = ROOM;
@@ -139,7 +142,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   shell.add(box(dx0 + X, H + 0.2, T, 0), M.wall, { at: [(dx0 - X) / 2, H / 2, Z + T / 2] });
   shell.add(box(X - dx1, H + 0.2, T, 0), M.wall, { at: [(dx1 + X) / 2, H / 2, Z + T / 2] });
   shell.add(box(DOOR.w + 0.04, H - DOOR.h + 0.1, T - 0.004, 0), M.wall, { at: [DOOR.x, (H + DOOR.h) / 2 + 0.05, Z + T / 2] });
-  root.add(shell.build());
+  still.join(shell);
   // Shadow maps leak a hairline of sunset into the corners, where one wall's
   // shadow starts exactly where the next wall does. A lining inside the
   // sunny wall starts it early.
@@ -150,7 +153,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
     [win.y0 + 0.1, Z * 2 + T * 2, win.y0 / 2 - 0.05, 0], [H - win.y1 + 0.1, Z * 2 + T * 2, (H + win.y1) / 2 + 0.05, 0],
     [win.y1 - win.y0 + 0.04, wz0 + Z + T, (win.y0 + win.y1) / 2, (wz0 - Z - T) / 2], [win.y1 - win.y0 + 0.04, Z + T - wz1, (win.y0 + win.y1) / 2, (wz1 + Z + T) / 2],
   ] as const) lining.add(box(0.02, h, d, 0), dark, { at: [lx, y, z] });
-  root.add(lining.build());
+  still.join(lining);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(X * 2 + 0.2, Z * 2 + 0.2), M.carpet);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
@@ -182,7 +185,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
     [win.y1 - win.y0, 0.045, (win.y0 + win.y1) / 2, win.z], [0.035, win.w, win.y1 - 0.34, win.z],
   ] as const) trim.add(box(0.05, h, d, 0.006), M.gloss, { at: [wx, y, z] });
   trim.add(box(0.2, 0.035, win.w + 0.16, 0.01), M.gloss, { at: [X - 0.06, win.y0 - 0.017, win.z] });
-  root.add(trim.build());
+  still.join(trim);
 
   // ----- outside
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(9, 6), new THREE.ShaderMaterial({
@@ -205,7 +208,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
     hallKit.add(box(w + 0.05, h + 0.05, 0.02, 0.004), M.pineDark, { at: [x, y, HALL_Z - 0.02] });
     hallKit.add(box(w, h, 0.02, 0.001), mat(c, { roughness: 0.4 }), { at: [x, y, HALL_Z - 0.026] });
   }
-  root.add(hallKit.build());
+  still.join(hallKit);
 
   // ----- the door itself, hinged on the right
   const door = new THREE.Group();
@@ -252,7 +255,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
     desk.add(box(0.37, 0.165, 0.02, 0.006), M.pineDark, { at: [1.47, y, -1.305] });
     desk.add(ball(0.014), M.brass, { at: [1.47, y, -1.285] });
   }
-  root.add(desk.build());
+  still.join(desk);
   solid(0.9, -1.62, 1.68, 0.72);
   spot('desk', 'Desk', 'desk', [1.66, 0.76, 0.7], [0.9, 0.37, -1.62]);
 
@@ -263,7 +266,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   tower.add(box(0.15, 0.035, 0.01, 0.003), mat('#a99f88'), { at: [0.26, 0.33, -1.377] });
   tower.add(cylinder(0.014, 0.014, 0.012), M.cream, { at: [0.26, 0.21, -1.376], rot: [Math.PI / 2, 0, 0] });
   for (let i = 0; i < 5; i++) tower.add(box(0.13, 0.004, 0.004, 0), M.black, { at: [0.26, 0.08 + i * 0.014, -1.378] });
-  root.add(tower.build());
+  still.join(tower);
   const sticker = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.03), mat('#fff', { map: tex.plate('INTERNET READY', '#2f4a8a', '#ffe48a', 200, 56, 2) }));
   sticker.position.set(0.26, 0.275, -1.3765);
   root.add(sticker);
@@ -294,7 +297,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   for (const [i, c] of ['#c02818', '#e8c33f', '#2f8a4a', '#1c1c22'].entries()) {
     bits.add(cylinder(0.004, 0.004, 0.16, 6), mat(c), { at: [1.615 + (i % 2) * 0.03, DESK_TOP + 0.11, -1.77 + (i >> 1) * 0.02], rot: [0.12 * (i - 1.5), 0, 0.15 * (i % 2 ? 1 : -1)] });
   }
-  root.add(bits.build());
+  still.join(bits);
   const keys = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.142), mat('#fff', { map: tex.keyboard(), roughness: 0.7 }));
   keys.rotation.x = -Math.PI / 2 + 0.06;
   keys.position.set(0.86, DESK_TOP + 0.0235, -1.32);
@@ -366,7 +369,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   shelf.add(lathe([[0.006, 0], [0.006, 0.03], [0.03, 0.05], [0.036, 0.09], [0.03, 0.09], [0.022, 0.055]], 20), M.brass, { at: [0.86, 1.705, -1.88] });
   for (const s of [-1, 1]) shelf.add(new THREE.TorusGeometry(0.016, 0.0035, 6, 12), M.brass, { at: [0.86 + s * 0.043, 1.775, -1.88] });
   for (let i = 0; i < 7; i++) shelf.add(box(0.13, 0.0105, 0.12, 0.001), mat(['#e8e4da', '#2f4a8a', '#c02818', '#e8c33f', '#1c1c22'][i % 5]!, { roughness: 0.3 }), { at: [1.44 + ((i * 3) % 3) * 0.004, 1.679 + i * 0.0115, -1.88], rot: [0, ((i * 5) % 7) * 0.03 - 0.08, 0] });
-  root.add(shelf.build());
+  still.join(shelf);
   spot('shelf', 'Bookshelf', 'shelf', [0.45, 0.28, 0.22], [0.56, 1.76, -1.89]);
   spot('trophy', 'Trophy', 'trophy', [0.12, 0.16, 0.14], [0.86, 1.75, -1.88]);
   spot('cds', 'CDs', 'cds', [0.18, 0.13, 0.16], [1.45, 1.73, -1.88]);
@@ -401,7 +404,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   for (const x of [-0.36, -0.12, 0.12, 0.36]) bed.add(box(0.03, 0.62, 0.06, 0.008), M.pineDark, { at: [bedX + x, 0.52, -1.845] });
   bed.add(box(0.96, 0.16, 1.98, 0.05), M.white, { at: [bedX, 0.4, -0.79] });
   bed.add(box(0.66, 0.13, 0.38, 0.06), M.white, { at: [bedX, 0.53, -1.58], rot: [0.12, 0.04, 0] });
-  root.add(bed.build());
+  still.join(bed);
   const duvetMat = mat('#fff', { map: tex.duvet(), roughness: 1 });
   const duvetGeo = new THREE.PlaneGeometry(1.2, 1.5, 48, 60);
   duvetGeo.rotateX(-Math.PI / 2);
@@ -446,14 +449,14 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   crate.add(ball(0.013), M.brass, { at: [-1.17, 0.29, -1.56] });
   crate.add(box(0.17, 0.03, 0.12, 0.004), mat('#2f7a5a'), { at: [-1.24, 0.435, -1.79], rot: [0, 0.3, 0] });
   crate.add(box(0.16, 0.026, 0.115, 0.004), mat('#c86a3a'), { at: [-1.235, 0.463, -1.79], rot: [0, -0.1, 0] });
-  root.add(crate.build());
+  still.join(crate);
   solid(-1.17, -1.76, 0.36, 0.36);
   const slip = new Kit();
   for (const [x, z, r] of [[-1.24, 0.42, 0.25], [-1.08, 0.52, -0.5]] as const) {
     slip.add(box(0.09, 0.02, 0.24, 0.01), mat('#5a2a22'), { at: [x, 0.01, z], rot: [0, r, 0] });
     slip.add(ball(0.052), mat('#8c4a3c', { roughness: 1 }), { at: [x + Math.sin(r) * 0.05, 0.02, z + Math.cos(r) * 0.05], rot: [0, r, 0], scale: [0.92, 0.8, 1.3] });
   }
-  root.add(slip.build());
+  still.join(slip);
   spot('slippers', 'Slippers', 'slippers', [0.36, 0.12, 0.38], [-1.16, 0.05, 0.47]);
 
   // ----- rug, beanbag, football
@@ -465,7 +468,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   spot('rug', 'Rug', 'rug', [1.7, 0.02, 1.1], [0.05, 0, 0.5]);
   const bag = new Kit();
   bag.add(lathe([[0, 0], [0.34, 0.01], [0.4, 0.1], [0.37, 0.24], [0.26, 0.38], [0.1, 0.45], [0, 0.45]], 30), mat('#2f8a7a', { roughness: 0.95 }), { at: [1.72, 0, 1.18], rot: [0.06, 0, 0.09], scale: [1, 0.92, 1] });
-  root.add(bag.build());
+  still.join(bag);
   solid(1.72, 1.18, 0.66, 0.66);
   spot('beanbag', 'Beanbag', 'beanbag', [0.76, 0.44, 0.76], [1.72, 0.22, 1.18]);
   const football = new Kit();
@@ -473,7 +476,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   for (const [a, b] of [[0.2, 0.3], [1.5, -0.4], [2.7, 0.5], [4.1, -0.2], [5.2, 0.6]] as const) {
     football.add(cylinder(0.03, 0.03, 0.006, 5), M.black, { at: [2.2 + Math.cos(a) * Math.cos(b) * 0.108, 0.11 + Math.sin(b) * 0.108, 0.62 + Math.sin(a) * Math.cos(b) * 0.108], rot: [0, -a, Math.PI / 2 - b] });
   }
-  root.add(football.build());
+  still.join(football);
   spot('football', 'Football', 'football', [0.24, 0.24, 0.24], [2.2, 0.12, 0.62]);
 
   // ----- radiator under the window, socks upon it
@@ -483,7 +486,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   rad.add(cylinder(0.01, 0.01, 0.17, 10), M.chrome, { at: [2.43, 0.09, -0.12] });
   rad.add(cylinder(0.02, 0.02, 0.05, 12), M.white, { at: [2.43, 0.2, -0.17], rot: [Math.PI / 2, 0, 0] });
   for (const [z, c] of [[0.2, '#c02818'], [0.42, '#3a5fa8'], [0.68, '#d8d0c0']] as const) rad.add(box(0.075, 0.2, 0.075, 0.02), mat(c, { roughness: 1 }), { at: [2.425, 0.65, z], rot: [0, 0, 0.04] });
-  root.add(rad.build());
+  still.join(rad);
   spot('radiator', 'Radiator', 'radiator', [0.12, 0.6, 1.12], [2.42, 0.45, 0.4]);
 
   // window dressing
@@ -493,7 +496,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
     const a = i * 2.4;
     plant.add(ball(0.03, 8, 6), M.leaf, { at: [2.42 + Math.cos(a) * 0.03, win.y0 + 0.12 + (i % 4) * 0.024, Math.sin(a) * 0.03], scale: [1, 0.55, 1], rot: [Math.sin(a) * 0.6, 0, Math.cos(a) * 0.6] });
   }
-  root.add(plant.build());
+  still.join(plant);
   spot('window', 'Window', 'window', [0.1, 1.1, 1.3], [2.52, 1.55, 0.4]);
   const curtain = (side: -1 | 1): THREE.Group => {
     const g = new THREE.Group();
@@ -527,7 +530,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   const rail = new Kit();
   rail.add(cylinder(0.011, 0.011, 1.72, 12), M.brass, { at: [2.4, 2.2, win.z], rot: [Math.PI / 2, 0, 0] });
   for (const z of [-0.87, 0.87]) rail.add(ball(0.024), M.brass, { at: [2.4, 2.2, win.z + z] });
-  root.add(rail.build());
+  still.join(rail);
   curtains.set(opts.curtainsClosed ? 0 : 1, opts.curtainsClosed ? 0 : 1);
 
   // ----- south-east: chest of drawers, tray and bin and basket live elsewhere
@@ -541,7 +544,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   // One drawer is always slightly open, with a sleeve trying to leave.
   chest.add(box(0.39, 0.19, 0.05, 0.006), M.pine, { at: [0.49, 0.6, 1.545] });
   chest.add(box(0.1, 0.012, 0.09, 0.005), M.red, { at: [0.42, 0.7, 1.52], rot: [0.5, 0.1, 0.05] });
-  root.add(chest.build());
+  still.join(chest);
   solid(0.28, 1.78, 0.9, 0.44);
   const wardrobe = new Kit();
   wardrobe.add(box(0.98, 1.98, 0.52, 0.012), M.pine, { at: [1.95, 0.99, 1.76] });
@@ -550,7 +553,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
     wardrobe.add(box(0.32, 1.66, 0.012, 0.006), M.pineDark, { at: [1.95 + s * 0.24, 1, 1.488] });
     wardrobe.add(ball(0.016), M.brass, { at: [1.95 + s * 0.04, 1, 1.472] });
   }
-  root.add(wardrobe.build());
+  still.join(wardrobe);
   solid(1.95, 1.77, 1, 0.56);
   spot('wall-w', 'Wardrobe', 'wall', [0.98, 1.98, 0.52], [1.95, 0.99, 1.76]);
 
@@ -624,6 +627,14 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   contact(0.28, 1.74, 1.15, 0.72);
   contact(1.95, 1.72, 1.3, 0.9);
   contact(0.9, -1.63, 0.62, 0.52, DESK_TOP + 0.002);
+
+  // Nearest things first, walls last: no use painting what is about to be
+  // stood in front of.
+  const fixtures = still.build();
+  for (const m of fixtures.children) if ((m as THREE.Mesh).material === M.wall) m.renderOrder = 2;
+  root.add(fixtures);
+  floor.renderOrder = lid.renderOrder = 2;
+  sky.renderOrder = 3;
 
   // ----- light
   const hemi = new THREE.HemisphereLight('#ffe2c4', '#8a7f86', 0.55);
@@ -708,12 +719,13 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
       starMat.opacity = 0.2 + dusk * 0.7;
     },
     setBigLight(on) {
-      bigOn = on;
-      bigLight.intensity = 5.2 * on;
-      shadeMat.emissiveIntensity = 1.5 * on;
+      // The last glimmer of a light still costs a whole light.
+      bigOn = on < 0.003 ? 0 : on;
+      bigLight.intensity = 5.2 * bigOn;
+      shadeMat.emissiveIntensity = 1.5 * bigOn;
     },
     setDeskLamp(on) {
-      deskLamp.intensity = 3.4 * on;
+      deskLamp.intensity = on < 0.003 ? 0 : 3.4 * on;
       (bulb.material as THREE.MeshBasicMaterial).color.setRGB(5 * on, 3.6 * on, 1.9 * on);
     },
     setHall(on) {

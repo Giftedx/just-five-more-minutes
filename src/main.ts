@@ -27,6 +27,7 @@ const start = (): void => {
   game = new Game(app, options, restart);
   debug['__game'] = game;
   game.start();
+  document.getElementById('boot')?.remove();
 };
 const stop = (): void => {
   const current = game;
@@ -41,6 +42,7 @@ const restart = (): void => {
 
 const removeGate = installGate(document.body, (reason) => {
   blocked = reason;
+  if (reason !== null) document.getElementById('boot')?.remove();
   if (reason === null) start();
   else stop();
 });

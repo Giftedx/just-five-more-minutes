@@ -17,7 +17,7 @@ const COMPANY_LAYER = 2;
 const WIDE = 1.5;
 
 const pane = (w: number, h: number): THREE.WebGLRenderTarget => new THREE.WebGLRenderTarget(w, h, {
-  type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, samples: 4,
+  type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, samples: 4, resolveDepthBuffer: false,
 });
 
 export class Reflection {
@@ -29,6 +29,9 @@ export class Reflection {
   private readonly company = pane(384, 288);
   private readonly camera = new THREE.PerspectiveCamera();
   private readonly eye = new THREE.Vector3();
+  private readonly at = new THREE.Vector3();
+  private readonly view = new THREE.Frustum();
+  private readonly sight = new THREE.Matrix4();
   private readonly about = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
   private roomAge = Infinity;
   private companyAge = Infinity;
@@ -52,17 +55,21 @@ export class Reflection {
 
   /**
    * `off`: there is no picture, only glass. `company`: Mum is on set. The
-   * empty room can be a sixth of a second out of date; people cannot.
+   * empty room can be a sixth of a second out of date, or more from across
+   * it; people cannot. Glass nobody is facing reflects nothing at all.
    */
   update(dt: number, scene: THREE.Scene, viewer: THREE.Camera, off: boolean, company: boolean): void {
     this.self.head.update(dt);
     this.roomAge += dt;
     this.companyAge += dt;
-    const room = off || this.roomAge > 1 / 6;
-    const people = company && !off && this.companyAge > 1 / 30;
-    if (!room && !people) return;
     const { glass, light } = this.crt;
     viewer.getWorldPosition(this.eye);
+    const far = this.eye.distanceTo(glass.getWorldPosition(this.at)) > 1.1;
+    const room = off || this.roomAge > (far ? 1 / 2 : 1 / 6);
+    const people = company && !off && this.companyAge > (far ? 1 / 12 : 1 / 30);
+    if (!room && !people) return;
+    this.view.setFromProjectionMatrix(this.sight.multiplyMatrices(viewer.projectionMatrix, viewer.matrixWorldInverse));
+    if (!this.view.intersectsObject(glass)) return;
     this.self.root.position.copy(this.eye).y -= 0.015;
     glass.worldToLocal(this.eye);
     if (this.eye.z < 0.06) return;

@@ -32,8 +32,10 @@ import { aimAt, Clutter, lob, type ItemProp, type Target, type TugPoint } from '
 import { buildCrt, type Crt } from './world/crt';
 import { disposeTree } from './world/kit';
 import { buildKeepsakes } from './world/keepsakes';
+import { thriftyLights } from './world/lights';
 import { Mum } from './world/mum';
 import { Notes, type Note } from './world/notes';
+import { Pace, pixelRatio } from './world/pace';
 import { PostChain } from './world/post';
 import { Reflection } from './world/reflection';
 import { anglesOf, EYE_STANDING, Rig, turn } from './world/rig';
@@ -152,8 +154,11 @@ export class Game {
   private beat = 0;
   private power = 1;
   private shadowAge = 1;
+  /** Where the sun and the chair were, last time anybody drew their shadows. */
+  private cast = { sun: 0, chair: 0, owed: 0 };
+  /** Seconds of picture still worth drawing while the game is paused. */
+  private linger = 0;
   private pcAge = 1;
-  private shineAge = 1;
   private silver = 0;
   private ghost = 0;
   /** Mum, one arm out, with a note on the end of it. */
@@ -164,8 +169,7 @@ export class Game {
   private stare = 0;
   private wasOnScreen = false;
   private hints = { sit: 0, stand: 0 };
-  private slow = { time: 0, frames: 0 };
-  private ratio: number;
+  private readonly pacer = new Pace();
 
   constructor(private readonly root: HTMLElement, private readonly opts: GameOptions, private readonly onRestart: () => void) {
     this.career = store(loadCareer, freshCareer());
@@ -188,7 +192,7 @@ export class Game {
     this.canvas.setAttribute('aria-label', "Daniel's bedroom, October 2004");
     root.append(this.canvas);
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance' });
-    this.ratio = opts.low ? 0.5 : Math.min(2, window.devicePixelRatio || 1);
+    thriftyLights();
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.setClearColor(0, 1);
@@ -244,7 +248,8 @@ export class Game {
       const v = Number(s.getItem('j5mm-volume') ?? '0.6');
       return Number.isFinite(v) ? v : 0.6;
     }, 0.6));
-    this.renderer.compile(this.scene, this.rig.camera);
+    this.room.sun.shadow.needsUpdate = this.room.hall.shadow.needsUpdate = true;
+    this.post.rehearse(this.scene, this.rig.camera);
     this.heads.update(1, 'mum', 'warm', 0, 0);
     if (!this.practice && weekComplete(this.career)) {
       // He went to bed. There is still a light on under his own door.
@@ -934,9 +939,13 @@ export class Game {
     const raw = this.last ? now - this.last : 16;
     this.last = now;
     const dt = Math.min(0.1, raw / 1000);
-    if (!this.paused) this.step(dt);
+    if (!this.paused) {
+      this.step(dt);
+      this.linger = 1.5;
+    } else if ((this.linger -= dt) < 0) return; // A paused bedroom is a photograph.
+    // Before painting: a canvas that changes size goes blank.
+    if (!this.opts.low && !document.hidden && this.pacer.frame(raw)) this.resize();
     this.paint(this.paused ? 0 : dt);
-    this.pace(raw);
   };
 
   /** Everything that takes time, taking it. */
@@ -1112,7 +1121,7 @@ export class Game {
   }
 
   private paint(dt: number): void {
-    const { crt, client, renderer, rig, stage } = this;
+    const { crt, client, rig } = this;
     // The game is drawn as often as it is looked at.
     this.pcAge += dt;
     if (this.pcAge > 1 / 60 - 0.002 && (rig.engaged > 0.2 || this.pcAge > 1 / 20)) {
@@ -1122,19 +1131,8 @@ export class Game {
     }
     crt.setPower(this.power);
     crt.tick(this.time);
-    this.shineAge += dt;
-    if (this.shineAge > 0.25 && this.power === 1) {
-      this.shineAge = 0;
-      crt.shine();
-    }
-    this.shadowAge += dt;
-    const moving = stage.dirty || this.held !== null || this.clutter.busy || this.shadowAge > 0.4;
-    if (moving && renderer.shadowMap.enabled) {
-      this.shadowAge = 0;
-      stage.dirty = false;
-      this.room.sun.shadow.needsUpdate = true;
-      this.room.hall.shadow.needsUpdate = true;
-    }
+    crt.shine(dt);
+    this.shadows(dt);
     const focus = this.state === 'report' || this.state === 'verdict' ? 0.6 : this.immersion * rig.engaged;
     this.post.focus += (focus - this.post.focus) * ease(Math.max(dt, 1 / 120), 6);
     this.post.render(this.scene, rig.camera, this.time);
@@ -1142,6 +1140,31 @@ export class Game {
     // reflection being one frame late.
     this.reflect(dt);
     this.overlay.draw(dt, this.overlayView(dt));
+  }
+
+  /**
+   * Shadows are drawn when something has moved, which in this bedroom is
+   * mostly never. With his nose against the glass they can also be a little
+   * late: she is behind him, and so is her shadow.
+   */
+  private shadows(dt: number): void {
+    const { renderer, room, rig, stage, cast } = this;
+    this.shadowAge += dt;
+    if (!renderer.shadowMap.enabled) return;
+    const { sun, hall, chair } = room;
+    // Two, so that wherever a thing comes to rest, its shadow does too.
+    if (stage.dirty || this.held !== null || this.clutter.busy || Math.abs(chair.rotation.y - cast.chair) > 0.002) cast.owed = 2;
+    const due = cast.owed > 0 ? this.shadowAge > (rig.seated && rig.onScreen ? 1 / 20 : 0) : this.shadowAge > 5;
+    const sank = Math.abs(sun.position.y - cast.sun) > 0.004;
+    if (!due && !sank) return;
+    sun.shadow.needsUpdate = sun.intensity > 0;
+    cast.sun = sun.position.y;
+    if (!due) return;
+    this.shadowAge = 0;
+    cast.owed = Math.max(0, cast.owed - 1);
+    stage.dirty = false;
+    cast.chair = chair.rotation.y;
+    hall.shadow.needsUpdate = true;
   }
 
   /** A picture hides most of it. Company shows through; so does the off switch. */
@@ -1191,16 +1214,9 @@ export class Game {
     };
   }
 
-  /** If the machine is wheezing, ask less of it. It is, after all, 2004. */
-  private pace(raw: number): void {
-    if (this.opts.low || document.hidden || raw > 400) return;
-    this.slow.time += raw;
-    if (++this.slow.frames < 60) return;
-    const average = this.slow.time / this.slow.frames;
-    this.slow = { time: 0, frames: 0 };
-    if (average < 24 || this.ratio <= 0.6) return;
-    this.ratio = Math.max(0.6, this.ratio * 0.8);
-    this.resize();
+  private get ratio(): number {
+    if (this.opts.low) return 0.5;
+    return pixelRatio(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1, this.pacer.scale);
   }
 
   private resize(): void {
@@ -1209,6 +1225,7 @@ export class Game {
     this.rig.camera.aspect = window.innerWidth / window.innerHeight;
     this.post.resize();
     this.overlay.resize();
+    this.linger = Math.max(this.linger, 0.1);
   }
 
   dispose(): void {
@@ -1223,6 +1240,8 @@ export class Game {
     this.post.dispose();
     disposeTree(this.scene);
     this.renderer.dispose();
+    // Hand the memory back now, not whenever the browser next tidies its room.
+    this.renderer.forceContextLoss();
     this.overlay.dispose();
     this.root.replaceChildren();
   }

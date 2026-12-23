@@ -94,12 +94,15 @@ const fragmentShader = /* glsl */ `
 
     vec2 back = vec2(-c.x, c.y) * (0.9 + 0.1 * dot(c, c)) * 0.5 + 0.5;
     // Somebody behind him, seen the way you see anybody in a lit window.
-    vec4 company = texture2D(uCompany, back) * uGhost;
-    col = col * (1.0 - company.a) + company.rgb;
+    if (uGhost > 0.002) {
+      vec4 company = texture2D(uCompany, back) * uGhost;
+      col = col * (1.0 - company.a) + company.rgb;
+    }
 
     // The glass itself. It has been watching the room this whole time.
     vec3 n = normalize(vNormalV);
-    float graze = pow(1.0 - max(0.0, dot(n, -normalize(vView))), 3.0);
+    float graze = 1.0 - max(0.0, dot(n, -normalize(vView)));
+    graze *= graze * graze;
     vec3 room = min(texture2D(uMirror, back, 0.5).rgb, vec3(3.0));
     // Over a bright picture only the bright things survive: a lit doorway,
     // a face in it. Over nothing at all, everything does.
@@ -128,7 +131,7 @@ export interface Crt {
   /** How much of the reflection makes it past the picture, 0..1. */
   setSilver(room: number, company: number): void;
   /** Whatever is on the screen is also, faintly, on the wallpaper. */
-  shine(): void;
+  shine(dt: number): void;
   tick(timeS: number): void;
   texture: THREE.CanvasTexture;
 }
@@ -211,6 +214,17 @@ export function buildCrt(canvas: HTMLCanvasElement): Crt {
   swatch.height = 6;
   const dab = swatch.getContext('2d', { willReadFrequently: true })!;
   let power = 1;
+  const glow = new THREE.Color();
+  let level = 0;
+  let shone = 0;
+  let glowAge = Infinity;
+  let first = true;
+
+  // From the chair this is nearly all there is, so it goes down first and the
+  // card can skip everything behind it.
+  root.traverse((o) => {
+    o.renderOrder = -1;
+  });
 
   const inverse = new THREE.Matrix4();
   const local = new THREE.Ray();
@@ -246,15 +260,26 @@ export function buildCrt(canvas: HTMLCanvasElement): Crt {
       material.uniforms['uSilver']!.value = room;
       material.uniforms['uGhost']!.value = company;
     },
-    shine() {
-      dab.drawImage(canvas, 0, 0, 8, 6);
-      const { data } = dab.getImageData(0, 0, 8, 6);
-      const sum = [0, 0, 0];
-      for (let i = 0; i < data.length; i++) if (i % 4 < 3) sum[i % 4]! += data[i]! / 48 / 255;
-      const [r = 0, g = 0, b = 0] = sum;
-      const top = Math.max(r, g, b, 0.02);
-      light.color.setRGB(0.3 + (0.7 * r) / top, 0.3 + (0.7 * g) / top, 0.3 + (0.7 * b) / top, THREE.SRGBColorSpace);
-      light.intensity = power * (0.06 + 0.62 * top * top);
+    shine(dt) {
+      // Reading a picture back off the graphics card makes everybody wait, so
+      // look twice in three seconds and drift towards what was seen.
+      glowAge += dt;
+      if (glowAge > 0.65 && power === 1) {
+        glowAge = 0;
+        dab.drawImage(canvas, 0, 0, 8, 6);
+        const { data } = dab.getImageData(0, 0, 8, 6);
+        const sum = [0, 0, 0];
+        for (let i = 0; i < data.length; i++) if (i % 4 < 3) sum[i % 4]! += data[i]! / 48 / 255;
+        const [r = 0, g = 0, b = 0] = sum;
+        const top = Math.max(r, g, b, 0.02);
+        glow.setRGB(0.3 + (0.7 * r) / top, 0.3 + (0.7 * g) / top, 0.3 + (0.7 * b) / top, THREE.SRGBColorSpace);
+        level = 0.06 + 0.62 * top * top;
+      }
+      const k = first ? 1 : 1 - Math.exp(-dt * 7);
+      first = false;
+      light.color.lerp(glow, k);
+      shone += (level - shone) * k;
+      if (power === 1) light.intensity = shone;
     },
     setPower(p) {
       power = p;

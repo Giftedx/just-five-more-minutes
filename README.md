@@ -143,7 +143,7 @@ Browser checks need Chromium (`npx playwright install chromium`), or set `CHROMI
 | `?speed=N` | Run the evening faster |
 | `?seed=N` | Replay a seed, decimal or `0x` hex. The report prints it. |
 | `?skipTitle=1` | Start in the chair |
-| `?quality=low` | Low resolution, no shadows, no reflections |
+| `?quality=low` | Low resolution, no shadows, no reflections. Without it, the resolution follows the frame rate down, and back up |
 
 ## Deploying
 

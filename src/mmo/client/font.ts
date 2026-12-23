@@ -65,25 +65,42 @@ export interface TextStyle {
   scale?: number;
 }
 
-/** Draws text with its cap-height top at y. */
-export function drawText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, style: TextStyle = {}): void {
-  const scale = style.scale ?? 1;
-  const w = textWidth(text) * scale;
-  let left = Math.round(style.align === 'center' ? x - w / 2 : style.align === 'right' ? x - w : x);
-  const top = Math.round(y);
-  const shadow = style.shadow === undefined ? '#000000' : style.shadow;
-  const passes: [string, number][] = shadow === null ? [] : [[shadow, scale]];
-  passes.push([style.color ?? '#ffffff', 0]);
-  for (const [color, offset] of passes) {
-    const atlas = atlasFor(color);
-    let cx = left + offset;
+/** Whole lines, ready made. Most of what Mudwick says, it said last frame. */
+const lines = new Map<string, HTMLCanvasElement>();
+const MOST_LINES = 500;
+
+function lineOf(text: string, color: string, shadow: string | null): HTMLCanvasElement {
+  const key = `${color}|${shadow ?? ''}|${text}`;
+  const known = lines.get(key);
+  if (known) return known;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, textWidth(text) + 1);
+  canvas.height = ROWS + 1;
+  const ctx = canvas.getContext('2d')!;
+  for (let pass = shadow === null ? 1 : 0; pass < 2; pass++) {
+    const atlas = atlasFor(pass ? color : shadow!);
+    let x = 1 - pass;
     for (const c of text) {
       const glyph = slots.has(c) ? c : '?';
-      const gw = widths.get(glyph) ?? 4;
-      ctx.drawImage(atlas, slots.get(glyph)! * CELL, 0, gw, ROWS, cx, top + offset, gw * scale, ROWS * scale);
-      cx += (gw + 1) * scale;
+      const w = widths.get(glyph) ?? 4;
+      ctx.drawImage(atlas, slots.get(glyph)! * CELL, 0, w, ROWS, x, 1 - pass, w, ROWS);
+      x += w + 1;
     }
   }
+  // The clock says something new every second. Forget the oldest thing it said.
+  if (lines.size >= MOST_LINES) lines.delete(lines.keys().next().value!);
+  lines.set(key, canvas);
+  return canvas;
+}
+
+/** Draws text with its cap-height top at y. */
+export function drawText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, style: TextStyle = {}): void {
+  if (!text) return;
+  const scale = style.scale ?? 1;
+  const line = lineOf(text, style.color ?? '#ffffff', style.shadow === undefined ? '#000000' : style.shadow);
+  const w = (line.width - 1) * scale;
+  const left = Math.round(style.align === 'center' ? x - w / 2 : style.align === 'right' ? x - w : x);
+  ctx.drawImage(line, 0, 0, line.width, line.height, left, Math.round(y), line.width * scale, line.height * scale);
 }
 
 /** Greedy word wrap to a pixel width. */
