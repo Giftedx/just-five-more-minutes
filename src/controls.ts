@@ -126,7 +126,8 @@ export class Controls {
       else if (e.button === 2) this.press('right');
     });
     on(document, 'contextmenu', (e) => {
-      if (this.house.state !== 'title') e.preventDefault();
+      // On paper, a right click is only a right click. Somebody may want to keep the photograph.
+      if (this.house.playable) e.preventDefault();
     });
     on<WheelEvent>(document, 'wheel', (e) => {
       if (this.menu) this.menu.hover = Math.max(0, Math.min(this.menu.choices.length - 1, this.menu.hover + Math.sign(e.deltaY)));

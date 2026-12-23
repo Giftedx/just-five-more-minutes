@@ -62,8 +62,7 @@ export function showFridge(parent: HTMLElement, v: FridgeView, onClose: () => vo
   if (week.length) root.append(el('h2', '', 'This week'), el('div', 'prints', ...week));
   const list = el('ul', 'prints');
   v.endings.forEach((e, i) => {
-    const face = e.snap && e.collected ? print(e.snap, e.title, i + 2) : el('div', `print is-blank${e.collected ? ' is-found' : ''}`, el('span', '', e.collected ? BEFORE_CAMERA : ''));
-    if (!e.snap) face.style.setProperty('--magnet', COLOURS[i % COLOURS.length]!);
+    const face = e.snap && e.collected ? print(e.snap, e.title, i + 2) : el('div', 'print is-blank', el('span', '', e.collected ? BEFORE_CAMERA : ''));
     list.append(el('li', '', face, el('p', 'biro', e.collected ? e.title : '? ? ?')));
   });
   root.append(el('h2', '', `Endings, ${found} of ${v.endings.length}`), list, close);

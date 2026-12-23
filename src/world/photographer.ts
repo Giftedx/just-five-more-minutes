@@ -35,9 +35,12 @@ export class Photographer {
   /** From the door, which is where she is always looking at him from. */
   daniel(s: Subject, of: Exposure, flash: boolean): void {
     const from = new THREE.Vector3(DOOR.x + 0.06, 1.56, DOOR.z - 0.14);
-    const at = s.how === 'sit' ? new THREE.Vector3(0.78, 0.86, -1.1) : s.eye.clone().setY(s.eye.y - 0.56);
-    const close = from.distanceTo(at) < 1.5;
-    this.expose(s, of, { from, at, fov: s.how === 'sit' ? 37 : close ? 66 : 50, without: [this.mum.root], flash: flash ? 4.4 : 0 });
+    const near = s.how !== 'sit' && Math.hypot(from.x - s.eye.x, from.z - s.eye.z) < 1.3;
+    // Right in front of her. She takes a step back on to the landing, and still only gets the top half.
+    if (near) from.set(DOOR.x + 0.02, from.y, Math.min(2.95, Math.max(from.z, s.eye.z + 1.25)));
+    const far = Math.hypot(from.x - s.eye.x, from.z - s.eye.z);
+    const at = s.how === 'sit' ? new THREE.Vector3(0.78, 0.86, -1.1) : s.eye.clone().setY(s.eye.y - Math.min(0.56, Math.max(0.1, far * 0.42 - 0.2)));
+    this.expose(s, of, { from, at, fov: s.how === 'sit' ? 37 : near ? 56 : 50, without: near ? [this.mum.root, this.room.door] : [this.mum.root], flash: flash ? 4.4 : 0 });
   }
 
   /** At arm's length, both of them, by the light of Mudwick. */
