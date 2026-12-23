@@ -165,7 +165,7 @@ button.print:is(:hover, :focus-visible) { z-index: 1; scale: 1.05; rotate: 0deg;
 .prints { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 26px 22px; }
 .close-up { max-width: none; padding: 0; border: 0; background: none; animation: slide-in 0.35s cubic-bezier(0.16, 0.9, 0.3, 1); }
 .close-up::backdrop { background: #0b0806d0; }
-.close-up img { width: min(640px, 92vw, 104vh); box-shadow: 0 30px 80px #000c; }
+.close-up img { width: min(640px, 92vw, 117vh - 130px); box-shadow: 0 30px 80px #000c; }
 .close-up footer { display: flex; justify-content: center; align-items: center; gap: 26px; margin-top: 14px; }
 .close-up .quiet { color: #fff6e4; }
 .fridge {
@@ -186,7 +186,7 @@ button.print:is(:hover, :focus-visible) { z-index: 1; scale: 1.05; rotate: 0deg;
 .is-blank::after { display: none; }
 .fridge > .go { display: block; margin: 34px auto 0; }
 .evidence { display: grid; grid-template-columns: 1fr auto; gap: 0 26px; }
-.exhibit { width: 210px; margin: 14px 4px 0 0; text-align: center; animation: stamp 0.3s 1.7s cubic-bezier(0.3, 1.5, 0.6, 1) both; }
+.exhibit { width: 236px; margin: 14px 4px 0 0; text-align: center; animation: stamp 0.3s 1.7s cubic-bezier(0.3, 1.5, 0.6, 1) both; }
 .exhibit p { margin-top: 5px; }
 .last { width: min(300px, 80%); margin: 22px auto 0; }
 .weekly .week { max-width: none; gap: 12px; }

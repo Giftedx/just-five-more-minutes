@@ -76,7 +76,7 @@ try {
   assert.equal(career.weeksCompleted.length, 1);
   // One ending, one photograph, on the fridge.
   const fridge = page.locator('.endings');
-  assert.match(await fridge.innerText(), /Endings 1 of/);
+  assert.match(await fridge.innerText(), /endings 1 of/);
   await fridge.click();
   await page.locator('.fridge').getByRole('button', { name: /squashed into one photograph/ }).click();
   const copy = page.getByRole('link', { name: 'Get a copy done' });

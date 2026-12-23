@@ -31,11 +31,17 @@ The weather is different every night too, for anyone who looks out of the window
 
 When she shouts that it is on the table, you may say **"Just five more minutes!"** What you get depends on what you did when she asked. It is not five minutes. If she says no, it is no.
 
+Once a night Mum gets a disposable camera out of her cardigan and takes **one photograph** from the bedroom door. It is a real one: that room, that mess, whatever you were doing. You will find it clipped to the paperwork as Exhibit A, and later on the fridge.
+
 Each night ends with a **Household Incident Report**, marked in red. Friday ends with a verdict on the whole week. There are ten endings, and one more thing at ten to ten.
 
 ## Screenshots
 
 <table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/snap.jpg" alt="Mum in the doorway, holding a yellow disposable camera up to her face with both hands" width="440"><br><sub>Look natural</sub></td>
+    <td align="center"><img src="docs/screenshots/fridge.jpg" alt="A fridge door with magnetic letters reading Five more mins. This week's photographs of Daniel are held up by magnets, with three endings below them and seven empty spaces." width="440"><br><sub>It is mostly what she sees, love</sub></td>
+  </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/title.jpg" alt="The title screen: a handwritten note over a view of the bedroom at sunset" width="440"><br><sub>The note on the door</sub></td>
     <td align="center"><img src="docs/screenshots/mudwick.jpg" alt="Mudwick Online filling the monitor: a goblin pen, a minimap, an inventory and a chat box" width="440"><br><sub>The important thing</sub></td>
@@ -79,7 +85,7 @@ Each night ends with a **Household Incident Report**, marked in red. Friday ends
 | `Enter` | Say something in Mudwick. People answer. So does Mum, who can read. |
 | `F` | `homework.doc` |
 | `1` to `4` | Answer your mother |
-| `Esc` | Pause. You can't pause gravy, but you can pause this. Volume and mouse speed are in here. |
+| `Esc` | Pause. You can't pause gravy, but you can pause this. Volume and mouse speed are in here, and a box to have the noises written down: footsteps, the phone, a camera. |
 
 With a mouse it needs a keyboard and a window at least 900 pixels wide. If the window shrinks in the middle of an evening, the evening waits.
 
@@ -95,7 +101,7 @@ Turn it on its side. The monitor is wider than it is tall, and it weighs more th
 | Bits of masking tape | **Get up**, **Sit down**, **Door** (hold), **Essay**, **Say**, and pause |
 | Slips of paper | Answer your mother |
 
-**Back to the bothy** leads to the hub at [ha.ggis.xyz](https://ha.ggis.xyz/). It is on the title, pause and report screens. Finished nights are saved; a night you walk out of is not.
+**Back to the bothy** leads to the hub at [ha.ggis.xyz](https://ha.ggis.xyz/). It is on the title, pause and report screens. Finished nights are saved; a night you walk out of is not, so the tab asks before it closes on one.
 
 ## How it works
 
@@ -106,6 +112,8 @@ There are two worlds and no seam between them.
 **One mouse.** `src/world/gaze.ts` turns mouse movement into a cursor while he looks at the screen. Shove the cursor against the edge and, after a little resistance, the same movement turns his head. Look back and the cursor is already where he is looking. Where a browser will not lend out the mouse, the cursor on the glass is under the real one.
 
 **Or one finger.** `src/ui/fingers.ts` can tell a tap from a hold from a swipe, and `src/ui/thumbs.ts` is what the keyboard did, written on masking tape. The game does not know which it is being played with: a tap lands where the ray through it meets the glass, or the carpet, and from there on it is a click.
+
+**One photograph.** `src/world/photographer.ts` stands where Mum stands and draws one frame with the renderer his eyes were using. It costs less than an ordinary frame, and it is hidden by the flash. `src/world/boy.ts` is the rest of Daniel, whom only a mirror and his mother ever see. `src/ui/print.ts` is one-hour processing.
 
 **One conversation.** What Mum says is on the glass, over Mudwick's own chat box, for as long as that is where he is looking. When he gets up in the middle of it, the same sheet of paper lifts off the screen and comes with him, along with the dinner clock and the cursor. `src/ui/sheet.ts` works out where the chat box is on the window in each frame. A browser check films it and fails if the paper ever jumps or goes missing.
 
@@ -124,6 +132,7 @@ There are two worlds and no seam between them.
 ```mermaid
 flowchart LR
     GAME["game.ts<br/>one loop, all the wiring"]
+    HANDS["controls.ts, hands.ts<br/>what you do, what he does"]
     EVENING["evening.ts<br/>the night, as a script"]
     DIALOGUE["dialogue/<br/>every word anyone says"]
     DIRECTOR["director/<br/>timetable, chores, suspicion"]
@@ -132,6 +141,7 @@ flowchart LR
     SIM["mmo/sim/<br/>Mudwick, 600 ms ticks"]
     SCORE["score/<br/>report, week, career file"]
 
+    HANDS --> GAME
     GAME -->|"what he is doing"| EVENING
     EVENING -->|"cues"| GAME
     EVENING --> DIALOGUE
@@ -145,7 +155,10 @@ flowchart LR
 
 | Path | Contents |
 |---|---|
-| `src/game.ts` | The loop, the input, and who tells whom |
+| `src/game.ts` | The loop, and who tells whom |
+| `src/controls.ts` | The mouse, the keys and the thumbs |
+| `src/hands.ts` | What Daniel can do about the bedroom |
+| `src/save.ts` | Where the paperwork goes, including when the browser will not take it |
 | `src/evening.ts` | One evening from the first shout to dinner |
 | `src/dialogue/` | The script, the typewriter, and which retort fits |
 | `src/director/` | Timetable, the five night specs, chore tracking, Mum's suspicion |
@@ -153,10 +166,10 @@ flowchart LR
 | `src/mmo/sim/` | The Mudwick simulation: pure, seeded, tested |
 | `src/mmo/client/` | The Mudwick client: pixel font, sprites, minimap, menus, and what strangers say back |
 | `src/audio/` | Every sound, including one tune and an abridged 56k handshake |
-| `src/score/` | Report, week verdict, endings, the career file |
-| `src/ui/` | Paper (title, report, verdict) and the overlay |
+| `src/score/` | Report, week verdict, endings, the career file, the fridge |
+| `src/ui/` | Paper (title, report, verdict, photographs) and the overlay |
 
-All the art, animation, music and voices are generated at runtime. The one asset the game loads is a font, [Patrick Hand](public/fonts/PatrickHand-LICENSE.txt) (OFL), which is Mum's handwriting. `public/preview.jpg` is a screenshot, for when somebody shares the link. There is no backend and no analytics. The career file lives in `localStorage`.
+All the art, animation, music and voices are generated at runtime. The one asset the game loads is a font, [Patrick Hand](public/fonts/PatrickHand-LICENSE.txt) (OFL), which is Mum's handwriting. `public/preview.jpg` is a screenshot, for when somebody shares the link. There is no backend and no analytics, and the build carries a content security policy that would not let one in. The career file and the photographs live in `localStorage`, about half a megabyte with a full fridge. A save that cannot be read is put to one side rather than written over, and two tabs cannot file the same evening twice.
 
 ## Local development
 

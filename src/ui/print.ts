@@ -56,5 +56,5 @@ export function develop(film: HTMLCanvasElement, night: number, caption: string)
   ctx.rotate(-0.008);
   ctx.fillText(caption, 0, 0);
   ctx.restore();
-  return print.toDataURL('image/jpeg', 0.8);
+  return print.toDataURL('image/jpeg', 0.74);
 }

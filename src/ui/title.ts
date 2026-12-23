@@ -37,7 +37,7 @@ export function showTitle(parent: HTMLElement, view: TitleView, on: TitleHandler
   label.htmlFor = volume.id;
 
   const { found, of } = view.endings;
-  const endings = button('quiet endings', `The fridge. Endings ${found} of ${of}`, () => on.onFridge());
+  const endings = button('quiet endings', `The fridge (endings ${found} of ${of})`, () => on.onFridge());
 
   const footer = el('footer', 'small-print', el('div', 'volume', label, volume), endings);
   if (view.hasCareer) {

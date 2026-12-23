@@ -10,9 +10,13 @@ export const launch = () => chromium.launch({
   ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
 });
 
-/** Opens the game and returns the page plus everything that went wrong on it. */
+/**
+ * Opens the game and returns the page plus everything that went wrong on it.
+ * Playwright asks its questions with `eval`, which the build does not allow,
+ * so the rules are off in here. `artifact-smoke.mjs` plays with them on.
+ */
 export async function open(browser, params = {}, { context: options = {}, context: given } = {}) {
-  const context = given?.newPage ? given : await browser.newContext({ viewport: { width: 1000, height: 640 }, ...options });
+  const context = given?.newPage ? given : await browser.newContext({ viewport: { width: 1000, height: 640 }, bypassCSP: true, ...options });
   const page = await context.newPage();
   const problems = [];
   page.on('pageerror', (e) => problems.push(e.stack ?? e.message));

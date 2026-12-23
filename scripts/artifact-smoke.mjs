@@ -50,6 +50,23 @@ try {
   const out = await page.getByRole('link', { name: 'Back to the bothy' }).evaluate((a) => a.href);
   assert.equal(out, targetUrl.pathname === '/' ? 'https://ha.ggis.xyz/' : `${expectedOrigin}/`);
 
+  // An evening under the house rules: nothing it needs is something it has forbidden.
+  assert.equal(await page.locator('meta[http-equiv="Content-Security-Policy"]').count(), 1);
+  await page.getByRole('button', { name: 'Sit down' }).click();
+  await page.evaluate(() => {
+    const g = window.__game;
+    g.client.screen = 'game';
+    g.clock = true;
+    for (let i = 0; i < 12000 && g.state !== 'report'; i++) {
+      if (g.talk.options.length) g.talk.answer(2);
+      g.step(0.05);
+    }
+  });
+  await page.locator('.exhibit img').evaluate((img) => img.decode());
+  await page.locator('.exhibit .print').click();
+  await page.getByRole('link', { name: 'Get a copy done' }).waitFor();
+  assert.deepEqual([...externalRequests, ...runtimeErrors], [], 'an evening, by the rules');
+
   console.log(`ARTIFACT PASS — ${targetUrl.href}`);
 } finally {
   await context.close();

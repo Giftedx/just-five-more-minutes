@@ -173,7 +173,7 @@ export class Overlay {
     if (this.note && this.now < this.note.until) {
       const lines = wrapText(this.note.text, Math.min(SHEET_W, w - 24));
       // Above the paper if there is paper, and on its way there if there was not.
-      const to = view.dialogue && view.lift > 0 ? { x: this.sheet.left(scale, w) + 2, y: h - Sheet.height(view.dialogue) - 12 } : { x: left + (this.hand ? Math.ceil(84 / scale) : 0), y: h - 8 };
+      const to = view.dialogue && view.lift > 0 ? { x: this.sheet.left(scale, w) + 2, y: h - Sheet.height(view.dialogue) - 12 } : { x: left + (this.hand ? Math.ceil(84 / scale) : 0), y: h - (this.hintAlpha > 0.03 ? 26 : 8) };
       this.noteAt = this.noteAt ? mixCorner(this.noteAt, to, 1 - Math.exp(-dt * 12)) : to;
       const { x, y } = this.noteAt;
       ctx.globalAlpha = Math.min(1, (this.note.until - this.now) * 3);
