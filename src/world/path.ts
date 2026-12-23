@@ -15,6 +15,8 @@ const RADIUS = 0.2;
 /** Shoulders, and a bit for luck, so that he never has to brush past anything. */
 const CLEAR = 0.215;
 
+const tile = (i: number): Spot => ({ x: ((i % COLS) + 0.5) * TILE - FLOOR.x, z: (Math.floor(i / COLS) + 0.5) * TILE - FLOOR.z });
+
 /** Where he ends up, having tried to stand there. */
 export function pushOut(x: number, z: number, colliders: readonly Collider[]): { x: number; z: number } {
   for (let pass = 0; pass < 2; pass++) {
@@ -50,6 +52,19 @@ const free = (x: number, z: number, colliders: readonly Collider[]): boolean =>
     return dx * dx + dz * dz >= CLEAR * CLEAR;
   });
 
+/** Where a dropped thing ends up. Under the furniture is where they go, and nobody has ever got one back. */
+export function rollOut(p: Spot, colliders: readonly Collider[]): Spot {
+  const lost = colliders.some((c) => Math.hypot(p.x - Math.max(c.x0, Math.min(c.x1, p.x)), p.z - Math.max(c.z0, Math.min(c.z1, p.z))) < 0.16);
+  let best = p;
+  let least = Infinity;
+  if (lost) for (let i = 0; i < COLS * ROWS; i++) {
+    const q = tile(i);
+    const d = Math.hypot(q.x - p.x, q.z - p.z);
+    if (d < least && free(q.x, q.z, colliders)) [best, least] = [q, d];
+  }
+  return best;
+}
+
 /** Could he walk it without looking? */
 function clear(a: Spot, b: Spot, colliders: readonly Collider[]): boolean {
   const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.04);
@@ -62,7 +77,6 @@ function clear(a: Spot, b: Spot, colliders: readonly Collider[]): boolean {
  * lines. Null is "I can't reach that!".
  */
 export function wayTo(from: Spot, to: Spot, reach: number, colliders: readonly Collider[]): Spot[] | null {
-  const at = (i: number): Spot => ({ x: ((i % COLS) + 0.5) * TILE - FLOOR.x, z: (Math.floor(i / COLS) + 0.5) * TILE - FLOOR.z });
   const close = (p: Spot): boolean => Math.hypot(p.x - to.x, p.z - to.z) <= reach;
   if (close(from)) return [];
   const cell = (v: number, half: number, n: number): number => Math.max(0, Math.min(n - 1, Math.floor((v + half) / TILE)));
@@ -76,10 +90,10 @@ export function wayTo(from: Spot, to: Spot, reach: number, colliders: readonly C
     let best = 0;
     for (let i = 1; i < open.length; i++) if (cost[open[i]!]! < cost[open[best]!]!) best = i;
     const here = open.splice(best, 1)[0]!;
-    const p = at(here);
+    const p = tile(here);
     if (here !== start && close(p)) {
       const steps: Spot[] = [];
-      for (let i = here; i !== start; i = came[i]!) steps.unshift(at(i));
+      for (let i = here; i !== start; i = came[i]!) steps.unshift(tile(i));
       // Nobody walks in tiles. Cut every corner that can be cut.
       const way: Spot[] = [];
       for (let i = 0, last: Spot = from; i < steps.length;) {
@@ -95,7 +109,7 @@ export function wayTo(from: Spot, to: Spot, reach: number, colliders: readonly C
       const row = Math.floor(here / COLS) + dz;
       const next = row * COLS + col;
       if ((!dx && !dz) || col < 0 || row < 0 || col >= COLS || row >= ROWS) continue;
-      const q = at(next);
+      const q = tile(next);
       // If somebody has backed him into a corner, he may squeeze out of it. He may not squeeze in.
       const tight = !free(q.x, q.z, colliders);
       if (tight && (roomy.get(here) ?? free(p.x, p.z, colliders))) continue;

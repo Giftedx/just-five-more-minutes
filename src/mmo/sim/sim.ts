@@ -519,7 +519,7 @@ export class MudwickSim {
     if (this.walkable(x, y)) {
       out.push({ label: 'Walk here', act: { kind: 'walk', to: { x, y } } });
     }
-    out.push({ label: `Examine ${thingName(thing)}`, ...who, act: { kind: 'examine', text: examineText(thing) } });
+    out.push({ label: `Examine ${thingName(thing)}`, ...who, act: { kind: 'examine', text: thing.kind === 'rock' && !thing.rock.depleted && this.worldEvent?.kind === 'stardust' ? EXAMINE_TEXTS.rockStar : examineText(thing) } });
     out.push({ label: 'Cancel', act: { kind: 'none' } });
     return out;
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLOOR, pushOut, wayTo, type Collider, type Spot } from './path';
+import { FLOOR, pushOut, rollOut, wayTo, type Collider, type Spot } from './path';
 
 const bed: Collider = { x0: -2.49, x1: -1.43, z0: -1.86, z1: 0.3 };
 const chair: Collider = { x0: 0.69, x1: 1.11, z0: -1.06, z1: -0.64 };
@@ -39,6 +39,18 @@ describe('walking about', () => {
   it('cannot reach that', () => {
     expect(wayTo({ x: 0, z: 1 }, { x: -2, z: -1 }, 0.1, room)).toBeNull();
     expect(wayTo({ x: 0, z: 1 }, { x: 9, z: 9 }, 0.5, room)).toBeNull();
+  });
+
+  it('loses nothing under the furniture, or down behind it', () => {
+    const basket: Collider = { x0: -2.27, x1: -1.83, z0: 1.38, z1: 1.82 };
+    const all = [...room, basket];
+    for (const p of [{ x: 0.9, z: -0.85 }, { x: -2.05, z: 1.6 }, { x: -2.4, z: 1.9 }, { x: 1.7, z: -1.3 }]) {
+      const q = rollOut(p, all);
+      for (const c of all) expect(gap(q, c)).toBeGreaterThan(0.2);
+      expect(wayTo({ x: 0, z: 1 }, q, 0.1, all)).not.toBeNull();
+    }
+    const open = { x: 0.1, z: 0.6 };
+    expect(rollOut(open, all)).toBe(open);
   });
 
   it('can start from somewhere he should not be', () => {

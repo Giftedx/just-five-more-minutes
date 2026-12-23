@@ -69,6 +69,8 @@ const NOTE_LEAD = 2.4;
 const NOTE_WALK = 3.1;
 /** She does not start a visit she would have to interrupt. */
 const NOTE_ROOM = 19;
+/** Nor a remark. */
+const ASIDE_ROOM = 5;
 /** Down, a look at the casserole, and up again. */
 const NOTE_REST = 11;
 /** Nobody hears "Dinner" through this much goblin. */
@@ -453,12 +455,17 @@ export class Evening {
     this.cues.push({ type: 'dinner' });
   }
 
+  /** The last one is shouted up the stairs, unless she never got as far as going down them. */
+  private from(lineId: LineId): Partial<Line> {
+    return lineId === 'warn' && this.mumAt === 'gone' ? { offstage: true } : {};
+  }
+
   private ask(lineId: LineId): void {
     const { night } = this.spec;
     const shouted = lineId === 'warn';
     const lines: Line[] = [];
     const say = (text: string, extra: Partial<Line> = {}): void => {
-      lines.push({ who: 'mum', text, mood: this.mood, ...(shouted ? { offstage: true } : {}), ...extra });
+      lines.push({ who: 'mum', text, mood: this.mood, ...this.from(lineId), ...extra });
     };
     if (lineId === 'inspect') this.send('inside', 'peer');
     else if (this.phone === 'talking') say(HOLD_ON_LINDA, { hold: 0.3 });
@@ -536,10 +543,9 @@ export class Evening {
       if (this.mum.tier === 0) mood = 'amused';
       else if (this.mum.tier === 3) mood = 'stern';
     }
-    const offstage = lineId === 'warn' ? { offstage: true } : {};
     const lines: Line[] = [
       { who: 'mike', text: repliesFor(night, lineId)[option - 1]!, hold: 0.7 },
-      { who: 'mum', text: retort, mood, ...offstage },
+      { who: 'mum', text: retort, mood, ...this.from(lineId) },
     ];
     if (this.phone === 'talking') lines.push({ who: 'mum', text: SORRY_LINDA, mood: 'amused' });
     this.talk.start(lines);
@@ -550,7 +556,7 @@ export class Evening {
     this.mum.onPromptClosed('ignored', null, { inCombat: false, tradedRecently: false, usedArchivistThisWeek: false });
     if (lineId === 'inspect') this.inspect();
     this.talk.start([{
-      who: 'mum', text: IGNORED[this.spec.night]![this.ignored++ % 2]!, mood: 'stern', ...(lineId === 'warn' ? { offstage: true } : {}),
+      who: 'mum', text: IGNORED[this.spec.night]![this.ignored++ % 2]!, mood: 'stern', ...this.from(lineId),
     }]);
   }
 
@@ -605,11 +611,11 @@ export class Evening {
       this.bark('lamp', LAMP_ON[spec.night]![this.mum.tier >= 2 ? 1 : 0]);
     }
     // The rest of it comes up the stairs, so she has to be at the bottom of them.
-    if (!this.talk.idle || this.director.activePrompt || this.mumAt !== 'gone' || this.noting) return;
+    if (!this.talk.idle || this.director.activePrompt || this.mumAt !== 'gone' || this.noting || this.director.nextLineIn < ASIDE_ROOM) return;
     const quiet: readonly [number, number] = spec.beats.phone ? [166, 222] : [72, 150];
+    if (t < this.hummed + HUM_ROOM) return;
     // She has looked out of the window. She waits for it to do something first.
     if (t >= (spec.night === 4 ? 212 : 100) && t < WARN_AT - 6 && t > this.barkedAt + 14) this.bark('outdoors', OUTDOORS[spec.night]!, spec.night === 4 ? 'shocked' : 'warm');
-    if (t < this.hummed + HUM_ROOM) return;
     if (this.hummed < 0 && spec.night > 0 && t >= HUM_FROM && t < WARN_AT - HUM_ROOM && t > this.barkedAt + 5 && this.director.nextLineIn > HUM_ROOM) {
       this.hummed = t;
       this.cues.push({ type: 'hum' });
@@ -659,6 +665,9 @@ export class Evening {
       }
       this.inspection = 'stairs';
       this.inspectionAt = INSPECTION_LEAD;
+      // One thing at a time. The laundry can wait until she has finished being appalled.
+      const early = INSPECTION_LEAD + PROMPT_DURATION - this.director.nextLineIn;
+      if (early > 0) this.director.extendNextChore(early + 3);
       this.cues.push({ type: 'footsteps' });
     }
     if (this.inspection !== 'stairs') return;

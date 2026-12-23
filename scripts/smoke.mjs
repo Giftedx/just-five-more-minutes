@@ -652,6 +652,45 @@ try {
       await page.locator('.pause').waitFor({ timeout: 5000 });
     }),
 
+    scenario('nothing he throws is gone for good', { skipTitle: 1, seed: 7 }, {}, async (page) => {
+      await until(page, 'the game', (g) => g?.rig.onScreen);
+      await page.keyboard.press('e');
+      await until(page, 'him to stand', (g) => g.rig.sit === 0);
+      // Down the middle of the beanbag, over by the wall where the far side of the bed is, and into a slipper.
+      for (const [where, kind, x, z] of [['the beanbag', 'laundry', 1.72, 1.18], ['the bed', 'laundry', -2.1, -1.5], ['the slippers', 'wrappers', -1.16, 0.5]]) {
+        await read(page, (g, at) => {
+          const item = g.clutter.items.find((i) => i.physical === at.kind);
+          const p = g.door.clone().set(at.x, 1.2, at.z);
+          g.clutter.throwItem(item, p, p.clone().set(0, 0, 0));
+        }, { kind, x, z });
+        await until(page, 'it to land', (g) => !g.clutter.busy);
+        await read(page, (g, kind) => {
+          Object.assign(g.rig.stand, { x: 0.3, z: 0.4 });
+          g.rig.lookAt(g.clutter.items.find((i) => i.physical === kind).proxy.getWorldPosition(g.door.clone()));
+        }, kind);
+        await until(page, `a way to pick it up from ${where}`, (g) => g.hands.choices()[0]?.label.startsWith('Take'), null, 6000);
+        await page.mouse.down();
+        await page.mouse.up();
+        await until(page, `him to go and get it from ${where}`, (g, kind) => g.hands.held?.physical === kind, kind, 12_000);
+        await read(page, (g) => g.hands.throwHeld(null));
+        await until(page, 'it to land again', (g) => !g.hands.held && !g.clutter.busy);
+      }
+    }),
+
+    scenario('the line drops with a list open', { skipTitle: 1, seed: 7 }, {}, async (page) => {
+      await until(page, 'the game', (g) => g?.rig.onScreen && g.client.screen === 'game' && g.client.sim.connected);
+      assert.deepEqual(await read(page, (g) => {
+        const { client } = g;
+        client.movePointer(200, 150);
+        client.press('right');
+        const open = client.choosing;
+        client.sim.setConnected(false);
+        for (let i = 0; i < 400 && !client.sim.isLoggedOut; i++) g.step(0.05);
+        g.step(0.05);
+        return [open, client.sim.isLoggedOut, client.choosing];
+      }), [true, true, false], 'nobody can walk anywhere until Linda has finished');
+    }),
+
     scenario('a wet Wednesday in a tab nobody is looking at', { skipTitle: 1, seed: 7, night: 2, t: 290 }, {}, async (page) => {
       await until(page, 'the game', (g) => g?.rig.onScreen);
       await page.mouse.click(500, 300);
