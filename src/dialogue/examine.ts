@@ -44,6 +44,12 @@ export const ROOM_EXAMINE = {
   floor: ['The floor. You had honestly forgotten what colour it was.', 'Carpet. Do not examine the carpet.'],
   ceiling: ['Glow-in-the-dark stars. You arranged them into a sword.', 'The ceiling. Undefeated.'],
   football: ['A football. Outdoor equipment. Purely decorative.', 'Signed by the whole team. The whole team is you.'],
+  note: ['A Post-it. The most successful user interface of its generation.', 'Mum\'s handwriting. She has underlined it. With a ruler.'],
+  swordProp: ['A Bronze Sword. It is a cereal box. It is mostly a cereal box.', 'Made after lights out, by torch. +1 to hitting. Shed glitter on the first swing.'],
+  axeProp: ['An Iron Hatchet. Nine lolly sticks and most of the tinfoil.', 'The houseplant has seen it. The houseplant is being very good.'],
+  shieldProp: ['A Wooden Shield. Until very recently it was the bathroom cabinet.', 'Mum has asked the whole house where the cabinet door went. You are the whole house.'],
+  capeProp: ['Cape of Mild Renown. It is a towel. It is a very good towel.', 'So THOSE are the good towels.'],
+  hatProp: ['A purple paper hat. Discontinued. Priceless. Slightly torn.', 'It is from a cracker. It is worth more than the house.'],
   cds: ["Fourteen CDs. Eleven say 'MIX'. None say what of.", 'A tower of CDs. Mudwick is disc one. There is no disc two.'],
 } as const satisfies Record<string, readonly string[]>;
 

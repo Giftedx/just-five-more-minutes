@@ -16,6 +16,8 @@ const THRESHOLD = new THREE.Vector3(DOOR.x + 0.02, 0, 1.6);
 const PEER_HEAD = new THREE.Vector3(0.62, 0, -1.2);
 /** Side on, so the glasses can do their work in both directions. */
 const PEER_FACING = 2.05;
+/** Closer, because the note has to go on the far side of the screen. */
+const STICK_HEAD = new THREE.Vector3(0.7, 0, -1.16);
 const DESK_SIDE = new THREE.Vector3(0.24, 0, -0.62);
 /** If he is up and about, she stops here instead and simply takes it in. */
 const MIDDLE = new THREE.Vector3(-0.72, 0, 1.12);
@@ -72,6 +74,7 @@ export class Stage {
     this.arrived = false;
     this.mum.glassesOn = false;
     this.peering = false;
+    this.mum.reach = null;
     if (where !== 'gone' && !this.onSet) {
       this.mum.root.visible = true;
       at.copy(LANDING);
@@ -85,7 +88,7 @@ export class Stage {
     } else if (where === 'door') {
       this.path = wasInside ? [THRESHOLD, DOORWAY] : [DOORWAY];
       this.mum.pose = pose;
-    } else if (danielStanding) {
+    } else if (danielStanding && pose !== 'stick') {
       this.pose = 'crossed';
       this.path = [DOORWAY, THRESHOLD, MIDDLE];
     } else {
@@ -111,6 +114,11 @@ export class Stage {
     this.door = this.wantDoor = 1;
     this.applyDoor();
     this.room.setHall(1.9);
+  }
+
+  /** A thumb goes here. Then it is taken away again, like nothing happened. */
+  reachFor(at: THREE.Vector3 | null): void {
+    this.mum.reach = at;
   }
 
   /** 0 is the goblins, 1 is her son. */
@@ -205,8 +213,9 @@ export class Stage {
         // Ease in until her face is where a face would be, beside the glass.
         const head = mum.head.root.getWorldPosition(this.aim);
         const k = 1 - Math.exp(-dt * 5);
-        at.x += (PEER_HEAD.x - head.x) * k;
-        at.z += (PEER_HEAD.z - head.z) * k;
+        const mark = this.pose === 'stick' ? STICK_HEAD : PEER_HEAD;
+        at.x += (mark.x - head.x) * k;
+        at.z += (mark.z - head.z) * k;
       }
     }
     if (facing !== null) mum.root.rotation.y += turn(mum.root.rotation.y, facing) * (1 - Math.exp(-dt * 7));

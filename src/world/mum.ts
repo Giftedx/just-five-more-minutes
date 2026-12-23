@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { ball, box, capsule, cylinder, Kit, lathe, mat, tube, type Vec3 } from './kit';
+import { paperHat } from './keepsakes';
 import type { MumPose } from '../evening';
 import type { MumMood } from '../dialogue/conversation';
 import { makeCanvas } from '../mmo/client/art';
@@ -28,6 +29,7 @@ const POSES: Readonly<Record<Pose, Joints>> = {
   peer: { arms: [[-0.3, 0, 0.3, -0.5, 0, -0.9], [-1.0, 0, -0.1, -0.35, 0, 0.2]], bend: 1.0, tilt: 0, head: [-0.5, 0, 0.05] },
   basket: { arms: [[-0.4, 0, 0.08, -1.3, 0, 0.15], [-0.4, 0, -0.08, -1.3, 0, -0.15]], bend: -0.06, tilt: 0, head: [0, 0, 0.04] },
   sit: { arms: [[-0.62, 0, 0.05, -0.75, 0, -0.1], [-0.62, 0, -0.12, -0.8, 0, 0.0]], bend: 0.2, tilt: 0, head: [-0.12, 0, 0] },
+  stick: { arms: [[-0.3, 0, 0.3, -0.5, 0, -0.9], [-1.5, 0, -0.1, -0.2, 0, 0]], bend: 0.95, tilt: 0, head: [-0.45, 0, 0.1] },
   point: { arms: [[0.32, 0, 0.72, -0.5, 0, -1.75], [-1.2, 0, -0.15, -0.35, 0, 0]], bend: 0.05, tilt: 0, head: [0.05, 0, 0] },
 };
 
@@ -57,6 +59,8 @@ export class Head {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly texture: THREE.CanvasTexture;
+  /** Some screens are very interesting. */
+  staring = false;
   private blinkAt = 2;
   private time = 0;
   private painted = '';
@@ -96,6 +100,7 @@ export class Head {
     const want = MOODS[this.mood];
     const k = 1 - Math.exp(-dt * 9);
     for (const key of ['brow', 'angle', 'smile', 'lid'] as const) this.state[key] += (want[key] - this.state[key]) * k;
+    if (this.staring) this.blinkAt = this.time + 0.4;
     if (this.time > this.blinkAt + 0.14) this.blinkAt = this.time + 1.6 + ((this.time * 7.31) % 1) * 3.4;
     this.paint();
   }
@@ -285,6 +290,11 @@ export class Mum {
   /** World point she is looking at, or null for wherever. */
   lookAt: THREE.Vector3 | null = null;
   glassesOn = false;
+  /** Something she is putting her hand on, and nobody is stopping her. */
+  reach: THREE.Vector3 | null = null;
+  private reachK = 0;
+  private readonly palm = new THREE.Vector3();
+  private readonly stretch = new THREE.Quaternion();
   private readonly torso = new THREE.Group();
   private readonly neck = new THREE.Group();
   private readonly arms: [Arm, Arm];
@@ -292,6 +302,8 @@ export class Mum {
   private readonly towel: THREE.Mesh;
   private readonly receiver: THREE.Group;
   private readonly basket: THREE.Group;
+  /** From a cracker. Worn without comment. */
+  readonly hat = paperHat();
   private readonly skirt: THREE.Group;
   private readonly lap: THREE.Group;
   private readonly feet: THREE.Group[] = [];
@@ -342,6 +354,11 @@ export class Mum {
     this.head.root.position.y = 0.112;
     this.glasses = glasses;
     this.neck.add(this.head.root);
+    this.hat.position.set(0.004, 0.118, -0.018);
+    this.hat.rotation.set(-0.16, 0, 0.09);
+    this.hat.scale.setScalar(1.06);
+    this.hat.visible = false;
+    this.head.root.add(this.hat);
 
     const arm = (s: -1 | 1): Arm => {
       const shoulder = new THREE.Group();
@@ -463,6 +480,20 @@ export class Mum {
       f.position.z = s * 0.13 * this.walking;
       f.position.y = Math.max(0, Math.cos(this.gait + i * Math.PI)) * 0.05 * this.walking;
     });
+
+    this.reachK += ((this.reach ? 1 : 0) - this.reachK) * (1 - Math.exp(-dt * 8));
+    if (this.reach) this.palm.copy(this.reach);
+    if (this.reachK > 0.01) {
+      // Point the whole arm at it. It is a short arm with a lot of certainty.
+      const [, { shoulder, elbow }] = this.arms;
+      this.root.updateWorldMatrix(true, false);
+      this.torso.updateMatrix();
+      this.torso.updateWorldMatrix(false, false);
+      this.torso.worldToLocal(this.aim.copy(this.palm)).sub(shoulder.position).normalize();
+      this.stretch.setFromUnitVectors(this.eyeLine.set(0, -1, 0), this.aim);
+      shoulder.quaternion.slerp(this.stretch, this.reachK);
+      elbow.rotation.set(elbow.rotation.x * (1 - this.reachK), elbow.rotation.y, elbow.rotation.z * (1 - this.reachK));
+    }
 
     // Eyes first, then the head, then the rest of the conversation. Worked out
     // from the hips, so that however far she bends her head stays the right way up.

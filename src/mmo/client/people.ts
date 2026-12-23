@@ -42,10 +42,24 @@ const CAROL: readonly string[] = [
   'free armour trimming', 'has anyone seen my sister', 'ooh a duck', 'is this the internet', 'my candle is lit x',
 ];
 
+/** News travels, mostly in lower case. */
+export type Gossip = 'mum' | 'afk' | 'back' | 'domestics' | 'note';
+const GOSSIP: Readonly<Record<Gossip, readonly string[]>> = {
+  mum: [
+    'is that ur mum', 'dans mum is here', 'hi dans mum', 'tell her i said hi', 'say ur doing homework', 'he stopped moving. its his mum', 'every time lol',
+    'mine does this', 'say ur in combat',
+  ],
+  afk: ['wheres dan', 'dan went afk', 'dibs on his logs', 'he got called', 'dan?', 'he will be back. they always come back'],
+  back: ['wb', 'wb dan', 'did u do ur mugs', 'what did she want', 'was it chores', 'he lives'],
+  domestics: ['gz', 'whats domestics', 'is domestics members only', 'gz on the housework', 'my mum is 99 domestics', 'how do u train that'],
+  note: ['dan is walking into a tree', 'can u not see me', 'why did u stop', 'u ok dan', 'is it lag'],
+};
+
 export class Crowd {
   readonly ghosts: Ghost[];
   private rng: Rng;
   private nextChatAt = 4000;
+  private readonly told: string[] = [];
 
   constructor(seed: number, night: number, private walkable: (x: number, y: number) => boolean) {
     this.rng = new Rng(seed ^ 0x5eed);
@@ -87,6 +101,16 @@ export class Crowd {
     const own = g.name === 'derek_h' ? DEREK : g.name === 'candle_carol' ? CAROL : null;
     const pool = own ?? (event ? EVENT_CHATTER[event] : CHATTER);
     return this.speak(g, pool[this.rng.int(0, pool.length - 1)]!, now);
+  }
+
+  /** A new angle on an old story, never the same one twice running. */
+  gossip(about: Gossip, now: number): { name: string; text: string } | null {
+    const pool = GOSSIP[about].filter((l) => !this.told.includes(l));
+    if (!pool.length) return null;
+    const text = pool[this.rng.int(0, pool.length - 1)]!;
+    const said = this.react(text, now);
+    if (said) this.told.push(text);
+    return said;
   }
 
   /** Someone nearby always has an opinion. */

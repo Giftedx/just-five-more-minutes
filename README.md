@@ -17,7 +17,7 @@ You sit at a real desk in a real bedroom and play a 2D MMO on the monitor. Your 
 
 ## The week
 
-Five weeknights, five minutes each. Coins, levels and gear carry over. So does what Mum thinks of you, at half strength, because she sleeps on it.
+Five weeknights, five minutes each. Coins, levels and gear carry over, and whatever you buy in Mudwick, Daniel has made out of household items by the next evening. So does what Mum thinks of you, at half strength, because she sleeps on it.
 
 | Night | What happens |
 |---|---|
@@ -39,6 +39,10 @@ Each night ends with a **Household Incident Report**, marked in red. Friday ends
   <tr>
     <td align="center"><img src="docs/screenshots/mum.jpg" alt="Mum in the doorway drying a pan, with four possible replies" width="440"><br><sub>The other important thing</sub></td>
     <td align="center"><img src="docs/screenshots/report.jpg" alt="The Household Incident Report, graded B, with handwritten comments" width="440"><br><sub>The consequences</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/note.jpg" alt="Mum leaning in beside the monitor. A yellow Post-it reading MUGS, Still, Mum x covers the minimap." width="440"><br><sub>Asked twice, she puts it in writing</sub></td>
+    <td align="center"><img src="docs/screenshots/glass.jpg" alt="The monitor has gone off. Daniel is reflected in the dark glass with the hall light on behind him. The text says: It's you. You have not blinked since ten to six." width="440"><br><sub>Dinner</sub></td>
   </tr>
   <tr>
     <td align="center" colspan="2"><img src="docs/screenshots/transition.jpg" alt="Four frames of one continuous movement from standing in the bedroom to the game filling the view" width="880"><br><sub>Sitting down. One camera, no cut.</sub></td>
@@ -72,6 +76,8 @@ There are two worlds and no seam between them.
 **One mouse.** `src/world/gaze.ts` turns mouse movement into a cursor while he looks at the screen. Shove the cursor against the edge and, after a little resistance, the same movement turns his head. Look back and the cursor is already where he is looking.
 
 **One picture.** Mudwick is a 512×384 canvas used as the texture of a curved piece of glass. A shader in `src/world/crt.ts` keeps its pixels crisp up close and lets it look like a television from the door.
+
+**One pane of glass.** The monitor is also a mirror. `src/world/reflection.ts` draws the bedroom behind him into it, so an observant boy can see his mother arrive over the top of a goblin. When the picture goes, only the mirror is left. Her Post-its (`src/world/notes.ts`) are real paper on the same glass, and the cursor goes underneath them.
 
 **One script.** `src/evening.ts` runs the night. It is pure: no DOM, no clock, no three.js. It takes what Daniel is doing and returns stage directions, so a test can live through all five evenings in milliseconds. Mum's replies depend on what is on the screen when he answers.
 
@@ -137,7 +143,7 @@ Browser checks need Chromium (`npx playwright install chromium`), or set `CHROMI
 | `?speed=N` | Run the evening faster |
 | `?seed=N` | Replay a seed, decimal or `0x` hex. The report prints it. |
 | `?skipTitle=1` | Start in the chair |
-| `?quality=low` | Low resolution, no shadows |
+| `?quality=low` | Low resolution, no shadows, no reflections |
 
 ## Deploying
 

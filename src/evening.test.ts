@@ -5,7 +5,7 @@ import { SESSION_LENGTH, type ChoreId } from './director/director';
 import { MudwickSim } from './mmo/sim/sim';
 import { computeScore } from './score/score';
 
-const playing: Witness = { activity: 'combat', inCombat: true, immersion: 0, hp: 10, deaths: 0 };
+const playing: Witness = { activity: 'combat', inCombat: true, immersion: 0, hp: 10, deaths: 0, gold: 200, held: null };
 
 function evening(night: number, opts: Partial<EveningOpts> = {}): Evening {
   const spec = nightSpec(night);
@@ -182,5 +182,104 @@ describe('Evening', () => {
     expect(e.list.map((c) => c.chore)).toEqual(['mugs', 'wrappers']);
     const { cues } = live(e, 240);
     expect(cues.some((c) => c.cue.type === 'line' || c.cue.type === 'worldEvent')).toBe(false);
+  });
+
+  describe('in writing', () => {
+    const lazy = (x: Evening): void => {
+      if (x.talk.options.length) x.answer(1);
+    };
+
+    it('puts it where he is looking, every night, twice at most, and never talks over herself', () => {
+      for (let night = 0; night < 5; night++) {
+        const e = evening(night);
+        const { cues, said } = live(e, SESSION_LENGTH + 2, lazy);
+        const notes = cues.filter((c) => c.cue.type === 'note');
+        expect(notes.length, `night ${night}`).toBeGreaterThan(0);
+        expect(notes.length).toBeLessThanOrEqual(2);
+        expect(new Set(notes.map((n) => (n.cue as { chore: ChoreId }).chore)).size).toBe(notes.length);
+        for (const n of notes) {
+          // She walked there first, with a thumb ready.
+          const walk = cues.filter((c) => c.cue.type === 'mum' && c.t <= n.t).at(-1)!;
+          expect(walk.cue).toMatchObject({ where: 'inside', pose: 'stick' });
+          expect(n.t - walk.t).toBeGreaterThan(2.8);
+          expect(cues.find((c) => c.cue.type === 'mum' && c.t > n.t)!.cue).toMatchObject({ where: 'gone' });
+          for (const { requestedAt } of Object.values(e.director.chores)) if (requestedAt !== null) expect(Math.abs(requestedAt - n.t)).toBeGreaterThan(8);
+        }
+        const long = said.filter((l) => l.who === 'mum' && l.text.length > 30).map((l) => l.text);
+        expect(new Set(long).size, `night ${night}`).toBe(long.length);
+      }
+    });
+
+    it('has the whole argument about it once', () => {
+      const { said } = live(evening(0), 150, lazy);
+      const at = said.findIndex((l) => l.text === "That's my MINIMAP!");
+      expect(said[at]!.who).toBe('daniel');
+      expect(said[at + 1]!.text).toBe("Then you won't get lost on the way to the mugs.");
+    });
+
+    it('is not for boys who do as they are asked', () => {
+      const { cues } = live(evening(0), SESSION_LENGTH, (x) => {
+        lazy(x);
+        for (const c of x.list) if (c.done < c.total) doChore(x, c.chore);
+      });
+      expect(cues.some((c) => c.cue.type === 'note')).toBe(false);
+    });
+
+    it('goes back in her pocket if he does it while she is on the stairs', () => {
+      const e = evening(0);
+      let stairs = false;
+      const { cues } = live(e, 140, (x) => {
+        lazy(x);
+        stairs ||= x.t > 100 && x['noting'] !== null;
+        if (stairs && !x.tracker.isCompleted('mugs')) doChore(x, 'mugs');
+      });
+      expect(stairs).toBe(true);
+      expect(cues.some((c) => c.cue.type === 'note' || (c.cue.type === 'mum' && c.cue.pose === 'stick'))).toBe(false);
+    });
+
+    it('can be heard coming off, from the kitchen', () => {
+      const e = evening(0);
+      const { said } = live(e, 145, (x) => {
+        lazy(x);
+        if (x.t > 135 && x['peeled'] === 0) x.notePeeled();
+      });
+      expect(said.some((l) => l.text === 'I heard that peel.')).toBe(true);
+    });
+  });
+
+  it('notices when the thing she came about is already in his hand', () => {
+    const e = evening(0);
+    const { said } = live(e, 60, (x) => {
+      if (x.talk.options.length) x.answer(1);
+      if (x.t < 30) return playing;
+      return { ...playing, activity: 'away', inCombat: false, held: 'mugs' };
+    });
+    expect(said.some((l) => l.text.startsWith("I came up to ask about the mugs, and it's in your hand."))).toBe(true);
+    expect(e.director.activePrompt).toBeNull();
+    expect(e.director.chores.mugs.requestedAt).not.toBeNull();
+  });
+
+  it('would like to remember this', () => {
+    const { said } = live(evening(0), 60, (x) => {
+      if (x.t < 30) {
+        if (x.talk.options.length) x.answer(1);
+        return playing;
+      }
+      return { ...playing, activity: 'away', inCombat: false, held: 'wrappers' };
+    });
+    const i = said.findIndex((l) => l.text.startsWith("You're carrying the "));
+    expect(i).toBeGreaterThan(0);
+    expect(said.length).toBeGreaterThan(i + 1);
+  });
+
+  it('wonders, the evening after, where the tinfoil went', () => {
+    const shouted = (gear: EveningOpts['gear'], night = 1): string[] => live(evening(night, { gear: gear ?? [] }), 150, (x) => {
+      if (x.talk.options.length) x.answer(1);
+    }).said.map((l) => l.text);
+    expect(shouted(['sword']).some((l) => l.includes('tinfoil'))).toBe(true);
+    expect(shouted([]).some((l) => l.includes('tinfoil'))).toBe(false);
+    // Not again on Wednesday, and not again next week.
+    expect(shouted(['sword'], 3).some((l) => l.includes('tinfoil'))).toBe(false);
+    expect(shouted(['sword', 'axe']).some((l) => l.includes('tinfoil'))).toBe(false);
   });
 });

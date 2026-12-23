@@ -5,21 +5,21 @@
  */
 import { ChoreTracker, choreDefsFor, type ChoreDef, type ChoreTrackerEvent } from './director/chores';
 import { Director, PROMPT_DURATION, SESSION_LENGTH, WARN_AT, type ChoreId, type DirectorEvent, type LineId } from './director/director';
-import { MumState, type NightSpec, type PhysicalChore } from './director/nights';
+import { MumState, NIGHTS, type NightSpec, type PhysicalChore } from './director/nights';
 import { Conversation, type Line, type MumMood } from './dialogue/conversation';
-import { openerFor, reminderFor, repliesFor, retortFor, exchangeFor } from './dialogue/converse';
+import { exchangeFor, noticed, openerFor, reminderFor, repliesFor, retortFor } from './dialogue/converse';
 import {
-  CAROL_CALL, DEATH_BARKS, DINNER, DOWNSTAIRS, GOAL_BOUGHT, HOLD_ON_CAROL, IGNORED, LAMP_ON, MODEM_BACK, PHONE_RINGS, PRE_EMPTED,
-  SORRY_CAROL, STILL_CLICKING, THANKS, type Activity, type InspectionState,
+  CAROL_CALL, DEATH_BARKS, DINNER, DOWNSTAIRS, FOUND_CARRYING, FOUND_DOING_IT, GOAL_BOUGHT, HOLD_ON_CAROL, IGNORED, LAMP_ON, MISSING,
+  MODEM_BACK, PEELED, PHONE_RINGS, PRE_EMPTED, SORRY_CAROL, STICKING, STICKING_AGAIN, STILL_CLICKING, THANKS, type Activity, type InspectionState,
 } from './dialogue/script';
 import type { MudwickSim } from './mmo/sim/sim';
-import type { WorldEventKind } from './mmo/sim/types';
+import type { GearId, WorldEventKind } from './mmo/sim/types';
 import type { Excuses } from './score/career';
 import type { SessionData } from './score/score';
 
 export const CHORES: readonly ChoreId[] = ['mugs', 'wrappers', 'laundry'];
 
-export type MumPose = 'towel' | 'crossed' | 'hips' | 'phone' | 'peer' | 'basket' | 'sit' | 'point';
+export type MumPose = 'towel' | 'crossed' | 'hips' | 'phone' | 'peer' | 'basket' | 'sit' | 'point' | 'stick';
 
 export type Cue =
   | { type: 'footsteps' }
@@ -31,6 +31,8 @@ export type Cue =
   | { type: 'asked'; chore: ChoreId }
   | { type: 'tidied'; chore: ChoreId; done: number; total: number }
   | { type: 'choreDone'; chore: ChoreId }
+  /** Pressed on to the monitor, with a thumb. */
+  | { type: 'note'; chore: ChoreId; physical: PhysicalChore['id'] }
   | { type: 'lamp' }
   | { type: 'dinner' };
 
@@ -42,12 +44,25 @@ export interface Witness {
   immersion: number;
   hp: number;
   deaths: number;
+  gold: number;
+  /** What he has in his actual hand. */
+  held: PhysicalChore['id'] | null;
 }
 
 const POSE: Readonly<Record<PhysicalChore['id'], MumPose>> = { mugs: 'hips', wrappers: 'point', laundry: 'basket', bed: 'crossed', curtains: 'point' };
 /** Seconds between being asked and being asked with feeling. */
 const OVERDUE_EVERY = 45;
 const INSPECTION_LEAD = 3.2;
+/** How long she gives a request before it goes in writing. */
+const NOTE_AFTER = 66;
+const NOTES_A_NIGHT = 2;
+/** Stairs, then carpet. */
+const NOTE_LEAD = 2.4;
+const NOTE_WALK = 3.1;
+/** She does not start a visit she would have to interrupt. */
+const NOTE_ROOM = 19;
+/** Down, a look at the casserole, and up again. */
+const NOTE_REST = 11;
 /** Nobody hears "Dinner" through this much goblin. */
 const OBLIVIOUS = 0.45;
 const LAMP_AT = 210;
@@ -59,6 +74,8 @@ export interface EveningOpts {
   suspicion?: number;
   lieDebt?: number;
   archivistUsed?: boolean;
+  /** What he already owned this morning, and has therefore made. */
+  gear?: readonly GearId[];
 }
 
 export class Evening {
@@ -79,7 +96,7 @@ export class Evening {
   /** What he was really doing, each time he said it was combat. */
   private readonly lies = new Set<Activity>();
   private cues: Cue[] = [];
-  private seen: Witness = { activity: 'idle', inCombat: false, immersion: 0, hp: 10, deaths: 0 };
+  private seen: Witness = { activity: 'idle', inCombat: false, immersion: 0, hp: 10, deaths: 0, gold: 0, held: null };
   private overdue: Record<ChoreId, number> = { mugs: 0, wrappers: 0, laundry: 0 };
   private phone: 'waiting' | 'ringing' | 'talking' | 'over' = 'waiting';
   private carolLine = 0;
@@ -89,9 +106,18 @@ export class Evening {
   private homeworkAtDoor = false;
   private barked = new Set<string>();
   private leaveIn = Infinity;
+  /** When she last went back downstairs. */
+  private leftAt = -Infinity;
   /** A thank-you waiting for a gap in the conversation. */
   private owed: { id: string; line: Line; until: number } | null = null;
   private lastTrade = -Infinity;
+  private lastDeath = -Infinity;
+  private noting: { chore: ChoreId; phase: 'stairs' | 'inside'; left: number } | null = null;
+  private readonly noted = new Set<ChoreId>();
+  private peeled = 0;
+  /** Things she has already spotted tonight. */
+  private readonly spotted = new Set<string>();
+  private readonly missing: string | null;
   private deathBarks = 0;
   private ignored = 0;
   private eventsStarted = 0;
@@ -106,6 +132,10 @@ export class Evening {
     this.mum = new MumState(opts.suspicion ?? 0);
     this.weekDebt = opts.lieDebt ?? 0;
     this.archivistUsed = opts.archivistUsed ?? false;
+    // Only last night's shopping. She has made her peace with the rest of it.
+    const last = NIGHTS[this.spec.night - 1]?.goal;
+    const made = (g: GearId | undefined): boolean => g !== undefined && (opts.gear ?? []).includes(g);
+    this.missing = (made(last) && !made(this.spec.goal) && MISSING[last!]) || null;
     this.tracker = new ChoreTracker([...opts.items]);
     this.defs = choreDefsFor(opts.spec);
     const t = this.director.t;
@@ -157,12 +187,19 @@ export class Evening {
   }
 
   noteDeath(): void {
+    this.lastDeath = this.t;
     const line = DEATH_BARKS[this.deathBarks];
     if (line && this.bark(`death${this.deathBarks}`, line, 'amused')) this.deathBarks++;
   }
 
   noteGoalBought(): void {
     this.bark('goal', GOAL_BOUGHT[this.spec.night]!, 'warm');
+  }
+
+  /** He took it down. She has ears. */
+  notePeeled(): void {
+    const i = this.peeled++;
+    if (i < 2) this.bark(`peel${i}`, PEELED[i as 0 | 1]);
   }
 
   pickUp(id: string): void {
@@ -207,10 +244,13 @@ export class Evening {
       if (!this.ended) this.beats(dt);
     }
     this.talk.update(dt);
-    if (this.mumAt !== 'gone' && this.phone !== 'talking' && this.talk.idle && !this.talk.asking) {
+    if (this.mumAt !== 'gone' && this.phone !== 'talking' && !this.noting && this.talk.idle && !this.talk.asking) {
       if (this.leaveIn === Infinity) this.leaveIn = 0.5;
       this.leaveIn -= dt;
-      if (this.leaveIn <= 0) this.send('gone', 'crossed');
+      if (this.leaveIn <= 0) {
+        this.leftAt = this.t;
+        this.send('gone', 'crossed');
+      }
     } else this.leaveIn = Infinity;
     const out = this.cues;
     this.cues = [];
@@ -265,12 +305,25 @@ export class Evening {
     }
     if (lineId === 'mugs' || lineId === 'wrappers' || lineId === 'laundry') {
       const { done, total } = this.tracker.progress(lineId);
+      const { label } = this.spec.slots[lineId];
       if (done >= total) {
         this.director.waive();
         this.barked.add(`thanks-${lineId}`);
-        this.talk.start([...lines, { who: 'mum', text: PRE_EMPTED.replace('{thing}', this.spec.slots[lineId].label), mood: 'shocked' }]);
+        this.talk.start([...lines, { who: 'mum', text: PRE_EMPTED.replace('{thing}', label), mood: 'shocked' }]);
         return;
       }
+      if (this.seen.held === this.defs[lineId].physical && !this.spotted.has('found')) {
+        this.spotted.add('found');
+        this.director.waive();
+        this.talk.start([...lines, { who: 'mum', text: FOUND_DOING_IT.replace('{thing}', label), mood: 'warm' }]);
+        return;
+      }
+    }
+    if (this.seen.held && lineId !== 'inspect' && !shouted && !this.spotted.has('found')) {
+      this.spotted.add('found');
+      const { held } = this.seen;
+      const slot = CHORES.find((c) => this.defs[c].physical === held);
+      if (slot) say(FOUND_CARRYING.replace('{thing}', this.spec.slots[slot].label), { mood: 'shocked', hold: 1 });
     }
     if (lineId !== 'inspect' && this.seen.immersion > OBLIVIOUS && this.seen.activity !== 'away') {
       say(exchangeFor(night, lineId).heard, { muffled: true, hold: 0.55 });
@@ -293,7 +346,14 @@ export class Evening {
     } else {
       const uses = ++this.excuses[option - 1]!;
       const { activity } = this.seen;
-      retort = retortFor(night, lineId, option, { activity, uses, caught: this.lies.has(activity) });
+      const chore = lineId === 'intro' || lineId === 'warn' ? null : lineId;
+      const { held, hp, gold } = this.seen;
+      const sight = noticed(option, {
+        asked: chore && this.defs[chore].physical, held, hp, gold, activity, sinceDeath: this.t - this.lastDeath,
+        ...(chore ? this.tracker.progress(chore) : { done: 0, total: 0 }),
+      }, this.spotted);
+      if (sight) this.spotted.add(sight.id);
+      retort = sight?.text ?? retortFor(night, lineId, option, { activity, uses, caught: this.lies.has(activity) });
       if (option === 2) this.lies.add(activity);
       const verdict = this.mum.onPromptClosed('answered', option, {
         inCombat: this.seen.activity === 'combat',
@@ -353,6 +413,7 @@ export class Evening {
     }
     this.phoneCall();
     this.inspectionBeat(dt);
+    this.noteBeat(dt);
 
     for (const c of CHORES) {
       const { requestedAt, completedAt } = this.director.chores[c];
@@ -366,12 +427,13 @@ export class Evening {
     if (!this.lampOn && t >= LAMP_AT) {
       this.lampOn = true;
       this.cues.push({ type: 'lamp' });
-      this.bark('lamp', LAMP_ON[this.mum.tier >= 2 ? 1 : 0]);
+      this.bark('lamp', LAMP_ON[spec.night]![this.mum.tier >= 2 ? 1 : 0]);
     }
-    if (!this.talk.idle || this.director.activePrompt) return;
+    // The rest of it comes up the stairs, so she has to be at the bottom of them.
+    if (!this.talk.idle || this.director.activePrompt || this.mumAt !== 'gone' || this.noting) return;
     const quiet: readonly [number, number] = spec.beats.phone ? [166, 222] : [72, 150];
-    if (t >= quiet[0] && t < quiet[0] + 12) this.bark('down0', DOWNSTAIRS[spec.night]![0]!, 'warm');
-    if (t >= quiet[1] && t < quiet[1] + 12) this.bark('down1', DOWNSTAIRS[spec.night]![1]!, 'warm');
+    if (t >= quiet[0] && t < quiet[0] + 24) this.bark('down0', this.missing ?? DOWNSTAIRS[spec.night]![0]!, this.missing ? 'shocked' : 'warm');
+    if (t >= quiet[1] && t < quiet[1] + 24) this.bark('down1', DOWNSTAIRS[spec.night]![1]!, 'warm');
     if (t >= WARN_AT + 28 && t < SESSION_LENGTH - 8 && seen.activity !== 'away') this.bark('clicking2', STILL_CLICKING[spec.night]![1], 'stern');
   }
 
@@ -422,6 +484,55 @@ export class Evening {
     if (this.inspectionAt > 0) return;
     this.inspection = 'inside';
     for (const e of this.director.fireInspection()) this.direct(e);
+  }
+
+  /** Asked twice, she writes it down, and puts it where he is looking. */
+  private noteBeat(dt: number): void {
+    const { t, seen, noting } = this;
+    if (!noting) {
+      const { phone, inspection } = this.spec.beats;
+      const free = this.mumAt === 'gone' && this.talk.idle && !this.director.activePrompt && this.noted.size < NOTES_A_NIGHT
+        && t - this.leftAt > NOTE_REST && seen.activity !== 'away' && this.phone !== 'ringing' && this.phone !== 'talking' && this.inspection !== 'stairs';
+      if (!free) return;
+      const next = Math.min(
+        this.director.nextLineIn, this.phone === 'waiting' && phone ? phone.at - t : Infinity,
+        this.inspection === 'waiting' && inspection ? inspection.at - t : Infinity,
+      );
+      if (next < NOTE_ROOM) return;
+      const chore = CHORES.find((c) => {
+        const { requestedAt, completedAt } = this.director.chores[c];
+        return requestedAt !== null && completedAt === null && !this.noted.has(c) && t - requestedAt >= NOTE_AFTER;
+      });
+      if (!chore) return;
+      this.noted.add(chore);
+      this.noting = { chore, phase: 'stairs', left: NOTE_LEAD };
+      this.cues.push({ type: 'footsteps' });
+      return;
+    }
+    noting.left -= dt;
+    if (noting.left > 0) return;
+    const finished = this.tracker.isCompleted(noting.chore);
+    if (noting.phase === 'stairs' && !finished) {
+      noting.phase = 'inside';
+      noting.left = NOTE_WALK;
+      this.send('inside', 'stick');
+      return;
+    }
+    this.noting = null;
+    // He did it while she was on the stairs. The note goes back in the pocket.
+    if (finished) return;
+    const { night, slots } = this.spec;
+    this.cues.push({ type: 'note', chore: noting.chore, physical: this.defs[noting.chore].physical });
+    if (this.noted.size > 1) {
+      this.talk.start([{ who: 'mum', text: STICKING_AGAIN[night]!, mood: 'amused' }]);
+      return;
+    }
+    const [there, protest, last] = STICKING[night]!;
+    this.talk.start([
+      { who: 'mum', text: there, mood: 'dry', hold: 0.8 },
+      { who: 'daniel', text: protest, hold: 0.6 },
+      { who: 'mum', text: last.replace('{thing}', slots[noting.chore].label), mood: 'amused' },
+    ]);
   }
 
   // ----- the paperwork ---------------------------------------------------------

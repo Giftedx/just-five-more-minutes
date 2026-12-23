@@ -37,6 +37,19 @@ const watchCamera = (page) => page.evaluate(() => {
   };
 });
 
+/** Time passes, without anybody having to draw it. */
+const skip = async (page, what, fn) => {
+  const got = await page.evaluate(`(() => {
+    const g = window.__game;
+    for (let t = 0; t < 200; t += 0.05) {
+      if ((${fn})(g)) return true;
+      g.step(0.05);
+    }
+    return false;
+  })()`);
+  assert.ok(got, `skipped ahead and never found ${what}`);
+};
+
 try {
   await Promise.all([
     scenario('a small window gets a note, and a bigger one gets a game', { skipTitle: 1 }, { viewport: { width: 800, height: 600 } }, async (page) => {
@@ -119,6 +132,53 @@ try {
     }, async (page) => {
       await page.locator('.title-screen').waitFor();
       assert.match(await page.locator('.tonight').innerText(), /Monday/);
+    }),
+
+    scenario('in writing, on the minimap', { skipTitle: 1, seed: 7 }, {}, async (page) => {
+      await until(page, 'the game', (g) => g?.rig.onScreen);
+      await skip(page, 'a Post-it, and her to go', (g) => {
+        g.rig.gaze.cursor = { x: 452, y: 60 };
+        return g.notes.list.length === 1 && g.evening.mumAt === 'gone' && g.rig.onScreen;
+      });
+      await until(page, 'the cursor to be behind the paper', (g) => g.client.paper === 'Peel-off Note' && g.rig.sit === 1);
+      const plans = () => read(page, (g) => JSON.stringify([g.client.sim.player.path, g.client.sim.player.intent]));
+      const before = await plans();
+      await page.mouse.down();
+      await page.mouse.up();
+      await until(page, 'the note to come away', (g) => !g.notes.list[0].stuck);
+      assert.equal(await plans(), before, 'the click stopped at the paper');
+      await until(page, 'Mum to have heard it', (g) => g.evening.talk.current?.text === 'I heard that peel.');
+    }),
+
+    // Full quality, one frame at a time, because it is a lot to ask of a processor.
+    scenario('somebody behind him, and then nobody but him', { skipTitle: 1, seed: 7, quality: null, t: 285 }, {}, async (page) => {
+      await until(page, 'the game', (g) => g !== undefined);
+      await read(page, (g) => {
+        cancelAnimationFrame(g.raf);
+        g.frame = () => undefined;
+      });
+      await skip(page, 'his nose to reach the glass', (g) => g.rig.onScreen && g.rig.sit === 1);
+      const glass = () => read(page, (g) => {
+        for (let i = 0; i < 3; i++) g.paint(0.4);
+        const { company } = g.mirror;
+        const px = new Uint16Array(4 * company.width * company.height);
+        g.renderer.readRenderTargetPixels(company, 0, 0, company.width, company.height, px);
+        let mum = 0;
+        for (let i = 3; i < px.length; i += 4) if (px[i] > 0) mum++;
+        return { mum, ghost: g.ghost, silver: g.silver, gl: g.renderer.getContext().getError() };
+      });
+      const alone = await glass();
+      await read(page, (g) => g.direct([{ type: 'mum', where: 'door', pose: 'hips' }]));
+      await skip(page, 'her to reach the doorway', (g) => g.stage.arrived);
+      const door = await glass();
+      assert.ok(door.mum > 300 && door.ghost > alone.ghost + 0.2, `she shows up in the glass: ${JSON.stringify([alone, door])}`);
+      await skip(page, 'the screen to go', (g) => g.state === 'dinner' && g.power === 0);
+      const off = await glass();
+      assert.ok(off.silver > alone.silver + 0.2, `and then it is a mirror: ${JSON.stringify([alone, off])}`);
+      await skip(page, 'him to recognise somebody', () => /It's you/.test(document.querySelector('.live').textContent));
+      assert.equal(await read(page, (g) => g.rig.seated), true);
+      await skip(page, 'the report', (g) => g.state === 'report');
+      assert.deepEqual([alone.gl, door.gl, off.gl], [0, 0, 0]);
     }),
 
     scenario('pause, and Mum waits', { skipTitle: 1, seed: 7 }, {}, async (page) => {

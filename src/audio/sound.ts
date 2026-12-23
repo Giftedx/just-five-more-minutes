@@ -390,6 +390,19 @@ export class Sound {
     this.hiss({ freq: 2400, to: 4200, dur: 0.24, gain: 0.07, q: 0.8 });
   }
 
+  /** One Post-it, applied to a monitor with conviction. */
+  stick(): void {
+    this.hiss({ freq: 3200, dur: 0.05, gain: 0.09, q: 1.4 });
+    this.hiss({ at: 0.09, freq: 1100, to: 2300, dur: 0.14, gain: 0.06, q: 1.2 });
+    this.tone(150, { at: 0.02, dur: 0.07, to: 90, gain: 0.1, type: 'triangle' });
+  }
+
+  /** Audible from the kitchen, apparently. */
+  peel(): void {
+    this.hiss({ freq: 1500, to: 5200, dur: 0.2, gain: 0.1, q: 1.8 });
+    this.hiss({ at: 0.2, freq: 2600, dur: 0.03, gain: 0.07, q: 2 });
+  }
+
   stamp(): void {
     this.tone(120, { dur: 0.14, to: 50, gain: 0.34, type: 'triangle' });
     this.hiss({ freq: 800, dur: 0.07, gain: 0.16 });

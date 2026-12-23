@@ -7,7 +7,7 @@ import { Sound } from './audio/sound';
 import { Conversation, type MumMood } from './dialogue/conversation';
 import { epilogueScript } from './dialogue/converse';
 import { Examiner, type ExamineId } from './dialogue/examine';
-import { HOMEWORK_LINES } from './dialogue/script';
+import { BLACK_GLASS, HOMEWORK_LINES, NOTES } from './dialogue/script';
 import { SESSION_LENGTH } from './director/director';
 import { NIGHTS, nightSpec, type NightSpec } from './director/nights';
 import { Evening, type Cue, type Witness } from './evening';
@@ -31,8 +31,11 @@ import { ChatHeads } from './world/chathead';
 import { aimAt, Clutter, lob, type ItemProp, type Target, type TugPoint } from './world/clutter';
 import { buildCrt, type Crt } from './world/crt';
 import { disposeTree } from './world/kit';
+import { buildKeepsakes } from './world/keepsakes';
 import { Mum } from './world/mum';
+import { Notes, type Note } from './world/notes';
 import { PostChain } from './world/post';
+import { Reflection } from './world/reflection';
 import { anglesOf, EYE_STANDING, Rig, turn } from './world/rig';
 import { buildRoom, CRT_AT, DOOR, proxyBox, type Hotspot, type RoomWorld } from './world/room';
 import { Stage } from './world/stage';
@@ -57,6 +60,10 @@ const DIAL_SECONDS = 3.4;
 /** The evening starts by itself if he just sits there admiring the login screen. */
 const PATIENCE = 25;
 const DOMESTICS = 12;
+/** Set once Friday's report is in, until he has been to look at the light under the door. */
+const LATE_FRIDAY = 'j5mm-late-friday';
+/** How long a boy looks at a screen that has gone off. */
+const STARE = 1.9;
 const AT_THE_DOOR = { x: -0.62, z: 1.42, yaw: -0.5, pitch: -0.17 } as const;
 /** Friday, 21:52. Across the carpet towards the light. */
 const CREEP = [AT_THE_DOOR, { x: -0.3, z: 1 }, { x: 0.12, z: 0.62 }] as const;
@@ -84,6 +91,8 @@ export class Game {
   readonly stage: Stage;
   readonly room: RoomWorld;
   readonly crt: Crt;
+  readonly notes: Notes;
+  readonly mirror: Reflection;
   readonly canvas: HTMLCanvasElement;
   /** 0..1. At 1 there is no bedroom, only Mudwick. */
   immersion = 0;
@@ -100,6 +109,8 @@ export class Game {
   private readonly overlay: Overlay;
   private readonly sound = new Sound();
   private readonly mum = new Mum();
+  /** The paper hat on the monitor, if he has one. */
+  private hat: THREE.Object3D | null = null;
   private readonly examiner = new Examiner();
   private readonly hand = new THREE.Group();
   private readonly spots: Hotspot[] = [];
@@ -142,6 +153,15 @@ export class Game {
   private power = 1;
   private shadowAge = 1;
   private pcAge = 1;
+  private shineAge = 1;
+  private silver = 0;
+  private ghost = 0;
+  /** Mum, one arm out, with a note on the end of it. */
+  private pressing: { at: THREE.Vector3; left: number } | null = null;
+  /** Seconds since he got up. */
+  private upFor = 0;
+  /** Extra seconds of dinner, if he was at the screen when it went. */
+  private stare = 0;
   private wasOnScreen = false;
   private hints = { sit: 0, stand: 0 };
   private slow = { time: 0, frames: 0 };
@@ -180,6 +200,11 @@ export class Game {
     this.crt.root.position.set(...CRT_AT);
     this.crt.root.rotation.x = -0.045;
     this.room.root.add(this.crt.root, this.mum.root);
+    this.notes = new Notes(this.crt, this.room.root);
+    this.mirror = new Reflection(this.renderer, this.crt, this.room.root, this.mum.root);
+    this.scene.add(this.mirror.self.root);
+    const made = buildKeepsakes(this.room, this.crt.root, character.gear);
+    this.hat = made.hat;
     this.clutter = new Clutter(this.room, this.spec);
     this.stage = new Stage(this.room, this.mum);
     this.rig = new Rig(window.innerWidth / window.innerHeight, this.crt, () => this.room.colliders);
@@ -195,12 +220,14 @@ export class Game {
     this.mum.root.add(mumProxy);
     this.spots.push(
       ...this.room.hotspots,
+      ...made.spots,
       { id: 'monitor', name: 'Computer', examine: 'monitor', proxy: monitor },
       { id: 'mum', name: 'Mum', examine: 'mum', proxy: mumProxy },
     );
 
     this.evening = new Evening({
       spec: this.spec, startAt: opts.startAt, suspicion: week.suspicionCarry, lieDebt: week.lieDebt, archivistUsed: week.archivistUsed,
+      gear: character.gear,
       items: [...this.clutter.items, ...this.clutter.tugs].map((i) => ({ id: i.id, chore: i.chore })),
     });
     this.talk = this.evening.talk;
@@ -219,8 +246,13 @@ export class Game {
     }, 0.6));
     this.renderer.compile(this.scene, this.rig.camera);
     this.heads.update(1, 'mum', 'warm', 0, 0);
-    if (!this.practice && weekComplete(this.career)) this.verdict();
-    else if (this.opts.skipTitle) {
+    if (!this.practice && weekComplete(this.career)) {
+      // He went to bed. There is still a light on under his own door.
+      if (store((s) => s.getItem(LATE_FRIDAY) !== null, false)) {
+        this.post.fade = 0.05;
+        this.lateFriday();
+      } else this.verdict();
+    } else if (this.opts.skipTitle) {
       this.state = 'playing';
       this.rig.sitDown();
       this.rig.sit = 1;
@@ -244,6 +276,7 @@ export class Game {
         store((s) => {
           s.removeItem('j5mm-career-v1');
           s.removeItem('j5mm-report-history-v1');
+          s.removeItem(LATE_FRIDAY);
         }, undefined);
         this.onRestart();
       },
@@ -372,6 +405,12 @@ export class Game {
     }
     if (this.rig.onScreen) {
       this.sound.mouse();
+      const note = this.notes.over(this.rig.gaze.cursor);
+      if (note && this.rig.sit > 0.7) {
+        if (button === 'left') this.peel(note);
+        else this.examine('note');
+        return;
+      }
       if (this.rig.sit > 0.7) this.client.press(button);
       return;
     }
@@ -424,6 +463,8 @@ export class Game {
     this.rig.standUp();
     this.client.letGo();
     this.sound.chair(false);
+    this.upFor = 0;
+    this.client.gossip('afk', 2500);
     this.hints.stand = 99;
   }
 
@@ -431,6 +472,8 @@ export class Game {
     if (this.state !== 'playing') return;
     this.rig.sitDown();
     this.sound.chair(true);
+    this.client.hush('afk');
+    if (this.upFor > 5) this.client.gossip('back', 1800);
   }
 
   private homework(): void {
@@ -446,7 +489,7 @@ export class Game {
   private look(): void {
     this.target = null;
     if (this.rig.onScreen || this.menu) return;
-    const live = [...this.spots, ...this.clutter.hotspots()].filter((s) => s.id !== 'mum' || this.stage.onSet);
+    const live = [...this.spots, ...this.notes.list.map((n) => n.spot), ...this.clutter.hotspots()].filter((s) => s.id !== 'mum' || this.stage.onSet);
     this.ray.setFromCamera(new THREE.Vector2(0, 0), this.rig.camera);
     const hit = this.ray.intersectObjects(live.map((s) => s.proxy), false)[0];
     const spot = hit && live.find((s) => s.proxy === hit.object);
@@ -470,6 +513,8 @@ export class Game {
       const { id } = t.spot;
       const item = this.clutter.items.find((i) => i.id === id);
       const tug = this.clutter.tugs.find((x) => x.id === id);
+      const note = this.notes.list.find((n) => n.stuck && n.spot.id === id);
+      if (note) out.push({ label: 'Peel-off Note', run: () => this.peel(note) });
       if (item) out.push({ label: `Take ${item.name}`, run: () => this.take(item) });
       else if (tug) out.push({ label: tug.physical === 'bed' ? 'Straighten Duvet' : 'Open Curtain', run: () => this.tug(tug) });
       else if ((id === 'chair' || id === 'monitor') && !this.rig.seated) out.push({ label: 'Sit-at Computer', run: () => this.sit() });
@@ -481,6 +526,13 @@ export class Game {
   private examine(id: ExamineId): void {
     this.overlay.say(this.examiner.look(id));
     this.sound.mudwick('click');
+  }
+
+  private peel(note: Note): void {
+    if (!note.stuck) return;
+    this.notes.peel(note);
+    this.sound.peel();
+    this.evening.notePeeled();
   }
 
   private take(item: ItemProp): void {
@@ -611,7 +663,17 @@ export class Game {
     const { sound, stage, client, overlay, evening } = this;
     for (const c of cues) switch (c.type) {
       case 'footsteps': sound.footsteps(); break;
-      case 'mum': stage.cue(c.where, c.pose, !this.rig.seated); break;
+      case 'mum':
+        stage.cue(c.where, c.pose, !this.rig.seated);
+        this.pressing = c.pose === 'stick' ? { at: this.notes.next(), left: Infinity } : null;
+        if (c.where !== 'gone' && this.rig.seated) client.gossip('mum', 3200);
+        break;
+      case 'note':
+        this.notes.stick(c.chore, NOTES[c.physical]);
+        sound.stick();
+        if (this.pressing) this.pressing.left = 0.55;
+        client.gossip('note', 2600);
+        break;
       case 'ring': sound.phone(); break;
       case 'line':
         client.sim.setConnected(c.up);
@@ -633,6 +695,8 @@ export class Game {
         overlay.say(`Congratulations! You just advanced a Domestics level. (${this.domestics})`, '#00ffff');
         client.say(`Congratulations! You just advanced a Domestics level. (${this.domestics})`, '#0a4a9a');
         sound.choreDone();
+        client.gossip('domestics', 1400);
+        for (const n of this.notes.list) if (n.chore === c.chore) this.notes.peel(n);
         break;
       case 'lamp':
         this.lamp.on = true;
@@ -669,11 +733,17 @@ export class Game {
     at(0.7, 0, () => {
       this.client.letGo();
       this.client.homework = null;
+      this.stare = !this.opts.low && this.rig.onScreen && this.rig.sit > 0.9 ? STARE : 0;
       this.sound.crtOff();
     });
     if (this.endStep > 0) this.power = Math.max(0, this.power - dt * 2.2);
-    at(1.3, 1, () => {
+    // For a moment the only thing on the screen is him.
+    const { stare } = this;
+    at(0.7 + stare * 0.45, 1, () => {
+      if (stare) this.overlay.say(BLACK_GLASS[this.spec.night]!, undefined, 3);
       this.stage.callDown();
+    });
+    at(1.3 + stare, 2, () => {
       if (this.rig.seated) {
         this.rig.standUp();
         this.sound.chair(false);
@@ -682,9 +752,9 @@ export class Game {
       this.rig.lookAt(this.door);
     });
     // Following the smell of it.
-    at(2.5, 2, () => this.rig.keys.add('KeyW'));
-    if (this.endT > 3.2) this.post.fade = Math.max(0.3, this.post.fade - dt * 0.8);
-    at(4.3, 3, () => {
+    at(2.5 + stare, 3, () => this.rig.keys.add('KeyW'));
+    if (this.endT > 3.2 + stare) this.post.fade = Math.max(0.3, this.post.fade - dt * 0.8);
+    at(4.3 + stare, 4, () => {
       this.rig.keys.clear();
       this.file();
     });
@@ -713,7 +783,10 @@ export class Game {
         },
         evening.mum.suspicion, evening.lieDebtTonight, evening.archivistTonight, evening.excuses,
       );
-      store((s) => saveCareer(s, this.career), false);
+      store((s) => {
+        saveCareer(s, this.career);
+        if (weekComplete(this.career)) s.setItem(LATE_FRIDAY, '1');
+      }, undefined);
     }
     const over = this.practice ? spec.night === 4 : weekComplete(this.career);
     const grades = this.career.week.reports.map((r) => gradeFor(r.total));
@@ -748,6 +821,9 @@ export class Game {
     this.rig.sit = 0;
     Object.assign(this.rig.stand, AT_THE_DOOR);
     this.stage.seatAtDesk();
+    this.mum.hat.visible = this.wearsHat;
+    if (this.hat) this.hat.visible = false;
+    for (const n of this.notes.list) this.notes.peel(n);
     this.lamp.on = true;
     this.talk = new Conversation();
     this.hear(this.talk);
@@ -758,8 +834,13 @@ export class Game {
     this.grabMouse();
   }
 
+  /** There is one in the bank. There are eleven more in the loft. */
+  private get wearsHat(): boolean {
+    return this.client.sim.gear.has('hat');
+  }
+
   private epilogue(dt: number): void {
-    const script = epilogueScript(favouriteExcuse(this.career.week.excuses));
+    const script = epilogueScript(favouriteExcuse(this.career.week.excuses), this.wearsHat);
     this.talk.update(dt);
     // Closer, one floorboard at a time.
     const { stand } = this.rig;
@@ -796,6 +877,7 @@ export class Game {
 
   private verdict(): void {
     this.state = 'verdict';
+    if (!this.practice) store((s) => s.removeItem(LATE_FRIDAY), undefined);
     this.release();
     this.post.fade = 0.3;
     if (!weekComplete(this.career)) {
@@ -863,6 +945,7 @@ export class Game {
     const fast = dt * this.opts.speed;
     this.time += dt;
     this.sinceAct += dt;
+    if (!rig.seated) this.upFor += fast;
     if (this.state === 'title') this.browse(dt);
     if (this.loose && this.playable && !rig.onScreen) this.nudge(dt);
     rig.leanLimit = stage.onSet && evening.mumAt === 'inside' && this.state === 'playing' ? 0.38 : 1;
@@ -888,6 +971,14 @@ export class Game {
     this.look();
     this.carry(dt);
     clutter.update(dt);
+    if (this.pressing) {
+      this.pressing.left -= fast;
+      const done = this.pressing.left <= 0;
+      if (stage.arrived) stage.reachFor(done ? null : this.pressing.at);
+      if (done) this.pressing = null;
+    }
+    this.notes.update(dt, this.power);
+    client.paper = rig.onScreen && this.notes.over(rig.gaze.cursor) ? 'Peel-off Note' : null;
     stage.update(dt * Math.min(4, this.opts.speed), rig.camera.position);
     this.speak(dt);
     this.lights(dt);
@@ -952,6 +1043,7 @@ export class Game {
     return {
       activity: rig.seated ? client.activity : 'away', inCombat: client.inCombat, immersion: this.immersion,
       hp: client.sim.player.hp, deaths: client.sim.stats.deaths,
+      gold: client.sim.player.coins, held: this.held?.physical ?? null,
     };
   }
 
@@ -1030,6 +1122,11 @@ export class Game {
     }
     crt.setPower(this.power);
     crt.tick(this.time);
+    this.shineAge += dt;
+    if (this.shineAge > 0.25 && this.power === 1) {
+      this.shineAge = 0;
+      crt.shine();
+    }
     this.shadowAge += dt;
     const moving = stage.dirty || this.held !== null || this.clutter.busy || this.shadowAge > 0.4;
     if (moving && renderer.shadowMap.enabled) {
@@ -1041,7 +1138,27 @@ export class Game {
     const focus = this.state === 'report' || this.state === 'verdict' ? 0.6 : this.immersion * rig.engaged;
     this.post.focus += (focus - this.post.focus) * ease(Math.max(dt, 1 / 120), 6);
     this.post.render(this.scene, rig.camera, this.time);
+    // Afterwards, because it borrows the shadows. Nobody has ever noticed a
+    // reflection being one frame late.
+    this.reflect(dt);
     this.overlay.draw(dt, this.overlayView(dt));
+  }
+
+  /** A picture hides most of it. Company shows through; so does the off switch. */
+  private reflect(dt: number): void {
+    if (this.opts.low) {
+      this.crt.setSilver(0, 0);
+      return;
+    }
+    const { stage, mirror } = this;
+    const off = 1 - this.power;
+    this.silver += (0.05 + off * 0.45 - this.silver) * ease(dt, 3);
+    this.ghost += ((stage.onSet && this.state === 'playing' ? (this.mum.root.position.z > 0.9 ? 0.42 : 0.16) * Math.min(1, stage.door * 2) : 0) * this.power - this.ghost) * ease(dt, 5);
+    this.crt.setSilver(this.silver, this.ghost);
+    mirror.self.head.mouth = this.talk.talking === 'daniel' ? this.mouth : 0;
+    mirror.self.head.staring = off > 0;
+    mirror.self.head.mood = off > 0.5 ? 'dry' : 'warm';
+    mirror.update(dt, this.scene, this.rig.camera, off > 0, stage.onSet);
   }
 
   private overlayView(dt: number): OverlayView {
@@ -1102,6 +1219,7 @@ export class Game {
     this.release();
     this.sound.dispose();
     this.heads.dispose();
+    this.mirror.dispose();
     this.post.dispose();
     disposeTree(this.scene);
     this.renderer.dispose();

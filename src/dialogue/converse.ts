@@ -1,10 +1,14 @@
 /** Picks who says what. Pure: no DOM, no timers, no randomness. */
 import type { LineId } from '../director/director';
+import type { PhysicalChore } from '../director/nights';
 import {
   AGAIN,
+  IN_HAND,
+  INSPECTION_AGAIN,
   INSPECTION_RETORTS,
   LIE_REMINDER,
   NOT_COMBAT,
+  NOTICED,
   SCRIPT,
   type Activity,
   type Exchange,
@@ -45,10 +49,50 @@ export function repliesFor(night: number, lineId: LineId): readonly string[] {
 /** Mum's answer to option 1-4. She looks at the screen before she speaks. */
 export function retortFor(night: number, lineId: LineId, option: number, ctx: ReplyContext): string {
   const index = Math.max(0, Math.min(3, option - 1)) as 0 | 1 | 2 | 3;
-  if (lineId === 'inspect') return INSPECTION_RETORTS[ctx.inspection ?? 'caught'][index];
-  if (option === 2 && ctx.activity !== 'combat' && !(ctx.caught && ctx.uses >= 3)) return NOT_COMBAT[ctx.activity][ctx.caught ? 1 : 0];
+  if (lineId === 'inspect') return (night === 4 ? INSPECTION_AGAIN : INSPECTION_RETORTS)[ctx.inspection ?? 'caught'][index];
+  if (option === 2 && ctx.activity !== 'combat' && !(ctx.caught && ctx.uses >= 3)) {
+    const sets = NOT_COMBAT[ctx.activity];
+    return sets[night % sets.length]![ctx.caught ? 1 : 0];
+  }
   if (ctx.uses >= 3) return AGAIN[index].replace('{n}', String(ctx.uses));
   return exchangeFor(night, lineId).replies[index].mum;
+}
+
+/** Everything else she can see from the doorway without her glasses. */
+export interface Scene {
+  /** What she has just asked about, if it was anything. */
+  asked: PhysicalChore['id'] | null;
+  held: PhysicalChore['id'] | null;
+  done: number;
+  total: number;
+  activity: Activity;
+  hp: number;
+  gold: number;
+  /** Seconds since he last died in there. */
+  sinceDeath: number;
+}
+
+/**
+ * A better answer than the one she had ready, if the room has handed her
+ * one. Each lands once a night; `used` is what she has already said.
+ */
+export function noticed(option: number, s: Scene, used: ReadonlySet<string>): { id: keyof typeof NOTICED | 'inHand'; text: string } | null {
+  const inHand = s.asked && s.held === s.asked ? IN_HAND[s.asked] : undefined;
+  const left = s.total - s.done;
+  const options: [keyof typeof NOTICED | 'inHand', boolean][] = [
+    ['inHand', option === 1 && inHand !== undefined],
+    ['carrying', inHand !== undefined],
+    ['dead', option === 2 && s.sinceDeath < 12],
+    ['losing', option === 2 && s.activity === 'combat' && s.hp <= 3],
+    ['half', option === 1 && s.asked !== null && s.done > 0 && left > 0],
+    ['rich', option === 3 && s.asked !== null && s.gold >= 600],
+    ['poor', option === 3 && s.asked !== null && s.gold < 30],
+  ];
+  const hit = options.find(([id, fits]) => fits && !used.has(id));
+  if (!hit) return null;
+  const [id] = hit;
+  const text = id === 'inHand' ? inHand! : NOTICED[id];
+  return { id, text: text.replace('{total}', String(s.total)).replace('{left}', String(left)).replace('{gold}', s.gold.toLocaleString('en-GB')) };
 }
 
 // ----- after dinner on Friday -------------------------------------------------
@@ -66,7 +110,8 @@ const FAVOURITE_BACK: readonly [string, string, string, string] = [
   "It's quite historical, this.",
 ];
 
-export function epilogueScript(favouriteOption: number): readonly EpilogueBeat[] {
+/** `hat`: there is a purple paper one in the bank, and one on her head. */
+export function epilogueScript(favouriteOption: number, hat = false): readonly EpilogueBeat[] {
   const back = FAVOURITE_BACK[Math.max(0, Math.min(3, favouriteOption - 1))] ?? FAVOURITE_BACK[0];
   return [
     {
@@ -84,7 +129,9 @@ export function epilogueScript(favouriteOption: number): readonly EpilogueBeat[]
         { say: "It's nearly ten, Mum.", mum: 'In a minute.' },
         { say: 'There are mugs in the living room.', mum: "They're long-term assets." },
         { say: 'You should sell the flax first.', mum: "I've SOLD the flax, Daniel. I'm not an amateur." },
-        { say: 'You said you were just looking.', mum: "I'm eleven gold off a hat." },
+        hat
+          ? { say: 'Is that a paper hat?', mum: "There was one in your bank. I thought, that looks nice. So I went up the loft." }
+          : { say: 'You said you were just looking.', mum: "I'm eleven gold off a hat." },
       ],
     },
     {

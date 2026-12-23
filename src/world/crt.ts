@@ -37,8 +37,10 @@ const fragmentShader = /* glsl */ `
   uniform vec2 uSize;
   uniform float uTime;
   uniform float uPower;
-  uniform float uSky;
-  uniform vec3 uSkyColor;
+  uniform sampler2D uMirror;
+  uniform float uSilver;
+  uniform sampler2D uCompany;
+  uniform float uGhost;
   varying vec2 vUv;
   varying vec3 vView;
   varying vec3 vNormalV;
@@ -90,14 +92,19 @@ const fragmentShader = /* glsl */ `
     col *= inside * step(0.001, uPower);
     col *= 1.0 - dot(c, c) * 0.055;
 
-    // The glass itself: the window behind you, faintly, until it gets dark.
+    vec2 back = vec2(-c.x, c.y) * (0.9 + 0.1 * dot(c, c)) * 0.5 + 0.5;
+    // Somebody behind him, seen the way you see anybody in a lit window.
+    vec4 company = texture2D(uCompany, back) * uGhost;
+    col = col * (1.0 - company.a) + company.rgb;
+
+    // The glass itself. It has been watching the room this whole time.
     vec3 n = normalize(vNormalV);
-    vec3 r = reflect(normalize(vView), n);
-    vec2 w = r.xy - vec2(0.62, 0.16);
-    float pane = smoothstep(0.2, 0.13, abs(w.x)) * smoothstep(0.17, 0.11, abs(w.y));
-    pane *= 1.0 - 0.7 * smoothstep(0.018, 0.0, abs(w.x));
-    float fresnel = 0.02 + 0.5 * pow(1.0 - max(0.0, dot(n, -normalize(vView))), 3.0);
-    vec3 glass = uSkyColor * (pane * 0.5 + 0.05) * uSky * fresnel * 3.0;
+    float graze = pow(1.0 - max(0.0, dot(n, -normalize(vView))), 3.0);
+    vec3 room = min(texture2D(uMirror, back, 0.5).rgb, vec3(3.0));
+    // Over a bright picture only the bright things survive: a lit doorway,
+    // a face in it. Over nothing at all, everything does.
+    room = mix(room, room * room * 1.8, uPower);
+    vec3 glass = room * (uSilver + 0.3 * graze);
     vec3 off = vec3(0.012, 0.015, 0.014);
 
     vec3 outc = off + col + glass;
@@ -116,6 +123,12 @@ export interface Crt {
   /** Canvas pixel where a world ray meets the glass, unclamped; null if it runs away. */
   pixelAt(ray: THREE.Ray): { x: number; y: number } | null;
   setPower(p: number): void;
+  /** What the glass reflects. */
+  setMirror(room: THREE.Texture, company: THREE.Texture): void;
+  /** How much of the reflection makes it past the picture, 0..1. */
+  setSilver(room: number, company: number): void;
+  /** Whatever is on the screen is also, faintly, on the wallpaper. */
+  shine(): void;
   tick(timeS: number): void;
   texture: THREE.CanvasTexture;
 }
@@ -178,8 +191,10 @@ export function buildCrt(canvas: HTMLCanvasElement): Crt {
       uSize: { value: new THREE.Vector2(SCREEN_W, SCREEN_H) },
       uTime: { value: 0 },
       uPower: { value: 1 },
-      uSky: { value: 1 },
-      uSkyColor: { value: new THREE.Color('#ffb070') },
+      uMirror: { value: null },
+      uSilver: { value: 0 },
+      uCompany: { value: null },
+      uGhost: { value: 0 },
     },
     toneMapped: false,
   });
@@ -189,6 +204,13 @@ export function buildCrt(canvas: HTMLCanvasElement): Crt {
   const light = new THREE.PointLight('#b8c8b0', 0.24, 2.8, 1.5);
   light.position.set(0, 0.03, 0.34);
   root.add(light);
+
+  // The whole evening, averaged into a few pixels.
+  const swatch = document.createElement('canvas');
+  swatch.width = 8;
+  swatch.height = 6;
+  const dab = swatch.getContext('2d', { willReadFrequently: true })!;
+  let power = 1;
 
   const inverse = new THREE.Matrix4();
   const local = new THREE.Ray();
@@ -216,7 +238,27 @@ export function buildCrt(canvas: HTMLCanvasElement): Crt {
       }
       return { x: u * SCREEN_W, y: (1 - v) * SCREEN_H };
     },
+    setMirror(room, company) {
+      material.uniforms['uMirror']!.value = room;
+      material.uniforms['uCompany']!.value = company;
+    },
+    setSilver(room, company) {
+      material.uniforms['uSilver']!.value = room;
+      material.uniforms['uGhost']!.value = company;
+    },
+    shine() {
+      dab.drawImage(canvas, 0, 0, 8, 6);
+      const { data } = dab.getImageData(0, 0, 8, 6);
+      const sum = [0, 0, 0];
+      for (let i = 0; i < data.length; i++) if (i % 4 < 3) sum[i % 4]! += data[i]! / 48 / 255;
+      const [r = 0, g = 0, b = 0] = sum;
+      const top = Math.max(r, g, b, 0.02);
+      light.color.setRGB(0.3 + (0.7 * r) / top, 0.3 + (0.7 * g) / top, 0.3 + (0.7 * b) / top, THREE.SRGBColorSpace);
+      light.intensity = power * (0.06 + 0.62 * top * top);
+    },
     setPower(p) {
+      power = p;
+      if (p < 1) light.intensity = Math.min(light.intensity, p * 0.4);
       material.uniforms['uPower']!.value = p;
       (led.material as THREE.MeshBasicMaterial).color.setRGB(p > 0.5 ? 0.3 : 2.4, p > 0.5 ? 2.6 : 1.1, p > 0.5 ? 0.6 : 0.1);
     },

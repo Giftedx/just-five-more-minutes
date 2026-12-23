@@ -38,6 +38,10 @@ try {
 
   // Friday, 21:52.
   await until(page, 'a light under the door', (g) => g.state === 'epilogue');
+  // Closing the browser on her does not make her go to bed.
+  await until(page, 'her first click', (g) => g.talk.current !== null);
+  await page.reload();
+  await until(page, 'the light to still be on', (g) => g?.state === 'epilogue');
   const said = [];
   while (await read(page, (g) => g.state === 'epilogue')) {
     const now = await read(page, (g) => ({ line: g.talk.current?.text ?? null, asking: g.talk.options.length > 0 }));

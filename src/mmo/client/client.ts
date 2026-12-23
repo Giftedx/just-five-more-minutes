@@ -14,7 +14,7 @@ import {
   PERSON_W, PLAYER_OUTFIT, scenery, TILE_PX, WYN_OUTFIT, type Facing, type Outfit, type SceneryId, type Tool,
 } from './art';
 import { drawText, LINE_HEIGHT, textWidth, wrapText } from './font';
-import { Crowd } from './people';
+import { Crowd, type Gossip } from './people';
 import { drawDisconnected, drawHomework, drawLogin, LOGIN_BUTTON, SCREEN_H, SCREEN_W } from './screens';
 import {
   bevel, button, C, dialogueOptionAt, drawDialogue, drawOptionMenu, inside, optionMenuRect, parchmentPanel, progressBar,
@@ -125,6 +125,8 @@ export class MudwickClient {
   paused = false;
   /** An older hand is on the mouse. Used once, on Friday, after dinner. */
   mumPlaying = false;
+  /** Something is stuck to the monitor, and the cursor has gone behind it. */
+  paper: string | null = null;
 
   onEvents: ((events: readonly SimEvent[]) => void) | null = null;
   onSound: ((name: 'click' | 'confirm' | 'deny' | 'open') => void) | null = null;
@@ -136,6 +138,7 @@ export class MudwickClient {
   private terrain: HTMLCanvasElement | null = null;
   private miniTerrain: HTMLCanvasElement | null = null;
   private readonly crowd: Crowd;
+  private rumours: { about: Gossip; at: number }[] = [];
   private acc = 0;
   private now = 0;
   private lastTickAt = 0;
@@ -189,6 +192,17 @@ export class MudwickClient {
     if (this.chat.length > 40) this.chat.shift();
   }
 
+  /** Everyone in Mudwick has a mother, and an opinion on other people's. */
+  gossip(about: Gossip, afterMs = 1500): void {
+    this.hush(about);
+    this.rumours.push({ about, at: this.now + afterMs });
+  }
+
+  /** Never mind, he's back. */
+  hush(about: Gossip): void {
+    this.rumours = this.rumours.filter((r) => r.about !== about);
+  }
+
   /** Put the mouse down: menus and shops do not survive standing up. */
   letGo(): void {
     this.pointer = null;
@@ -218,6 +232,12 @@ export class MudwickClient {
       if (this.mumPlaying) this.driveLikeMum();
       const heard = this.mumPlaying ? null : this.crowd.chatter(this.now, this.sim.worldEvent?.kind ?? null);
       if (heard && this.sim.connected) this.say(heard.text, C.blue, heard.name);
+      const due = this.rumours.findIndex((r) => this.now >= r.at);
+      if (due >= 0) {
+        const [rumour] = this.rumours.splice(due, 1);
+        const said = this.mumPlaying || !this.sim.connected ? null : this.crowd.gossip(rumour!.about, this.now);
+        if (said) this.say(said.text, C.blue, said.name);
+      }
     }
   }
 
@@ -782,6 +802,10 @@ export class MudwickClient {
 
   /** "Attack Goblin / 3 more options". The most important sentence in the world. */
   private drawActionText(): void {
+    if (this.paper) {
+      drawActionLabel(this.ctx, this.paper, ' / 1 more option', VIEW.x + 6, VIEW.y + 6);
+      return;
+    }
     const p = this.pointer;
     if (!p || !inside(VIEW, p.x, p.y) || this.shopOpen || this.menu || !this.sim.connected) return;
     const t = this.tileAt(p.x, p.y);

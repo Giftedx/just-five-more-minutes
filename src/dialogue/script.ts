@@ -6,6 +6,7 @@
  * principle. What they never do is repeat the same words twice in a week.
  */
 import type { LineId } from '../director/director';
+import type { GearId } from '../mmo/sim/types';
 
 export interface Reply {
   /** What Daniel says. */
@@ -355,18 +356,57 @@ export type Activity =
   | 'offline' | 'homework' | 'away';
 
 /** "I'm in combat!", he said, picking flowers. */
-export const NOT_COMBAT: Readonly<Record<Exclude<Activity, 'combat'>, readonly [first: string, again: string]>> = {
-  chop: ["That's a tree, Daniel. It isn't even hitting back.", "Still the tree, then. Give it a minute, it might be shy."],
-  fish: ["You're fishing. It's the least combat there is.", "The fish have regrouped, have they?"],
-  cook: ["You're cooking. On there. While I cook. Down here.", "If that's combat, love, so's this casserole."],
-  pick: ["You're picking flowers, love.", "More flowers. Vicious, are they?"],
-  mine: ["You're hitting a rock. The rock is not in combat.", "The rock again. Is it winning?"],
-  trade: ["You're shopping.", "That's still a shop, Daniel. I've BEEN in shops."],
-  walk: ["You're going for a walk. Lovely. Now do one up here.", "You're walking the other way now. That's just a longer walk."],
-  idle: ["You're stood in a field.", "Same field. I'm starting to recognise the trees."],
-  offline: ["It says 'connection lost', love.", "With who? It's not plugged into anything."],
-  homework: ['With the Tudors?', "Henry the Eighth's been dead for ages. You've got time."],
-  away: ["You're not even AT the computer, Daniel.", "I can see both your hands, love."],
+export const NOT_COMBAT: Readonly<Record<Exclude<Activity, 'combat'>, readonly (readonly [first: string, again: string])[]>> = {
+  chop: [
+    ["That's a tree, Daniel. It isn't even hitting back.", "Still the tree, then. Give it a minute, it might be shy."],
+    ["You're up against a tree. I'd back the tree.", "Same tree. I'd say you've made your point."],
+    ["That's gardening.", "That's MORE gardening. You won't even do the bins."],
+  ],
+  fish: [
+    ["You're fishing. It's the least combat there is.", "The fish have regrouped, have they?"],
+    ["That's a fishing rod, love.", "Has the fish got a sword?"],
+    ["You're sat by a pond.", "Still a pond. A tense one, I'll give you."],
+  ],
+  cook: [
+    ["You're cooking. On there. While I cook. Down here.", "If that's combat, love, so's this dinner."],
+    ["That's a frying pan.", "I've got one of those down here. It's never once attacked me."],
+    ["You're making tea. We're both making tea. Only one of us is getting anywhere.", "You've burnt that one. I can see it from here."],
+  ],
+  pick: [
+    ["You're picking flowers, love.", "More flowers. Vicious, are they?"],
+    ["Those are flowers. Pretty ones. Nobody's in danger.", "What are they going to do, wilt at you?"],
+    ["It's a meadow, Daniel. You're frolicking.", "Still frolicking."],
+  ],
+  mine: [
+    ["You're hitting a rock. The rock is not in combat.", "The rock again. Is it winning?"],
+    ["That's a rock. It's been there longer than Yorkshire.", "I don't think it knows you're cross with it."],
+    ["You'll do a shift down a mine but you won't pick a sock up.", "Your great-grandad did that for real. HE made his bed."],
+  ],
+  trade: [
+    ["You're shopping.", "That's still a shop, Daniel. I've BEEN in shops."],
+    ["That's a till.", "Is it the sales? Then I might believe you."],
+    ["You're talking to a man about a jumper.", "Is he armed, this shopkeeper?"],
+  ],
+  walk: [
+    ["You're going for a walk. Lovely. Now do one up here.", "You're walking the other way now. That's just a longer walk."],
+    ["You're strolling.", "You can stroll to the landing."],
+    ["That's more steps than I've seen you do since August.", "Look at you, getting your fresh air."],
+  ],
+  idle: [
+    ["You're stood in a field.", "Same field. I'm starting to recognise the trees."],
+    ["You're not moving. Either of you.", "I've seen more combat in a garden centre."],
+    ["He's just stood there. He's got your posture.", "Still stood there. Bless him."],
+  ],
+  offline: [["It says 'connection lost', love.", "With who? It's not plugged into anything."]],
+  homework: [
+    ['With the Tudors?', "Henry the Eighth's been dead for ages. You've got time."],
+    ["With an ESSAY?", "I know. I hated history too. Three sentences, then mugs."],
+  ],
+  away: [
+    ["You're not even AT the computer, Daniel.", "I can see both your hands, love."],
+    ["With what, the carpet?", "You're stood in front of me."],
+    ["You're over HERE.", "Is it in the room with us now, the combat?"],
+  ],
 };
 
 /** Third time of asking for the same excuse in one evening. */
@@ -409,6 +449,92 @@ export const INSPECTION_RETORTS: Readonly<Record<InspectionState, readonly [stri
     "Well, business is picking up. So are you. I'm quite moved.",
     "No. No, that's something. That's… carry on. I'll be downstairs. I might ring Carol.",
   ],
+};
+
+/** The next time she does it, she has had a day to think. */
+export const INSPECTION_AGAIN: Readonly<Record<InspectionState, readonly [string, string, string, string]>> = {
+  homework: [
+    "'The Tudors were' again. What WERE they, Daniel? Two days, I've been on edge.",
+    "Janet's boy did his on the Romans. His has a second sentence.",
+    'Leave that up. If they come in here, I want them to see it.',
+    "Good. If Derek asks, you're gifted.",
+  ],
+  flipped: [
+    'You did that with one finger. If you could only do the hoovering with one finger.',
+    "There he is, King Henry. Always turns up when I do.",
+    "Quicker than yesterday. You've been practising. Not the essay. That.",
+    "Keep Henry up till they've gone. That's not advice. I never said that.",
+  ],
+  caught: [
+    'Then the Tudors were a lot shorter than they let on.',
+    'If they ask, it is a screensaver. If THEY ask.',
+    'Business. In a field. With a mallet.',
+    "There's a small green nothing waving at me.",
+  ],
+  tidying: [
+    'You heard me coming up the stairs and you were ALREADY doing it? Say that again for the Hendersons.',
+    "Don't stop. Don't look at me. Just keep doing whatever this is.",
+    "I'm going to go and stand on the landing and have a little moment.",
+    "That's the nicest nothing you've ever done.",
+  ],
+};
+
+// ----- things she can see from the doorway --------------------------------------
+
+type Physical = 'mugs' | 'wrappers' | 'laundry' | 'bed' | 'curtains';
+
+/** "One sec!", he said, holding the thing. */
+export const IN_HAND: Readonly<Partial<Record<Physical, string>>> = {
+  mugs: "You're holding one, love. You've done the hard part. It's just legs now.",
+  wrappers: "It's in your hand, Daniel. The bin's right there. I believe in you.",
+  laundry: "You're wearing half of it on your arm. Follow through.",
+};
+/** One observation each, once a night. The rest of the time she lets it go. */
+export const NOTICED = {
+  carrying: "You've got it in your hand. You're arguing with me and you've got it in your hand.",
+  half: 'There were {total}. Now there\'s {left}. You were doing so well.',
+  dead: "You're dead, Daniel. I heard it. I'd call that more of a former combat.",
+  losing: "And losing, by the look of it. The houseplant's got more health than that.",
+  rich: "{gold} gold. And you still owe me a pound.",
+  poor: "You've got {gold} gold, love. That's not an economy. That's down the back of the settee.",
+} as const;
+/** She came up for a word and found this. */
+export const FOUND_CARRYING = "You're carrying {thing}. On purpose. …Hang on, I want to remember this.";
+export const FOUND_DOING_IT = "I came up to ask about {thing}, and it's in your hand. …No, don't mind me. I'm just going to stand here a minute.";
+
+// ----- in writing ----------------------------------------------------------------
+
+/** Three lines at most, because it is a Post-it, and because she is cross. */
+export const NOTES: Readonly<Record<Physical, readonly string[]>> = {
+  mugs: ['MUGS', 'Still.', 'Mum x'],
+  wrappers: ['BIN', "It's the round one.", 'Mum x'],
+  laundry: ['LAUNDRY', "It won't walk. (Yet)", 'Mum x'],
+  bed: ['BED', 'The big soft one.', 'Mum x'],
+  curtains: ['CURTAINS', 'Sun sold separately.', 'Mum x'],
+};
+/** Said while pressing down the sticky edge, firmly, with a thumb. */
+export const STICKING: readonly (readonly [mum: string, daniel: string, last: string])[] = [
+  ["There. Now it's in your game.", "That's my MINIMAP!", "Then you won't get lost on the way to {thing}."],
+  ["You'll look at anything if it's on that screen. So.", "I can't see where I'm going!", 'To {thing}. It says so on the note.'],
+  ["It's wireless, this. Doesn't even need the phone line.", 'How do I close it?', 'You do {thing}.'],
+  ["I said I'd put it in writing.", 'Is it laminated?', 'The next one will be.'],
+  ["It's a quest marker. I looked it up.", '…That is actually quite good.', "I know. The reward's dinner. It starts with {thing}."],
+];
+export const STICKING_AGAIN: readonly string[] = [
+  'And a friend for it. You like collecting things.',
+  "That's two. They come in packs of a hundred and there's nothing on telly.",
+  "Second notice. The third one's just Carol, in person.",
+  "I've started colour coding. You don't want to see what comes after pink.",
+  "And there's another. Derek Henderson finds them in his sandwiches.",
+];
+export const PEELED: readonly [string, string] = ['I heard that peel.', "There's ninety-eight left in the pack, love."];
+
+/** What has gone missing downstairs, the evening after he bought something. */
+export const MISSING: Readonly<Partial<Record<GearId, string>>> = {
+  sword: "Who's had the tinfoil?! That was a WHOLE ROLL!",
+  axe: 'Who eats nine ice lollies in one day?! In OCTOBER?!',
+  shield: 'Has anyone seen the door off the bathroom cabinet?!',
+  cape: "I'm a towel short! A GOOD one! Has anyone SEEN a good one?!",
 };
 
 // ----- things Mum says to nobody in particular ---------------------------------
@@ -476,7 +602,13 @@ export const SORRY_CAROL = '…Sorry, Carol. …No, that was him.';
 export const PHONE_RINGS = "That'll be Carol! Off the internet, please! …Daniel. It's ringing THROUGH you.";
 export const MODEM_BACK = ['Was that the computer screaming, or you?', 'The screaming box is all yours again. Wonderful.'] as const;
 
-export const LAMP_ON = ["And turn a light on, you'll ruin your eyes.", "The dark isn't hiding the clicking, love."] as const;
+export const LAMP_ON: readonly (readonly [kind: string, less: string])[] = [
+  ["And turn a light on, you'll ruin your eyes.", "The dark isn't hiding the clicking, love."],
+  ["Light on, please, love. You're not a mushroom.", "Put the light on. I'd like to see what I'm up against."],
+  ['Pop a light on. You look like a séance.', 'Light on. Carol asked if we had moved into a cave.'],
+  ["Lamp, please. Page six is 'squinting'.", "Light on. It's not evidence if I can't see it."],
+  ["Lamp on, love. They'll think we can't afford it.", 'Light ON. Janet can see your window from the car.'],
+];
 export const STILL_CLICKING: readonly (readonly [string, string])[] = [
   ['I can hear you clicking.', 'That clicking has been noted for the record.'],
   ['The lorry has been and gone and you are still clicking.', 'I can hear you clicking over an actual lorry.'],
@@ -491,6 +623,14 @@ export const GOAL_BOUGHT: readonly string[] = [
   "I don't know what that noise was, but well done, love.",
   'You sound pleased. Is it a girl? …Is it a cape?',
   "Is that the hat? Is that THE hat? Oh, well done! …Don't tell the Hendersons.",
+];
+/** What is left on the screen once the picture has gone. */
+export const BLACK_GLASS: readonly string[] = [
+  "It's you. Combat level: technically three.",
+  "It's you. You have not blinked since ten to six.",
+  "It's you. You look like Auntie Carol when she's losing at cards.",
+  "It's you. You could do with some daylight, and a wash.",
+  "It's you. You look a bit taller. It has been a long week.",
 ];
 /** Dinner, over the sound of a monitor sighing. */
 export const DINNER: readonly string[] = [

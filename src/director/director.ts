@@ -105,6 +105,14 @@ export class Director {
     return last && last.result === 'open' ? last : null;
   }
 
+  /** Seconds until she next has something to say. */
+  get nextLineIn(): number {
+    const due = CHORE_ORDER.filter((id) => this.chores[id].requestedAt === null).map((id) => this.choreFireAt[id]);
+    if (!this.introFired) due.push(INTRO_AT);
+    if (!this.warnFired) due.push(WARN_AT);
+    return Math.min(SESSION_LENGTH, ...due) - this.t;
+  }
+
   choreActive(id: ChoreId): boolean {
     const c = this.chores[id];
     return c.requestedAt !== null && c.completedAt === null && !this.ended;
