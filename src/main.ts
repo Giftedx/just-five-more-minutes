@@ -49,6 +49,7 @@ const start = (): void => {
   debug['__game'] = game;
   game.start();
   document.getElementById('boot')?.remove();
+  warm();
 };
 const stop = (): void => {
   const current = game;
@@ -81,7 +82,6 @@ const restart = async (day?: Day): Promise<void> => {
   extra = next;
   stop();
   start();
-  warm();
 };
 
 const rehearsing = (['saturday', 'sunday'] as const).find((day) => params.get(day) === '1');
