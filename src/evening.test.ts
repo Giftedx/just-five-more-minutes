@@ -4,6 +4,7 @@ import { nightSpec } from './director/nights';
 import { SESSION_LENGTH, type ChoreId } from './director/director';
 import { MudwickSim } from './mmo/sim/sim';
 import { EXTRA, GIVEN, GRACE, OUTDOORS, READ_ALOUD, THANKS, THROWN } from './dialogue/script';
+import { exposureOf, SNAPPED } from './dialogue/photographs';
 import { computeScore } from './score/score';
 import { subjects } from './score/remarks';
 
@@ -358,6 +359,37 @@ describe('Evening', () => {
     }
   });
 
+  it('has its picture taken, once a night, whatever he is doing', () => {
+    for (let night = 0; night < 5; night++) for (const activity of ['combat', 'homework', 'away'] as const) for (const option of [0, 1, 2]) {
+      const what = `night ${night}, ${activity}, ${option}`;
+      const { cues, said } = live(evening(night), SESSION_LENGTH + 90, (x) => {
+        if (option && x.talk.options.length) x.answer(option);
+        return { ...playing, activity };
+      });
+      const photos = cues.filter((c) => c.cue.type === 'photo');
+      expect(photos, what).toHaveLength(1);
+      const { cue, t } = photos[0]!;
+      expect(cue, what).toEqual({ type: 'photo', of: exposureOf(activity), flash: true });
+      // Camera out, in the doorway, then the click, then the row about it.
+      expect(cues.filter((c) => c.cue.type === 'mum' && c.t <= t).at(-1)!.cue, what).toMatchObject({ where: 'door', pose: 'snap' });
+      const row = SNAPPED[night]![activity === 'away' ? 'up' : 'sat'];
+      expect(said.filter((l) => l.t >= t).slice(0, 3).map((l) => l.text), what).toEqual(row);
+    }
+  });
+
+  it('takes one from the landing if he goes down before she has got it out', () => {
+    const e = evening(0, { startAt: 250 });
+    const { cues } = live(e, 262, (x) => {
+      if (x.talk.options.length) x.answer(1);
+      if (x.t > 255) x.comeDown();
+      return { ...playing, activity: 'away' };
+    });
+    e.comeDown();
+    const { cues: more } = live(e, 400);
+    const photos = [...cues, ...more].filter((c) => c.cue.type === 'photo');
+    expect(photos.map((c) => c.cue)).toEqual([{ type: 'photo', of: 'up', flash: expect.any(Boolean) }]);
+  });
+
   it('can be joined halfway through', () => {
     const e = evening(2, { startAt: 160 });
     expect(e.list.map((c) => c.chore)).toEqual(['mugs', 'wrappers']);
@@ -392,7 +424,7 @@ describe('Evening', () => {
     });
 
     it('has the whole argument about it once', () => {
-      const { said } = live(evening(0), 150, lazy);
+      const { said } = live(evening(0), 170, lazy);
       const at = said.findIndex((l) => l.text === "That's my MINIMAP!");
       expect(said[at]!.who).toBe('daniel');
       expect(said[at + 1]!.text).toBe("Then you won't get lost on the way to the mugs.");
@@ -409,7 +441,7 @@ describe('Evening', () => {
     it('goes back in her pocket if he does it while she is on the stairs', () => {
       const e = evening(0);
       let stairs = false;
-      const { cues } = live(e, 140, (x) => {
+      const { cues } = live(e, 165, (x) => {
         lazy(x);
         stairs ||= x.t > 100 && x['noting'] !== null;
         if (stairs && !x.tracker.isCompleted('mugs')) doChore(x, 'mugs');

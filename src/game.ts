@@ -18,14 +18,17 @@ import { SCREEN_H, SCREEN_W } from './mmo/client/screens';
 import { gearById } from './mmo/sim/gear';
 import type { SimEvent } from './mmo/sim/types';
 import {
-  completeWeek, favouriteExcuse, freshCareer, loadCareer, recordNight, saveCareer, weekComplete, type Career,
+  CAREER_KEY, completeWeek, favouriteExcuse, hasTornCareer, loadCareer, movedOn, recordNight, saveCareer, TORN_KEY, weekComplete, type Career,
 } from './score/career';
+import { FRIDGE_KEY, loadFridge, pinEnding, pinNight, saveFridge } from './score/fridge';
 import { recordReport, type ReportHistorySummary } from './score/history';
 import { subjects } from './score/remarks';
 import { computeScore } from './score/score';
 import { collectedEndingCount, ENDING_ARCHIVE, endingGallery, gradeFor, weekVerdict } from './score/week';
 import { createSessionSeed, formatSessionSeed } from './session';
+import { drawer } from './save';
 import { Fingers, listen, type Grip } from './ui/fingers';
+import { showFridge } from './ui/fridge';
 import { fingersOnly } from './ui/gate';
 import { Overlay, type OnGlass, type OverlayView } from './ui/overlay';
 import { LANDING, type Corner } from './ui/sheet';
@@ -42,6 +45,7 @@ import { thriftyLights } from './world/lights';
 import { Mum } from './world/mum';
 import { Notes, type Note } from './world/notes';
 import { Pace, pixelRatio } from './world/pace';
+import { Photographer, type Subject } from './world/photographer';
 import { PostChain } from './world/post';
 import { Reflection } from './world/reflection';
 import { FLOOR, wayTo } from './world/path';
@@ -85,6 +89,7 @@ const PATIENCE = 25;
 const DOMESTICS = 12;
 /** Set once Friday's report is in, until he has been to look at the light under the door. */
 const LATE_FRIDAY = 'j5mm-late-friday';
+const CAPTIONS = 'j5mm-captions';
 /** How long a boy looks at a screen that has gone off. */
 const STARE = 1.9;
 const AT_THE_DOOR = { x: -0.62, z: 1.42, yaw: -0.5, pitch: -0.17 } as const;
@@ -102,14 +107,6 @@ const WALK_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 const ease = (dt: number, rate: number): number => 1 - Math.exp(-dt * rate);
-
-function store<T>(use: (s: Storage) => T, fallback: T): T {
-  try {
-    return use(localStorage);
-  } catch {
-    return fallback;
-  }
-}
 
 export class Game {
   state: State = 'title';
@@ -135,6 +132,7 @@ export class Game {
   private readonly scene = new THREE.Scene();
   private readonly post: PostChain;
   private readonly heads: ChatHeads;
+  private readonly photographer: Photographer;
   private readonly overlay: Overlay;
   private readonly sound = new Sound();
   private readonly mum = new Mum();
@@ -181,6 +179,8 @@ export class Game {
   private meant: { label: Label & { more: number }; left: number } | null = null;
   /** The house is in the other room: the window is too small, or the wrong way up. */
   private shelved = false;
+  /** There is, for the moment, nothing to draw it with. */
+  private lost = false;
   /** Seconds he has been in the chair without looking at the screen. */
   private away = 0;
 
@@ -204,6 +204,8 @@ export class Game {
   private silver = 0;
   private ghost = 0;
   /** Mum, one arm out, with a note on the end of it. */
+  /** The last of the flash, still on the inside of his eyelids. */
+  private dazzle = 0;
   private pressing: { at: THREE.Vector3; left: number } | null = null;
   /** Seconds since he got up. */
   private upFor = 0;
@@ -214,7 +216,7 @@ export class Game {
   private readonly pacer = new Pace();
 
   constructor(private readonly root: HTMLElement, private readonly opts: GameOptions, private readonly onRestart: () => void) {
-    this.career = store(loadCareer, freshCareer());
+    this.career = loadCareer(drawer);
     this.practice = opts.night !== undefined;
     this.spec = nightSpec(opts.night ?? this.career.week.night);
     this.seed = opts.seed ?? createSessionSeed();
@@ -259,6 +261,7 @@ export class Game {
     this.post = new PostChain(this.renderer, opts.low ? 0 : 4);
     this.heads = new ChatHeads(this.renderer);
     this.overlay = new Overlay(root);
+    this.photographer = new Photographer(this.renderer, this.post, this.scene, this.room, this.mirror.self, this.mum, this.crt.root, () => this.resize());
 
     const monitor = proxyBox(0.48, 0.46, 0.4, [CRT_AT[0], CRT_AT[1], CRT_AT[2] - 0.05]);
     const mumProxy = proxyBox(0.5, 1.62, 0.42, [0, 0.82, 0]);
@@ -288,16 +291,14 @@ export class Game {
 
   start(): void {
     Object.assign(this.rig.stand, AT_THE_DOOR);
-    this.sound.setVolume(store((s) => {
-      const v = Number(s.getItem('j5mm-volume') ?? '0.6');
-      return Number.isFinite(v) ? v : 0.6;
-    }, 0.6));
+    const volume = Number(drawer.getItem('j5mm-volume') ?? '0.6');
+    this.sound.setVolume(Number.isFinite(volume) ? volume : 0.6);
     this.room.sun.shadow.needsUpdate = this.room.hall.shadow.needsUpdate = true;
     this.post.rehearse(this.scene, this.rig.camera);
     this.heads.update(1, 'mum', 'warm', 0, 0);
     if (!this.practice && weekComplete(this.career)) {
       // He went to bed. There is still a light on under his own door.
-      if (store((s) => s.getItem(LATE_FRIDAY) !== null, false)) {
+      if (drawer.getItem(LATE_FRIDAY) !== null) {
         this.post.fade = 0.05;
         this.lateFriday();
       } else this.verdict();
@@ -316,33 +317,51 @@ export class Game {
     const { week } = this.career;
     this.title = showTitle(this.root, {
       day: this.spec.day, title: this.spec.title, night: this.spec.night, grades: week.reports.map((r) => gradeFor(r.total)),
-      endings: endingGallery(this.career.gallery), volume: this.sound.getVolume(),
+      endings: { found: collectedEndingCount(this.career.gallery), of: ENDING_ARCHIVE.length }, volume: this.sound.getVolume(),
       hasCareer: week.reports.length > 0 || this.career.gallery.length > 0 || this.career.character.gear.length > 0,
+      torn: week.reports.length === 0 && this.career.weeksCompleted.length === 0 && hasTornCareer(drawer),
     }, {
+      onFridge: () => this.openFridge(),
       onBegin: () => this.begin(),
       onVolume: (v) => this.setVolume(v),
       onReset: () => {
-        store((s) => {
-          s.removeItem('j5mm-career-v1');
-          s.removeItem('j5mm-report-history-v1');
-          s.removeItem(LATE_FRIDAY);
-        }, undefined);
+        for (const key of [CAREER_KEY, TORN_KEY, 'j5mm-report-history-v1', FRIDGE_KEY, LATE_FRIDAY]) drawer.removeItem(key);
         this.onRestart();
       },
     });
   }
 
+  private openFridge(): void {
+    const { root } = this.title!;
+    const { week, kept } = loadFridge(drawer);
+    root.inert = true;
+    showFridge(this.root, {
+      endings: endingGallery(this.career.gallery).map((e) => ({ ...e, snap: kept[e.id] ?? null })),
+      week: week.slice(0, this.career.week.reports.length),
+    }, () => {
+      root.inert = false;
+      root.querySelector<HTMLElement>('.endings')?.focus({ preventScroll: true });
+    });
+  }
+
   /** How far his neck goes for how far his hand does. */
-  private feel = store((s) => Math.min(3, Math.max(0.3, Number(s.getItem('j5mm-mouse')) || 1)), 1);
+  private feel = Math.min(3, Math.max(0.3, Number(drawer.getItem('j5mm-mouse')) || 1));
 
   private setFeel(v: number): void {
     this.feel = v;
-    store((s) => s.setItem('j5mm-mouse', String(v)), undefined);
+    drawer.setItem('j5mm-mouse', String(v));
+  }
+
+  private captions = drawer.getItem(CAPTIONS) === '1';
+
+  private setCaptions(on: boolean): void {
+    this.captions = on;
+    drawer.setItem(CAPTIONS, on ? '1' : '0');
   }
 
   private setVolume(v: number): void {
     this.sound.setVolume(v);
-    store((s) => s.setItem('j5mm-volume', String(v)), undefined);
+    drawer.setItem('j5mm-volume', String(v));
   }
 
   /** From the doorway to the chair to the glass, without cutting. */
@@ -448,6 +467,23 @@ export class Game {
     on(document, 'visibilitychange', away);
     on(window, 'blur', away);
     on(window, 'resize', () => this.resize());
+    // Closing the window is not how you get out of dinner.
+    on<BeforeUnloadEvent>(window, 'beforeunload', (e) => {
+      if (navigator.userActivation?.hasBeenActive === false) return;
+      if (!this.practice && this.clock && (this.state === 'playing' || this.state === 'dinner')) e.preventDefault();
+    });
+    // The graphics card has gone to make a cup of tea. three.js will put it all back when it returns.
+    on(this.canvas, 'webglcontextlost', () => {
+      this.lost = true;
+      if (this.playable) this.pause(true);
+    });
+    on(this.canvas, 'webglcontextrestored', () => {
+      this.lost = false;
+      this.last = 0;
+      this.linger = 1.5;
+      this.room.sun.shadow.needsUpdate = this.room.hall.shadow.needsUpdate = true;
+      this.resize();
+    });
 
     const { client, rig, sound, clutter, stage } = this;
     client.onLogin = () => this.dial();
@@ -462,6 +498,7 @@ export class Game {
     sound.outside = this.spec.night === 2 ? 'rain' : this.spec.night === 1 ? 'wind' : 'still';
     sound.tuning = KEY[this.spec.night]!;
     this.room.outside.onBang = () => sound.bang(this.pan(this.room.sun.position));
+    sound.heard = (what) => this.captions && this.overlay.caption(what);
     clutter.onLanded = (item, target) => this.landed(item, target);
   }
 
@@ -1002,6 +1039,10 @@ export class Game {
         if (this.pressing) this.pressing.left = 0.55;
         client.gossip('note', 2600);
         break;
+      case 'photo':
+        this.photographer.daniel(this.pictured, c.of, c.flash);
+        if (c.flash) this.click();
+        break;
       case 'ring': sound.phone(); break;
       case 'line':
         client.sim.setConnected(c.up);
@@ -1046,6 +1087,22 @@ export class Game {
         break;
     }
     client.mumQuests = evening.list;
+  }
+
+  /** How he would come out, if anybody were to take a picture. */
+  private get pictured(): Subject {
+    const { rig, held } = this;
+    const { yaw, pitch } = anglesOf(new THREE.Vector3(), rig.camera.getWorldDirection(new THREE.Vector3()));
+    return {
+      eye: rig.camera.getWorldPosition(new THREE.Vector3()), yaw, pitch, how: rig.kneel > 0.5 ? 'kneel' : rig.seated ? 'sit' : 'stand',
+      held: held?.root ?? null,
+    };
+  }
+
+  private click(): void {
+    this.sound.camera(this.pan(this.mum.root.position));
+    this.dazzle = this.rig.bounce ? 1 : 0.4;
+    if (this.state === 'playing') this.client.gossip('flash', 1500);
   }
 
   private get domestics(): number {
@@ -1105,8 +1162,12 @@ export class Game {
     const { sim } = client;
     const score = computeScore(evening.sessionData(sim));
     let history: ReportHistorySummary | null = null;
-    if (!this.practice) {
-      history = store((s) => recordReport(s, score.total), null);
+    const exhibit = this.photographer.collect(spec.night);
+    // Two windows, one week: whichever gets to Mum first is the one that counts.
+    const elsewhere = !this.practice && movedOn(this.career, loadCareer(drawer));
+    if (!this.practice && !elsewhere) {
+      if (exhibit) this.pin(pinNight(loadFridge(drawer), spec.night, exhibit));
+      history = recordReport(drawer, score.total);
       this.career = recordNight(
         {
           ...this.career,
@@ -1120,10 +1181,8 @@ export class Game {
         },
         evening.mum.suspicion, evening.lieDebtTonight, evening.archivistTonight, evening.excuses,
       );
-      store((s) => {
-        saveCareer(s, this.career);
-        if (weekComplete(this.career)) s.setItem(LATE_FRIDAY, '1');
-      }, undefined);
+      saveCareer(drawer, this.career);
+      if (weekComplete(this.career)) drawer.setItem(LATE_FRIDAY, '1');
     }
     const over = this.practice ? spec.night === 4 : weekComplete(this.career);
     const grades = this.career.week.reports.map((r) => gradeFor(r.total));
@@ -1134,6 +1193,10 @@ export class Game {
       day: spec.day, title: spec.title, night: spec.night, total: score.total, subjects: subjects(score, spec.night),
       notes: score.facts.map((f) => f.note), ending: score.endingTitle, grades, history, seed: formatSessionSeed(this.seed),
       tally: [`${sim.stats.coinsEarned.toLocaleString('en-GB')}gp earned`, n(sim.stats.kills, 'goblin'), n(sim.stats.deaths, 'death'), n(evening.choresDone, 'chore')],
+      exhibit,
+      filing: this.practice ? null
+        : elsewhere ? 'This evening has already been filed, from another window. That one counts. This copy is for reference.'
+          : drawer.keeps(CAREER_KEY) ? null : 'This browser will not keep paperwork. The week lasts until you close the window.',
       next: over ? 'Meanwhile, at ten to ten' : this.practice ? 'Again' : 'Go to bed',
     }, () => {
       this.card?.remove();
@@ -1141,6 +1204,11 @@ export class Game {
       if (over) this.lateFriday();
       else this.onRestart();
     });
+  }
+
+  /** On the fridge, if there is a magnet left. */
+  private pin(fridge: ReturnType<typeof loadFridge>): void {
+    saveFridge(drawer, fridge);
   }
 
   /** The Hendersons have gone. There is a light under his door. */
@@ -1209,7 +1277,18 @@ export class Game {
         this.client.wrapUp();
       }
       this.endT += dt;
-      if (this.endT > LINGER) this.post.fade = Math.max(0, this.post.fade - dt * 0.4);
+      if (this.endT > LINGER && this.endStep === script.length) {
+        // One left on the film.
+        this.endStep++;
+        this.photographer.both(this.pictured);
+        this.click();
+        const snap = this.photographer.collect(4);
+        if (snap && !this.practice) {
+          const fridge = loadFridge(drawer);
+          this.pin({ ...fridge, week: [...Array.from({ length: 5 }, (_, i) => fridge.week[i] ?? null), snap] });
+        }
+      }
+      if (this.endT > LINGER + 0.9) this.post.fade = Math.max(0, this.post.fade - dt * 0.4);
       if (this.post.fade <= 0) this.verdict();
       return;
     }
@@ -1227,7 +1306,7 @@ export class Game {
 
   private verdict(): void {
     this.state = 'verdict';
-    if (!this.practice) store((s) => s.removeItem(LATE_FRIDAY), undefined);
+    if (!this.practice) drawer.removeItem(LATE_FRIDAY);
     this.release();
     this.post.fade = 0.3;
     if (!weekComplete(this.career)) {
@@ -1237,9 +1316,13 @@ export class Game {
     const { week } = this.career;
     const v = weekVerdict(week.reports, week.lieDebt, this.practice ? 0 : this.fridaySuspicion);
     const next = completeWeek(this.career, v.endingId, v.weekTotal);
+    const fridge = loadFridge(drawer);
     this.sound.paper();
-    this.card = showVerdict(this.root, v, { found: collectedEndingCount(next.gallery), of: ENDING_ARCHIVE.length }, () => {
-      store((s) => saveCareer(s, next), false);
+    this.card = showVerdict(this.root, v, { found: collectedEndingCount(next.gallery), of: ENDING_ARCHIVE.length }, fridge.week, () => {
+      if (!movedOn(this.career, loadCareer(drawer))) {
+        this.pin(pinEnding(fridge, v.endingId, fridge.week[5] ?? fridge.week[4] ?? null));
+        saveCareer(drawer, next);
+      }
       this.onRestart();
     });
   }
@@ -1273,7 +1356,8 @@ export class Game {
     this.pauseCard = null;
     this.canvas.classList.toggle('is-playing', !on);
     if (!on) return;
-    this.pauseCard = showPause(this.root, this.touch, { volume: this.sound.getVolume(), mouse: this.feel }, {
+    this.pauseCard = showPause(this.root, this.touch, { volume: this.sound.getVolume(), mouse: this.feel, captions: this.captions }, {
+      captions: (v) => this.setCaptions(v),
       volume: (v) => this.setVolume(v),
       mouse: (v) => this.setFeel(v),
       resume: () => {
@@ -1289,7 +1373,7 @@ export class Game {
   private frame = (now: number): void => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.frame);
-    if (this.shelved) return;
+    if (this.shelved || this.lost) return;
     const raw = this.last ? now - this.last : 16;
     this.last = now;
     const dt = Math.min(0.1, raw / 1000);
@@ -1533,6 +1617,8 @@ export class Game {
     // reflection being one frame late.
     this.reflect(dt);
     this.overlay.draw(dt, this.overlayView(dt));
+    this.dazzle *= 1 - ease(dt, 4.5);
+    this.overlay.dazzle(this.dazzle);
     this.thumbs?.update(this.thumbsView);
   }
 
@@ -1575,7 +1661,7 @@ export class Game {
     mirror.self.head.mouth = this.talk.talking === 'daniel' ? this.mouth : 0;
     mirror.self.head.staring = off > 0;
     mirror.self.head.mood = off > 0.5 ? 'dry' : 'warm';
-    mirror.update(dt, this.scene, this.rig.camera, off > 0, stage.onSet);
+    mirror.update(dt, this.scene, this.rig.camera, this.pictured.how, off > 0, stage.onSet);
   }
 
   private overlayView(dt: number): OverlayView {

@@ -148,6 +148,9 @@ export class Sound {
     }
   }
 
+  /** For anybody who would rather read it. */
+  heard: ((what: string) => void) | null = null;
+
   setVolume(v: number): void {
     this.volume = Math.max(0, Math.min(1, v));
     if (this.ctx) this.master.gain.setTargetAtTime(loudness(this.volume), this.ctx.currentTime, 0.02);
@@ -404,6 +407,7 @@ export class Sound {
 
   /** Mum, on her way up. The fourth stair creaks. She has never fixed it. She has never needed to. */
   footsteps(): void {
+    this.heard?.('Footsteps on the stairs');
     for (let i = 0; i < 4; i++) window.setTimeout(() => this.stair(i), i * 330);
   }
 
@@ -413,6 +417,7 @@ export class Sound {
   }
 
   door(opening: boolean): void {
+    this.heard?.(opening ? 'The door opens' : 'The door closes');
     this.hiss({ freq: 900, dur: 0.05, gain: 0.07, pan: -0.4 });
     for (let i = 0; i < 5; i++) this.tone(340 + i * 34 + Math.random() * 30, { at: 0.05 + i * 0.07, dur: 0.09, to: 400 + i * 40, gain: opening ? 0.008 : 0.005, type: 'sawtooth', pan: -0.4 });
     if (!opening) this.tone(130, { at: 0.75, dur: 0.12, to: 70, gain: 0.12, type: 'triangle', pan: -0.4 });
@@ -467,11 +472,13 @@ export class Sound {
   }
 
   phone(): void {
+    this.heard?.('The phone rings on the landing');
     for (const at of [0, 0.62, 2, 2.62]) for (let i = 0; i < 9; i++) this.tone(i % 2 ? 1310 : 1090, { at: at + i * 0.045, dur: 0.07, gain: 0.05, type: 'triangle', pan: -0.5 });
   }
 
   /** Three gardens away, and half a second late. */
   bang(pan: number): void {
+    this.heard?.('Fireworks, somewhere');
     this.tone(74, { at: 0.5, dur: 0.5, to: 38, gain: 0.13, type: 'triangle', pan });
     this.hiss({ at: 0.5, freq: 420, to: 160, dur: 0.6, gain: 0.07, q: 0.6, pan });
     for (let i = 0; i < 9; i++) this.hiss({ at: 0.75 + i * 0.06 + Math.random() * 0.05, freq: 2600 + Math.random() * 1600, dur: 0.025, gain: 0.012, q: 2, pan });
@@ -490,6 +497,15 @@ export class Sound {
 
   paper(): void {
     this.hiss({ freq: 2400, to: 4200, dur: 0.24, gain: 0.07, q: 0.8 });
+  }
+
+  /** Click, the whine of it charging up again, and a thumb winding it on. */
+  camera(pan = 0): void {
+    this.heard?.('Click. Something winding on');
+    this.hiss({ freq: 3600, dur: 0.02, gain: 0.2, q: 2, pan });
+    this.tone(1900, { at: 0.01, dur: 0.05, to: 700, gain: 0.05, type: 'square', pan });
+    this.tone(2600, { at: 0.15, dur: 1.5, to: 7200, gain: 0.006, attack: 0.3, pan });
+    for (let i = 0; i < 11; i++) this.hiss({ at: 0.75 + i * 0.062 + (i > 5 ? 0.16 : 0), freq: 2100 + (i % 3) * 260, dur: 0.018, gain: 0.07, q: 4, pan });
   }
 
   /** One Post-it, applied to a monitor with conviction. */
@@ -536,6 +552,7 @@ export class Sound {
   }
 
   modemDown(): void {
+    this.heard?.('The modem gives up');
     this.tone(1400, { dur: 0.5, to: 90, gain: 0.07, type: 'square' });
     this.hiss({ freq: 1500, dur: 0.18, gain: 0.08 });
   }

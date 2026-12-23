@@ -24,7 +24,7 @@ const THUMBS: readonly (readonly [string, string])[] = [
 
 type Setting = 'volume' | 'mouse';
 
-export function showPause(parent: HTMLElement, hand: boolean, now: Readonly<Record<Setting, number>>, on: { resume: () => void } & Record<Setting, (v: number) => void>): HTMLElement {
+export function showPause(parent: HTMLElement, hand: boolean, now: Readonly<Record<Setting, number>> & { captions: boolean }, on: { resume: () => void; captions: (on: boolean) => void } & Record<Setting, (v: number) => void>): HTMLElement {
   const list = el('dl', '');
   for (const [k, v] of hand ? THUMBS : KEYS) list.append(el('dt', '', k), el('dd', '', v));
   const slide = (what: Setting, name: string, min: string, max: string): HTMLElement => {
@@ -36,8 +36,13 @@ export function showPause(parent: HTMLElement, hand: boolean, now: Readonly<Reco
     label.htmlFor = slider.id;
     return el('div', 'volume', label, slider);
   };
+  const box = el('input', '');
+  Object.assign(box, { type: 'checkbox', checked: now.captions, id: 'pause-captions' });
+  box.addEventListener('change', () => on.captions(box.checked));
+  const noises = el('label', '', 'Write the noises down');
+  noises.htmlFor = box.id;
   const resume = button('go', 'Carry on', on.resume);
-  const settings = el('div', 'settings', slide('volume', 'Volume', '0', '1'), slide('mouse', hand ? 'Swipe speed' : 'Mouse speed', '0.3', '3'));
+  const settings = el('div', 'settings', slide('volume', 'Volume', '0', '1'), slide('mouse', hand ? 'Swipe speed' : 'Mouse speed', '0.3', '3'), el('div', 'volume', box, noises));
   const root = el('div', 'pause', el('h2', '', 'Paused'), el('p', '', "You can't pause gravy, but you can pause this."), list, settings, resume, bothyLink());
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', 'Paused');

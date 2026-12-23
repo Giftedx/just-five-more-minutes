@@ -11,7 +11,9 @@ import { isGearId } from '../mmo/sim/gear';
 import type { AwayPlan, GearId, SkillName } from '../mmo/sim/types';
 import type { ReportHistoryStorage } from './history';
 
-const CAREER_KEY = 'j5mm-career-v1';
+export const CAREER_KEY = 'j5mm-career-v1';
+/** What was there, when what was there made no sense. */
+export const TORN_KEY = 'j5mm-career-v1-torn';
 
 export type { AwayPlan } from '../mmo/sim/types';
 export { DEFAULT_AWAY_PLAN } from '../mmo/sim/sim';
@@ -246,7 +248,32 @@ export function loadCareer(storage: ReportHistoryStorage): Career {
   } catch {
     return freshCareer();
   }
-  return parseCareer(raw) ?? freshCareer();
+  const career = parseCareer(raw);
+  if (career) return career;
+  // Something is written there that nobody can read. The next save goes on
+  // top of it, so put it to one side: it is somebody's sword.
+  if (raw !== null) {
+    try {
+      storage.setItem(TORN_KEY, raw);
+    } catch {
+      // Then it stays where it is until the end of the evening.
+    }
+  }
+  return freshCareer();
+}
+
+/** There is a file here in handwriting nobody recognises. */
+export function hasTornCareer(storage: ReportHistoryStorage): boolean {
+  try {
+    return storage.getItem(TORN_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether somebody has filed another evening since this one was opened. */
+export function movedOn(opened: Career, now: Career): boolean {
+  return opened.week.reports.length !== now.week.reports.length || opened.weeksCompleted.length !== now.weeksCompleted.length;
 }
 
 export function saveCareer(storage: ReportHistoryStorage, career: Career): boolean {

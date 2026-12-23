@@ -34,6 +34,7 @@ const POSES: Readonly<Record<Pose, Joints>> = {
   basket: { arms: [[-0.4, 0, 0.08, -1.3, 0, 0.15], [-0.4, 0, -0.08, -1.3, 0, -0.15]], bend: -0.06, tilt: 0, head: [0, 0, 0.04] },
   sit: { arms: [[-0.62, 0, 0.05, -0.75, 0, -0.1], [-0.62, 0, -0.12, -0.8, 0, 0.0]], bend: 0.2, tilt: 0, head: [-0.12, 0, 0] },
   stick: { arms: [[-0.3, 0, 0.3, -0.5, 0, -0.9], [-1.5, 0, -0.1, -0.2, 0, 0]], bend: 0.95, tilt: 0, head: [-0.45, 0, 0.1] },
+  snap: { arms: [[-1.8, 0, 0.1, -1.67, 0, -0.35], [-1.8, 0, -0.1, -1.67, 0, 0.35]], bend: -0.02, tilt: 0.03, head: [0, 0, 0.05] },
   point: { arms: [[0.32, 0, 0.72, -0.5, 0, -1.75], [-1.2, 0, -0.15, -0.35, 0, 0]], bend: 0.05, tilt: 0, head: [0.05, 0, 0] },
 };
 
@@ -308,6 +309,7 @@ export class Mum {
   private readonly towel: THREE.Mesh;
   private readonly receiver: THREE.Group;
   private readonly basket: THREE.Group;
+  private readonly camera: THREE.Group;
   /** From a cracker. Worn without comment. */
   readonly hat = paperHat();
   private readonly skirt: THREE.Group;
@@ -417,6 +419,18 @@ export class Mum {
     this.receiver.position.set(0.103, -0.02, 0.028);
     this.receiver.rotation.set(-0.35, -1.45, 0);
     this.head.root.add(this.receiver);
+
+    // Twenty-seven exposures, and a picture of a beach on the box.
+    const camera = new Kit();
+    const card = mat('#f0b81e', { roughness: 0.6 });
+    camera.add(box(0.112, 0.056, 0.03, 0.006), card);
+    camera.add(box(0.114, 0.02, 0.031, 0.006), mat('#1c5fa8', { roughness: 0.6 }), { at: [0, -0.012, 0] });
+    camera.add(cylinder(0.013, 0.015, 0.012, 18), mat('#141414', { roughness: 0.4 }), { at: [0, -0.002, 0.018], rot: [Math.PI / 2, 0, 0] });
+    camera.add(box(0.026, 0.015, 0.004, 0.002), mat('#fbfdff', { roughness: 0.2 }), { at: [0.038, 0.014, 0.016] });
+    camera.add(box(0.014, 0.01, 0.004, 0.002), mat('#141414', { roughness: 0.3 }), { at: [0, 0.018, 0.016] });
+    this.camera = camera.build();
+    this.camera.position.set(0, 0.004, 0.158);
+    this.head.root.add(this.camera);
 
     const basket = new Kit();
     const cane = mat('#c09a5e', { roughness: 1, side: THREE.DoubleSide });
@@ -533,6 +547,7 @@ export class Mum {
 
     this.receiver.visible = this.pose === 'phone';
     this.basket.visible = this.pose === 'basket';
+    this.camera.visible = this.pose === 'snap';
     this.towel.visible = !this.basket.visible && !sitting;
     // In her hands, or thrown over a shoulder. It gets there the way they do.
     const to = this.pose === 'towel' ? IN_HAND : ON_SHOULDER;

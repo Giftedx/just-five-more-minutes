@@ -25,6 +25,9 @@ try {
     await page.locator('.report').waitFor({ timeout: 20_000 });
     const career = await saved();
     assert.equal(career.week.reports.length, night + 1);
+    const shelf = await page.evaluate(() => JSON.parse(localStorage.getItem('j5mm-fridge-v1')));
+    assert.equal(shelf.week.filter(Boolean).length, night + 1, 'a photograph a night');
+    await page.locator('.exhibit img').waitFor();
     assert.equal(await page.locator('.report .week-day b').nth(night).innerText().then((t) => t.length > 0), true);
     if (night === 1) {
       // Close the browser on Tuesday. Wednesday should not mind.
@@ -58,6 +61,7 @@ try {
   await page.locator('.report.weekly').waitFor();
   const title = await page.locator('#verdict-title').innerText();
   assert.ok(title.length > 3);
+  assert.equal(await page.locator('.report .print').count(), 6, 'five of him, and one of them');
 
   // Unread mail stays unread.
   await page.reload();
@@ -70,7 +74,18 @@ try {
   assert.equal(career.week.reports.length, 0);
   assert.equal(career.gallery.length, 1);
   assert.equal(career.weeksCompleted.length, 1);
-  assert.match(await page.locator('.endings summary').innerText(), /Endings 1 of/);
+  // One ending, one photograph, on the fridge.
+  const fridge = page.locator('.endings');
+  assert.match(await fridge.innerText(), /Endings 1 of/);
+  await fridge.click();
+  await page.locator('.fridge').getByRole('button', { name: /squashed into one photograph/ }).click();
+  const copy = page.getByRole('link', { name: 'Get a copy done' });
+  assert.match(await copy.getAttribute('href'), /^data:image\/jpeg;base64,/);
+  assert.match(await copy.getAttribute('download'), /^five-more-minutes-[a-z0-9-]+\.jpg$/);
+  await page.keyboard.press('Escape');
+  await copy.waitFor({ state: 'detached' });
+  await page.keyboard.press('Escape');
+  await page.locator('.fridge').waitFor({ state: 'detached' });
   assert.deepEqual(problems, []);
   console.log(`WEEK PASS: "${title}"`);
 } catch (error) {

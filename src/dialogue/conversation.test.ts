@@ -1,3 +1,4 @@
+import { LAST_PRINT, PRINTS, SNAPPED } from './photographs';
 import { describe, expect, it, vi } from 'vitest';
 import { Conversation, type Line } from './conversation';
 import { epilogueScript, exchangeFor, noticed, reminderFor, repliesFor, retortFor, type Scene } from './converse';
@@ -154,6 +155,15 @@ describe('the script', () => {
       for (const line of note) expect(line.length, line).toBeLessThan(24);
       expect(note.at(-1)).toBe('Mum x');
     }
+  });
+
+  it('has something to say about every photograph, and room to say it', () => {
+    const said = SNAPPED.flatMap((n) => [...n.sat, ...n.up]);
+    const written = [...PRINTS.flatMap((n) => Object.values(n)), LAST_PRINT];
+    expect(new Set([...said, ...written]).size).toBe(said.length + written.length);
+    expect([SNAPPED.length, PRINTS.length]).toEqual([5, 5]);
+    for (const text of said) expect(text.length, text).toBeLessThan(125);
+    for (const text of written) expect(text.length, text).toBeLessThan(62);
   });
 
   it('uses her eyes, once each', () => {

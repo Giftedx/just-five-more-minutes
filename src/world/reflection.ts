@@ -6,11 +6,10 @@
  */
 import * as THREE from 'three';
 import { GLASS_H, GLASS_W, type Crt } from './crt';
-import { capsule, Kit, mat } from './kit';
-import { DanielBust } from './mum';
+import { Boy, type Posture } from './boy';
 
 /** Things only a mirror gets to see. */
-const MIRROR_LAYER = 1;
+export const MIRROR_LAYER = 1;
 /** Things worth seeing over the top of a perfectly good goblin. */
 const COMPANY_LAYER = 2;
 /** Tubes bulge, so they see more of the room than a flat pane would. */
@@ -22,7 +21,7 @@ const pane = (w: number, h: number): THREE.WebGLRenderTarget => new THREE.WebGLR
 
 export class Reflection {
   /** The one person he never sees. */
-  readonly self = new DanielBust();
+  readonly self = new Boy();
   /** Everything behind him. */
   private readonly room = pane(512, 384);
   /** Mum, on her own, so that she can be drawn more clearly than the wardrobe. */
@@ -37,11 +36,6 @@ export class Reflection {
   private companyAge = Infinity;
 
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly crt: Crt, world: THREE.Object3D, mum: THREE.Object3D) {
-    // The rest of the hoodie, and the trousers, for the look of the thing.
-    const rest = new Kit();
-    rest.add(capsule(0.15, 0.3), mat('#3a5fa8', { roughness: 1 }), { at: [0, -0.52, 0], scale: [1.1, 1, 0.75] });
-    for (const s of [-1, 1]) rest.add(capsule(0.075, 0.6), mat('#2c3850', { roughness: 1 }), { at: [s * 0.085, -1.05, 0] });
-    this.self.root.add(rest.build());
     this.self.root.traverse((o) => {
       o.layers.set(MIRROR_LAYER);
       o.castShadow = false;
@@ -58,7 +52,7 @@ export class Reflection {
    * empty room can be a sixth of a second out of date, or more from across
    * it; people cannot. Glass nobody is facing reflects nothing at all.
    */
-  update(dt: number, scene: THREE.Scene, viewer: THREE.Camera, off: boolean, company: boolean): void {
+  update(dt: number, scene: THREE.Scene, viewer: THREE.Camera, how: Posture, off: boolean, company: boolean): void {
     this.self.head.update(dt);
     this.roomAge += dt;
     this.companyAge += dt;
@@ -70,13 +64,10 @@ export class Reflection {
     if (!room && !people) return;
     this.view.setFromProjectionMatrix(this.sight.multiplyMatrices(viewer.projectionMatrix, viewer.matrixWorldInverse));
     if (!this.view.intersectsObject(glass)) return;
-    this.self.root.position.copy(this.eye).y -= 0.015;
+    // He faces wherever he is looking, near enough.
+    this.self.pose(this.eye, viewer.rotation.y, viewer.rotation.x, how);
     glass.worldToLocal(this.eye);
     if (this.eye.z < 0.06) return;
-
-    // He faces wherever he is looking, near enough.
-    this.self.root.rotation.y = viewer.rotation.y + Math.PI;
-    this.self.head.root.rotation.x = -viewer.rotation.x;
 
     // Stand behind the glass, exactly as far as he is in front of it, and use
     // the glass itself as the window. No clipping planes, no wasted pixels.

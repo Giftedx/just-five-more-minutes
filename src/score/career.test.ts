@@ -6,6 +6,9 @@ import {
   recordNight,
   completeWeek,
   favouriteExcuse,
+  hasTornCareer,
+  movedOn,
+  TORN_KEY,
   saveCareer,
   weekComplete,
   type NightReportSummary,
@@ -36,6 +39,31 @@ function report(total: number): NightReportSummary {
     choresDone: 3,
   };
 }
+
+describe('a save that cannot be read', () => {
+  it('is put to one side, not written over', () => {
+    const torn = '{"version":1,"week":';
+    const storage = memoryStorage({ 'j5mm-career-v1': torn });
+    expect(hasTornCareer(storage)).toBe(false);
+    const career = loadCareer(storage);
+    expect(career).toEqual(freshCareer());
+    saveCareer(storage, career);
+    expect(storage.data[TORN_KEY]).toBe(torn);
+    expect(hasTornCareer(storage)).toBe(true);
+    // And an empty drawer is only an empty drawer.
+    const empty = memoryStorage();
+    loadCareer(empty);
+    expect(empty.data).toEqual({});
+  });
+
+  it('notices when another window has got there first', () => {
+    const monday = freshCareer();
+    const tuesday = recordNight(monday, report(50), 0, 0, false, [0, 0, 0, 0]);
+    expect(movedOn(monday, freshCareer())).toBe(false);
+    expect(movedOn(monday, tuesday)).toBe(true);
+    expect(movedOn(tuesday, tuesday)).toBe(false);
+  });
+});
 
 describe('freshCareer', () => {
   it('starts on Monday with a clean slate and default away plan', () => {

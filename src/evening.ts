@@ -7,6 +7,7 @@ import { ChoreTracker, choreDefsFor, type ChoreDef, type ChoreTrackerEvent } fro
 import { Director, PROMPT_DURATION, SESSION_LENGTH, WARN_AT, type ChoreId, type DirectorEvent, type LineId } from './director/director';
 import { MumState, NIGHTS, type NightSpec, type PhysicalChore } from './director/nights';
 import { Conversation, type Line, type MumMood } from './dialogue/conversation';
+import { exposureOf, SNAPPED, type Exposure } from './dialogue/photographs';
 import { exchangeFor, noticed, openerFor, reminderFor, repliesFor, retortFor } from './dialogue/converse';
 import {
   CAROL_CALL, DEATH_BARKS, DINNER, DOWNSTAIRS, EXTRA, FOUND_CARRYING, FOUND_DOING_IT, GIVEN, GOAL_BOUGHT, GRACE, HOLD_ON_CAROL, IGNORED, inWords, LAMP_ON, MISSING,
@@ -19,7 +20,7 @@ import type { SessionData } from './score/score';
 
 export const CHORES: readonly ChoreId[] = ['mugs', 'wrappers', 'laundry'];
 
-export type MumPose = 'towel' | 'crossed' | 'hips' | 'phone' | 'peer' | 'basket' | 'sit' | 'point' | 'stick';
+export type MumPose = 'towel' | 'crossed' | 'hips' | 'phone' | 'peer' | 'basket' | 'sit' | 'point' | 'stick' | 'snap';
 
 export type Cue =
   | { type: 'footsteps' }
@@ -36,6 +37,8 @@ export type Cue =
   | { type: 'lamp' }
   /** She has had that tune through the ceiling all week. */
   | { type: 'hum' }
+  /** Click. `flash`: he will have noticed. */
+  | { type: 'photo'; of: Exposure; flash: boolean }
   | { type: 'dinner' };
 
 /** What is going on up there, right now. */
@@ -71,6 +74,12 @@ const NOTE_REST = 11;
 /** Nobody hears "Dinner" through this much goblin. */
 const OBLIVIOUS = 0.45;
 const LAMP_AT = 210;
+/** Long enough into the evening for there to be something to photograph. */
+const SNAP_FROM = 80;
+/** Getting it out of the pocket and finding which end is the front. */
+const SNAP_RAISE = 1.15;
+/** She does not start on a photograph she would have to abandon. */
+const SNAP_ROOM = 13;
 /** How long what he said stays on the screen, and how much of it she bothers with. */
 const LEGIBLE = 75;
 const READS = 26;
@@ -148,6 +157,9 @@ export class Evening {
   private dinner: SessionData['dinner'];
   /** When she started. */
   private hummed = -Infinity;
+  /** Exhibit A, and whether she has got it yet. */
+  private camera: 'pocket' | 'raised' | 'used' = 'pocket';
+  private raising = 0;
   private inspectionFailed = false;
   private readonly facts = { technicallyTrue: false, evidenceBased: false, archivist: false, modemScream: false, oldestTrick: false, rightBack: false };
 
@@ -299,10 +311,15 @@ export class Evening {
       else if (!this.ended) this.beats(dt);
     }
     this.talk.update(dt);
-    if (this.mumAt !== 'gone' && this.phone !== 'talking' && !this.noting && this.talk.idle && !this.talk.asking) {
+    if (this.camera === 'raised' && (this.raising -= dt) <= 0) this.snap();
+    if (this.mumAt !== 'gone' && this.phone !== 'talking' && !this.noting && this.camera !== 'raised' && this.talk.idle && !this.talk.asking) {
       if (this.leaveIn === Infinity) this.leaveIn = 0.5;
       this.leaveIn -= dt;
-      if (this.leaveIn <= 0) {
+      if (this.leaveIn <= 0 && this.photogenic) {
+        this.camera = 'raised';
+        this.raising = SNAP_RAISE;
+        this.send('door', 'snap');
+      } else if (this.leaveIn <= 0) {
         this.leftAt = this.t;
         this.send('gone', 'crossed');
       }
@@ -310,6 +327,28 @@ export class Evening {
     const out = this.cues;
     this.cues = [];
     return out;
+  }
+
+  /** On her way out, with nothing else booked, and the camera still in her cardigan. */
+  private get photogenic(): boolean {
+    const { phone, inspection } = this.spec.beats;
+    const next = Math.min(
+      this.director.nextLineIn, this.phone === 'waiting' && phone ? phone.at - this.t : Infinity,
+      this.inspection === 'waiting' && inspection ? inspection.at - this.t : Infinity,
+    );
+    return this.camera === 'pocket' && !this.ended && this.mumAt === 'door' && this.t >= SNAP_FROM && next > SNAP_ROOM && this.inspection !== 'stairs' && this.phone !== 'ringing';
+  }
+
+  private snap(): void {
+    this.camera = 'used';
+    const of = exposureOf(this.seen.activity);
+    this.cues.push({ type: 'photo', of, flash: true });
+    const [first, protest, last] = SNAPPED[this.spec.night]![of === 'up' ? 'up' : 'sat'];
+    this.talk.start([
+      { who: 'mum', text: first, mood: 'amused', hold: 0.8 },
+      { who: 'daniel', text: protest, hold: 0.6 },
+      { who: 'mum', text: last, mood: 'warm' },
+    ]);
   }
 
   private send(where: 'door' | 'inside' | 'gone', pose: MumPose): void {
@@ -405,6 +444,11 @@ export class Evening {
   private serve(...lines: Line[]): void {
     this.extra = null;
     this.over = true;
+    // She got one from the landing, then, while he was not looking. That is to say, at any point.
+    if (this.camera !== 'used') {
+      this.camera = 'used';
+      this.cues.push({ type: 'photo', of: exposureOf(this.seen.activity), flash: false });
+    }
     this.talk.start(lines);
     this.cues.push({ type: 'dinner' });
   }

@@ -410,6 +410,83 @@ try {
     }, async (page) => {
       await page.locator('.title-screen').waitFor();
       assert.match(await page.locator('.tonight').innerText(), /Monday/);
+      await page.getByText('Your old week could not be read').waitFor();
+      assert.equal(await page.evaluate(() => localStorage.getItem('j5mm-career-v1-torn')), '{"version":1,"week":');
+    }),
+
+    scenario('nowhere to keep anything, and Tuesday comes anyway', { night: null, skipTitle: 1, seed: 7, t: 290 }, {}, async (page) => {
+      await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get: () => { throw new DOMException('no', 'SecurityError'); } }));
+      await page.reload();
+      await until(page, 'Monday', (g) => g?.rig.onScreen && g.spec.night === 0);
+      await skip(page, 'the report', (g) => g.state === 'report');
+      await page.getByText('This browser will not keep paperwork').waitFor();
+      await page.getByRole('button', { name: 'Go to bed' }).click();
+      await until(page, 'Tuesday', (g) => g?.spec.night === 1);
+    }),
+
+    scenario('two windows, one Monday', { skipTitle: 1, seed: 7, t: 290 }, {}, async (page) => {
+      await until(page, 'Monday', (g) => g?.rig.onScreen);
+      // The other window finishes first.
+      await page.evaluate(() => {
+        const g = window.__game;
+        const mine = structuredClone(g.career);
+        mine.week.reports.push({ total: 77, rows: [30, 20, 20, 7], endingTitle: 'x', seed: 1, milestones: [], choresDone: 1 });
+        mine.week.night = 1;
+        localStorage.setItem('j5mm-career-v1', JSON.stringify(mine));
+      });
+      await skip(page, 'the report', (g) => g.state === 'report');
+      await page.getByText('already been filed, from another window').waitFor();
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('j5mm-career-v1')).week.reports[0].total), 77);
+      await page.getByRole('button', { name: 'Go to bed' }).click();
+      await until(page, 'Tuesday', (g) => g?.spec.night === 1);
+    }),
+
+    scenario('Exhibit A', { skipTitle: 1, seed: 7, t: 97 }, {}, async (page) => {
+      await until(page, 'the game', (g) => g?.rig.onScreen);
+      const before = await read(page, (g) => [g.renderer.domElement.width, g.renderer.domElement.height, g.room.bigLight.intensity]);
+      await read(page, (g) => g.setCaptions(true));
+      await skip(page, 'the flash', (g) => {
+        if (g.talk.options.length) g.talk.answer(2);
+        return g.dazzle > 0;
+      });
+      assert.deepEqual(await read(page, (g) => [g.renderer.domElement.width, g.renderer.domElement.height, g.room.bigLight.intensity]), before, 'the room is put back');
+      assert.match(await read(page, (g) => g.overlay.noise.text), /Click/);
+      await until(page, 'an objection', () => /FLASH/.test(document.querySelector('.live').textContent));
+      await skip(page, 'the report', (g) => {
+        if (g.talk.options.length) g.talk.answer(2);
+        return g.state === 'report';
+      });
+      const print = page.getByRole('button', { name: /Daniel from behind.*The suspect/ });
+      // It is a picture of something.
+      const shades = await print.locator('img').evaluate(async (img) => {
+        await img.decode();
+        const c = document.createElement('canvas').getContext('2d');
+        c.drawImage(img, 0, 0, 40, 34);
+        const { data } = c.getImageData(4, 4, 32, 20);
+        return new Set(Array.from({ length: data.length / 4 }, (_, i) => data[i * 4] >> 4)).size;
+      });
+      assert.ok(shades > 6, `${shades} shades of bedroom`);
+      await print.click();
+      await page.getByRole('button', { name: 'Put it back' }).click();
+      assert.equal(await page.locator('dialog').count(), 0);
+    }),
+
+    scenario('the graphics card goes to make a cup of tea', { skipTitle: 1, seed: 7 }, {}, async (page, problems) => {
+      await until(page, 'the game', (g) => g?.rig.onScreen);
+      await read(page, (g) => { window.__kettle = g.renderer.getContext().getExtension('WEBGL_lose_context'); window.__kettle.loseContext(); });
+      await until(page, 'everything to wait', (g) => g.paused && g.lost);
+      await page.evaluate(() => window.__kettle.restoreContext());
+      await until(page, 'it to come back', (g) => !g.lost);
+      await page.getByRole('button', { name: 'Carry on' }).click();
+      await until(page, 'the evening to carry on', (g, t) => !g.paused && g.evening.t > 1);
+      const lit = await read(page, (g) => {
+        g.paint(0.05);
+        const c = document.createElement('canvas').getContext('2d');
+        c.drawImage(g.canvas, 0, 0, 20, 20);
+        return c.getImageData(0, 0, 20, 20).data.filter((v, i) => i % 4 !== 3 && v > 40).length;
+      });
+      assert.ok(lit > 300, `a room again, not a black rectangle (${lit})`);
+      problems.splice(0, Infinity, ...problems.filter((p) => !/context/i.test(p)));
     }),
 
     scenario('in writing, on the minimap', { skipTitle: 1, seed: 7 }, {}, async (page) => {

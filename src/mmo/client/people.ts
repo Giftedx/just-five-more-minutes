@@ -45,7 +45,7 @@ const CAROL: readonly string[] = [
 ];
 
 /** News travels, mostly in lower case. */
-export type Gossip = 'mum' | 'afk' | 'back' | 'domestics' | 'note';
+export type Gossip = 'mum' | 'afk' | 'back' | 'domestics' | 'note' | 'flash';
 const GOSSIP: Readonly<Record<Gossip, readonly string[]>> = {
   mum: [
     'is that ur mum', 'dans mum is here', 'hi dans mum', 'tell her i said hi', 'say ur doing homework', 'he stopped moving. its his mum', 'every time lol',
@@ -55,6 +55,7 @@ const GOSSIP: Readonly<Record<Gossip, readonly string[]>> = {
   back: ['wb', 'wb dan', 'did u do ur mugs', 'what did she want', 'was it chores', 'he lives'],
   domestics: ['gz', 'whats domestics', 'is domestics members only', 'gz on the housework', 'my mum is 99 domestics', 'how do u train that'],
   note: ['dan is walking into a tree', 'can u not see me', 'why did u stop', 'u ok dan', 'is it lag'],
+  flash: ['did dan just get struck by lightning', 'dan why did u go white', 'was that a photo lol', 'can i get a copy', 'cheese'],
 };
 
 export class Crowd {

@@ -1,10 +1,12 @@
 /** The paperwork. Filled in by Mum, at the kitchen table, in red. */
+import type { Snap } from '../score/fridge';
 import type { ReportHistorySummary } from '../score/history';
 import type { Subject } from '../score/remarks';
 import type { WeekVerdict } from '../score/week';
 import { gradeFor } from '../score/week';
 import { bothyLink } from './bothy';
-import { button, el, weekRow } from './dom';
+import { button, DAYS, el, weekRow } from './dom';
+import { print } from './fridge';
 
 export interface ReportView {
   day: string;
@@ -21,6 +23,9 @@ export interface ReportView {
   history: ReportHistorySummary | null;
   seed: string;
   next: string;
+  exhibit: Snap | null;
+  /** Anything he ought to know about where this is being kept. */
+  filing: string | null;
 }
 
 function sheet(kind: string, titleId: string, ...children: (Node | string)[]): HTMLElement {
@@ -62,11 +67,13 @@ export function showReport(parent: HTMLElement, v: ReportView, onNext: () => voi
   const root = sheet('nightly', heading.id,
     el('header', '', el('div', '', heading, el('p', 'typed', `${v.day}. Re: the five minutes before dinner.`)), grade),
     table,
-    el('h2', '', 'Other incidents'),
-    notes,
-    el('p', 'typed tally', v.tally.join('  /  ')),
+    el('div', 'evidence',
+      el('div', '', el('h2', '', 'Other incidents'), notes, el('p', 'typed tally', v.tally.join('  /  '))),
+      v.exhibit ? el('div', 'exhibit', print(v.exhibit, `Exhibit A, ${v.day}`, v.night + 1), el('p', 'typed', 'Exhibit A')) : '',
+    ),
     el('div', 'verdict', el('span', 'typed', 'Finding'), el('strong', '', v.ending), best),
     v.grades.length ? weekRow(v.grades, null) : '',
+    v.filing ? el('p', 'typed filing', v.filing) : '',
     el('footer', '', button('go', v.next, onNext), bothyLink(), el('span', 'typed seed', `${v.total}/100, form ${v.seed}`)),
   );
   parent.append(root);
@@ -74,16 +81,20 @@ export function showReport(parent: HTMLElement, v: ReportView, onNext: () => voi
   return root;
 }
 
-export function showVerdict(parent: HTMLElement, v: WeekVerdict, endings: { found: number; of: number }, onNewWeek: () => void): HTMLElement {
+export function showVerdict(parent: HTMLElement, v: WeekVerdict, endings: { found: number; of: number }, week: readonly (Snap | null)[], onNewWeek: () => void): HTMLElement {
   const heading = el('h1', '', v.title);
   heading.id = 'verdict-title';
   heading.tabIndex = -1;
   const stamps = el('ul', 'stamps');
   for (const s of v.stamps) stamps.append(el('li', '', s));
+  const last = week[5];
+  const rest = DAYS.map((day, i) => (week[i] ? print(week[i], day, i) : el('span', '')));
   const root = sheet('weekly', heading.id,
     el('p', 'typed', 'End of week. In the matter of Daniel.'),
     heading,
+    last ? el('div', 'last', print(last, 'The last one', 3)) : '',
     el('p', 'biro blurb', v.blurb),
+    week.some(Boolean) ? el('div', 'prints', ...rest) : '',
     weekRow(v.grades, null),
     el('p', 'typed tally', `${v.weekTotal}/500  /  ending ${endings.found} of ${endings.of}`),
     v.stamps.length ? stamps : '',

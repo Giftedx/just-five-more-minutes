@@ -61,6 +61,7 @@ export class Overlay {
   private lastAction: OverlayView['action'] = null;
   private glass: OnGlass | null = null;
   private noteAt: Corner | null = null;
+  private noise: { text: string; until: number } | null = null;
   private now = 0;
 
   constructor(parent: HTMLElement) {
@@ -95,9 +96,14 @@ export class Overlay {
     this.announce(text);
   }
 
+  /** What that was, for anybody who did not hear it. */
+  caption(text: string): void {
+    this.noise = { text: `[${text}]`, until: this.now + 2.6 };
+  }
+
   /** Paperwork is read in silence. */
   hush(): void {
-    this.note = null;
+    this.note = this.noise = null;
     this.drops = [];
   }
 
@@ -174,6 +180,13 @@ export class Overlay {
       lines.forEach((l, i) => drawText(ctx, l, Math.round(x), Math.round(y) - (lines.length - i) * 11, { color: this.note!.color }));
       ctx.globalAlpha = 1;
     } else this.noteAt = null;
+    if (this.noise && this.now < this.noise.until) {
+      const { text } = this.noise;
+      const wide = textWidth(text);
+      ctx.fillStyle = 'rgba(12,9,6,0.78)';
+      ctx.fillRect(Math.round(cx - wide / 2) - 6, 5, wide + 12, 16);
+      drawText(ctx, text, cx, 9, { align: 'center' });
+    }
     this.drawHint(dt, view.dialogue ? null : view.hint, cx, h - 3);
   }
 
@@ -235,6 +248,13 @@ export class Overlay {
       x += p.w + 12;
     }
     ctx.globalAlpha = 1;
+  }
+
+  /** For a moment, nobody can see anything. */
+  dazzle(k: number): void {
+    if (k < 0.01) return;
+    this.ctx.fillStyle = `rgba(244,248,255,${(k * 0.92).toFixed(3)})`;
+    this.ctx.fillRect(0, 0, this.w, this.h);
   }
 
   dispose(): void {

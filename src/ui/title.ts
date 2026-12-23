@@ -7,7 +7,9 @@ export interface TitleView {
   title: string;
   night: number;
   grades: readonly string[];
-  endings: readonly { title: string; collected: boolean }[];
+  endings: { found: number; of: number };
+  /** There was a save here, and nobody could read it. */
+  torn: boolean;
   /** There is something here worth throwing away. */
   hasCareer: boolean;
   volume: number;
@@ -17,10 +19,10 @@ export interface TitleHandlers {
   onBegin: () => void;
   onVolume: (v: number) => void;
   onReset: () => void;
+  onFridge: () => void;
 }
 
 export function showTitle(parent: HTMLElement, view: TitleView, on: TitleHandlers): { root: HTMLElement; leave: () => void } {
-  const found = view.endings.filter((e) => e.collected).length;
   const begin = button('go', 'Sit down', () => on.onBegin());
 
   const volume = el('input', '');
@@ -34,10 +36,8 @@ export function showTitle(parent: HTMLElement, view: TitleView, on: TitleHandler
   const label = el('label', '', 'Volume');
   label.htmlFor = volume.id;
 
-  const endings = el('details', 'endings', el('summary', '', `Endings ${found} of ${view.endings.length}`));
-  const list = el('ul', '');
-  for (const e of view.endings) list.append(el('li', e.collected ? 'is-found' : '', e.collected ? e.title : '? ? ?'));
-  endings.append(list);
+  const { found, of } = view.endings;
+  const endings = button('quiet endings', `The fridge. Endings ${found} of ${of}`, () => on.onFridge());
 
   const footer = el('footer', 'small-print', el('div', 'volume', label, volume), endings);
   if (view.hasCareer) {
@@ -55,6 +55,7 @@ export function showTitle(parent: HTMLElement, view: TitleView, on: TitleHandler
   }
 
   footer.append(bothyLink());
+  if (view.torn) footer.append(el('p', 'torn', 'Your old week could not be read. It has been put to one side, not thrown away.'));
 
   const note = el('section', 'note',
     el('h1', '', 'Just five', el('br', ''), 'more minutes'),
