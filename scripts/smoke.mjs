@@ -487,7 +487,8 @@ try {
       assert.ok(shades > 6, `${shades} shades of bedroom`);
       await print.click();
       await page.getByRole('button', { name: 'Put it back' }).click();
-      assert.equal(await page.locator('dialog').count(), 0);
+      // The browser says that a dialog has shut a moment after it shuts it, and only then is it taken away.
+      await page.locator('dialog').waitFor({ state: 'detached' });
     }),
 
     scenario('Saturday, and you be Mum', { night: null, seed: 7 }, {
