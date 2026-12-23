@@ -1,74 +1,100 @@
-/**
- * Full-loop verification at ?speed=10. The script answers every NPC prompt,
- * completes all three chores through the real raycast+E path, and verifies
- * the scorecard. The script moves the player between items.
- * Requires `vite preview` on 4173 and Playwright Chromium.
- *
- *   node scripts/e2e-full.mjs [--night=N]
- * The NIGHT environment variable is used when --night is not present.
- */
-import { chromium } from 'playwright';
-import { E2E_EXPECTATIONS } from './e2e-expectations.mjs';
-import { playNight } from './e2e-night.mjs';
+/** One whole evening, lived by a fairly good son. */
+import assert from 'node:assert/strict';
+import { launch, open, read, sitDown, tidy, until } from './browser.mjs';
 
-const nightArg = process.argv.slice(2).find((arg) => arg.startsWith('--night='));
-const nightValue = nightArg?.slice('--night='.length) ?? process.env.NIGHT ?? '0';
-const night = Number(nightValue);
-if (nightValue.trim() === '' || !Number.isInteger(night)
-  || night < 0 || night >= E2E_EXPECTATIONS.length) {
-  throw new Error('night must be an integer from 0 to 4');
-}
-const expectation = E2E_EXPECTATIONS[night];
-const url = new URL(process.env.SMOKE_URL ?? 'http://localhost:4173/?speed=10&skipTitle=1');
-url.searchParams.set('night', String(night));
-
-const browser = await chromium.launch();
-const page = await browser.newPage();
-
-// CPU_THROTTLE=8 emulates a slow CI runner (CDP throttling) for local repros.
-const throttleRate = Number(process.env.CPU_THROTTLE ?? '0');
-if (throttleRate > 1) {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttleRate });
-}
+const night = Number(process.argv.find((a) => a.startsWith('--night='))?.slice('--night='.length) ?? 0);
+const browser = await launch();
+const { page, problems } = await open(browser, { speed: 10, skipTitle: 1, seed: 0x00c0ffee, night });
 
 try {
-  const response = await page.goto(url.href);
-  if (!response || response.status() !== 200) throw new Error(`status ${response?.status()}`);
+  await until(page, 'the game', (g) => g?.state === 'playing' && g.rig.onScreen);
+  // Kept from the inside, because lines go by quickly at ten times speed.
+  await read(page, (g) => {
+    const log = { said: [], cues: [], answered: 0 };
+    window.__log = log;
+    const { talk } = g.evening;
+    const onLine = talk.onLine;
+    talk.onLine = (line) => {
+      log.said.push(`${line.who}: ${line.text}`);
+      onLine?.(line);
+    };
+    const update = g.evening.update.bind(g.evening);
+    g.evening.update = (dt, seen) => {
+      const cues = update(dt, seen);
+      log.cues.push(...cues);
+      if (g.evening.ended) window.__facts = g.evening.sessionData(g.client.sim);
+      return cues;
+    };
+  });
 
-  await playNight(page, expectation.answers);
+  const done = new Set();
+  let answers = 0;
+  let flipped = false;
+  // He can carry a mug and argue at the same time.
+  const mouth = (async () => {
+    while (await read(page, (g) => g.state === 'playing')) {
+      const now = await read(page, (g) => ({ asking: g.evening.talk.options.length > 0, inspected: g.evening.mumAt === 'inside' && g.rig.seated }));
+      if (now.asking) {
+        if (now.inspected && !flipped) {
+          flipped = true;
+          await page.keyboard.press('f');
+        }
+        await page.keyboard.press(String((answers++ % 4) + 1));
+      }
+      await page.waitForTimeout(50);
+    }
+  })();
+  while (await read(page, (g) => g.state === 'playing')) {
+    const now = await read(page, (g) => ({
+      inside: g.evening.mumAt === 'inside',
+      due: g.evening.list.filter((c) => c.done < c.total).map((c) => c.chore),
+      t: g.evening.t,
+      seated: g.rig.seated,
+      expecting: g.evening.spec.beats.inspection !== undefined && g.evening.t > 165 && g.evening.t < 235,
+    }));
+    if (now.due.length && now.t < 275 && !(now.expecting && now.seated)) {
+      const chore = now.due.find((c) => !done.has(c));
+      if (chore) {
+        done.add(chore);
+        await tidy(page, chore);
+        await sitDown(page).catch(async (error) => {
+          if (await read(page, (g) => g.state === 'playing')) throw error;
+        });
+      }
+    } else if (flipped && !now.inside && (await read(page, (g) => g.client.homework !== null))) {
+      await page.keyboard.press('f');
+    }
+    await page.waitForTimeout(60);
+  }
+  await mouth;
 
-  await page.waitForSelector('.sc-card', { timeout: 120_000 });
-  const get = (sel) => page.textContent(sel);
-  const rows = await page.$$eval('.sc-row .sc-value', (els) => els.map((e) => e.textContent));
-  const total = await get('.sc-total-row');
-  const ending = await get('.sc-ending');
-  const notes = await page.$$eval('.sc-notes li', (els) => els.map((e) => e.textContent));
+  await until(page, 'dinner', (g) => g.state === 'report', null, 20_000);
+  const log = await page.evaluate(() => window.__log);
+  const facts = await page.evaluate(() => window.__facts);
+  const cues = (type) => log.cues.filter((c) => c.type === type);
+  assert.ok(answers >= 3, `Mum should have asked things: ${answers}`);
+  assert.ok(log.said.length > 12, `an evening of conversation: ${log.said.length} lines`);
+  const sentences = log.said.filter((l) => l.startsWith('mum:') && l.length > 30);
+  assert.deepEqual(sentences.filter((l, i) => sentences.indexOf(l) !== i), [], 'she never repeats herself in one evening');
+  assert.equal(cues('choreDone').length, done.size);
+  assert.ok(done.size >= 2, `chores finished: ${[...done]}`);
+  assert.equal(cues('line').length, night === 2 ? 2 : 0, 'Auntie Linda rings on Wednesdays');
+  if (night === 3) assert.ok(log.cues.some((c) => c.type === 'mum' && c.where === 'inside'), 'Thursday has an inspection in it');
+  assert.ok(facts, 'the evening leaves evidence');
 
-  const actualRows = rows.map((row) => row?.trim() ?? '');
-  if (actualRows[1] !== expectation.assertions.householdRow) {
-    throw new Error(
-      `household: got ${actualRows[1]}, want ${expectation.assertions.householdRow}`,
-    );
-  }
-  const expectRows = expectation.assertions.rows;
-  if (expectRows && (
-    actualRows.length !== expectRows.length
-    || actualRows.some((row, index) => row !== expectRows[index])
-  )) {
-    throw new Error(`rows: got ${JSON.stringify(actualRows)}, want ${JSON.stringify(expectRows)}`);
-  }
-  if (expectation.assertions.total && !total?.includes(expectation.assertions.total)) {
-    throw new Error(`total: ${total}`);
-  }
-  if (expectation.assertions.ending && !ending?.includes(expectation.assertions.ending)) {
-    throw new Error(`ending: ${ending}`);
-  }
-  for (const note of expectation.assertions.notes ?? []) {
-    if (!notes.some((actual) => actual?.includes(note))) throw new Error(`notes: ${notes}`);
-  }
-
-  console.log(`E2E PASS — rows [${rows.join(' | ')}], ${total?.trim()}, ending "${ending?.trim()}"`);
+  const report = page.locator('.report');
+  await report.waitFor();
+  await report.getByRole('link', { name: 'Back to the bothy' }).waitFor();
+  assert.equal(await report.locator('tbody tr').count(), 4);
+  assert.match(await report.locator('.grade').innerText(), /^[A-F]/);
+  assert.match(await report.locator('.seed').innerText(), /\d+\/100, form 00C0FFEE/);
+  assert.equal(await page.evaluate(() => localStorage.getItem('j5mm-career-v1')), null, 'a rehearsal leaves no record');
+  assert.deepEqual(problems, []);
+  console.log(`E2E PASS night ${night}: ${done.size} chores, ${answers} answers, ${log.said.length} lines, grade ${await report.locator('.grade').innerText()}`);
+} catch (error) {
+  if (problems.length) console.error(problems.join('\n'));
+  await page.screenshot({ path: `shots/e2e-night-${night}.png` }).catch(() => undefined);
+  throw error;
 } finally {
   await browser.close();
 }

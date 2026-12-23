@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAP_H, MAP_ROWS, MAP_W, SPAWN_TILE, TREE_TILES, GOBLIN_SPAWNS } from './map';
+import { MAP_H, MAP_ROWS, MAP_W, ROCK_TILES, SPAWN_TILE, TREE_TILES, GOBLIN_SPAWNS } from './map';
 import { bfsPath } from './path';
 import {
   COIN_OBJECTIVE,
@@ -36,8 +36,9 @@ describe('map integrity', () => {
     for (const row of MAP_ROWS) expect(row).toHaveLength(MAP_W);
   });
 
-  it('has exactly 4 choppable trees and 3 goblin spawns on the west side', () => {
-    expect(TREE_TILES).toHaveLength(4);
+  it('has nine choppable trees, a quarry, and 3 goblin spawns', () => {
+    expect(TREE_TILES).toHaveLength(9);
+    expect(ROCK_TILES).toHaveLength(7);
     expect(GOBLIN_SPAWNS).toHaveLength(3);
   });
 });
@@ -162,6 +163,19 @@ describe('combat', () => {
     expect(dead.alive).toBe(true);
     expect(dead.hp).toBe(3);
     expect(dead.pos).toEqual(dead.home);
+  });
+
+  it('one that has been let out can be seen to, once', () => {
+    const sim = new MudwickSim(7);
+    const { x, y } = sim.player.pos;
+    const stray = sim.letOut({ x: x + 1, y });
+    const pen = sim.goblins.length;
+    const fight = sim.optionsAt(stray.pos.x, stray.pos.y).find((o) => o.label.startsWith('Attack'))!;
+    sim.invoke(fight);
+    stepUntil(sim, () => !stray.alive);
+    for (let i = 0; i < GOBLIN_RESPAWN_TICKS * 3; i++) sim.step();
+    expect(stray.alive).toBe(false);
+    expect(sim.goblins).toHaveLength(pen);
   });
 });
 

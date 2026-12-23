@@ -7,10 +7,13 @@
  */
 import { MAX_COINS, SKILL_NAMES } from '../mmo/sim/osrs';
 import { DEFAULT_AWAY_PLAN } from '../mmo/sim/sim';
-import type { AwayPlan, SkillName } from '../mmo/sim/types';
+import { isGearId } from '../mmo/sim/gear';
+import type { AwayPlan, GearId, SkillName } from '../mmo/sim/types';
 import type { ReportHistoryStorage } from './history';
 
-const CAREER_KEY = 'j5mm-career-v1';
+export const CAREER_KEY = 'j5mm-career-v1';
+/** What was there, when what was there made no sense. */
+export const TORN_KEY = 'j5mm-career-v1-torn';
 
 export type { AwayPlan } from '../mmo/sim/types';
 export { DEFAULT_AWAY_PLAN } from '../mmo/sim/sim';
@@ -20,6 +23,7 @@ export interface CareerCharacter {
   xp: Record<SkillName, number>;
   bridgePass: boolean;
   awayPlan: AwayPlan;
+  gear: GearId[];
 }
 
 export interface NightReportSummary {
@@ -33,12 +37,16 @@ export interface NightReportSummary {
   choresDone: number;
 }
 
+export type Excuses = [number, number, number, number];
+
 export interface CareerWeek {
   night: 0 | 1 | 2 | 3 | 4;
   suspicionCarry: number;
   lieDebt: number;
   /** "Historical preservation" only lands once a week. She remembers. */
   archivistUsed: boolean;
+  /** How often each of the four excuses has been used this week. */
+  excuses: Excuses;
   reports: NightReportSummary[];
 }
 
@@ -61,8 +69,8 @@ export function freshCareer(): Career {
   for (const skill of SKILL_NAMES) xp[skill] = 0;
   return {
     version: 1,
-    character: { coins: 0, xp, bridgePass: false, awayPlan: { ...DEFAULT_AWAY_PLAN } },
-    week: { night: 0, suspicionCarry: 0, lieDebt: 0, archivistUsed: false, reports: [] },
+    character: { coins: 0, xp, bridgePass: false, awayPlan: { ...DEFAULT_AWAY_PLAN }, gear: [] },
+    week: { night: 0, suspicionCarry: 0, lieDebt: 0, archivistUsed: false, excuses: [0, 0, 0, 0], reports: [] },
     tutorials: { awayPlanSeen: false },
     gallery: [],
     weeksCompleted: [],
@@ -121,13 +129,16 @@ function parseCharacter(raw: unknown): CareerCharacter | undefined {
   const rawXp = c.xp as Record<string, unknown>;
   const xp = {} as Record<SkillName, number>;
   for (const skill of SKILL_NAMES) {
-    const value = rawXp[skill];
+    // Mining opened in a later update. Everyone starts again at one.
+    const value = rawXp[skill] ?? (skill === 'mining' ? 0 : undefined);
     if (!isCount(value)) return undefined;
     xp[skill] = value;
   }
   const awayPlan = parseAwayPlan(c.awayPlan);
   if (!awayPlan) return undefined;
-  return { coins: c.coins, xp, bridgePass: c.bridgePass, awayPlan };
+  const gear = c.gear === undefined ? [] : c.gear;
+  if (!Array.isArray(gear) || !gear.every(isGearId)) return undefined;
+  return { coins: c.coins, xp, bridgePass: c.bridgePass, awayPlan, gear: [...new Set(gear)] };
 }
 
 function parseReport(raw: unknown): NightReportSummary | undefined {
@@ -171,6 +182,8 @@ function parseWeek(raw: unknown): CareerWeek | undefined {
   if (!isCount(w.suspicionCarry) || w.suspicionCarry > 10) return undefined;
   if (!isCount(w.lieDebt)) return undefined;
   if (!isBoolean(w.archivistUsed)) return undefined;
+  const excuses = w.excuses === undefined ? [0, 0, 0, 0] : w.excuses;
+  if (!Array.isArray(excuses) || excuses.length !== 4 || !excuses.every(isCount)) return undefined;
   if (!Array.isArray(w.reports)) return undefined;
   // reports.length === night while the week runs; Friday-complete (verdict
   // pending) holds night=4 with all five reports.
@@ -188,6 +201,7 @@ function parseWeek(raw: unknown): CareerWeek | undefined {
     suspicionCarry: w.suspicionCarry,
     lieDebt: w.lieDebt,
     archivistUsed: w.archivistUsed,
+    excuses: [...excuses] as Excuses,
     reports,
   };
 }
@@ -234,7 +248,32 @@ export function loadCareer(storage: ReportHistoryStorage): Career {
   } catch {
     return freshCareer();
   }
-  return parseCareer(raw) ?? freshCareer();
+  const career = parseCareer(raw);
+  if (career) return career;
+  // Something is written there that nobody can read. The next save goes on
+  // top of it, so put it to one side: it is somebody's sword.
+  if (raw !== null) {
+    try {
+      storage.setItem(TORN_KEY, raw);
+    } catch {
+      // Then it stays where it is until the end of the evening.
+    }
+  }
+  return freshCareer();
+}
+
+/** There is a file here in handwriting nobody recognises. */
+export function hasTornCareer(storage: ReportHistoryStorage): boolean {
+  try {
+    return storage.getItem(TORN_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether somebody has filed another evening since this one was opened. */
+export function movedOn(opened: Career, now: Career): boolean {
+  return opened.week.reports.length !== now.week.reports.length || opened.weeksCompleted.length !== now.weeksCompleted.length;
 }
 
 export function saveCareer(storage: ReportHistoryStorage, career: Career): boolean {
@@ -257,6 +296,7 @@ export function recordNight(
   suspicionEnd: number,
   lieDebtDelta: number,
   archivistUsed = false,
+  excuses: Readonly<Excuses> = [0, 0, 0, 0],
 ): Career {
   if (weekComplete(career)) return career;
   const nextNight = Math.min(4, career.week.night + 1) as CareerWeek['night'];
@@ -269,6 +309,7 @@ export function recordNight(
       suspicionCarry: fridayComplete ? suspicion : Math.round(suspicion / 2),
       lieDebt: career.week.lieDebt + lieDebtDelta,
       archivistUsed: career.week.archivistUsed || archivistUsed,
+      excuses: career.week.excuses.map((n, i) => n + excuses[i]!) as Excuses,
       reports: [...career.week.reports, report],
     },
   };
@@ -283,10 +324,15 @@ export function weekComplete(career: Career): boolean {
 export function completeWeek(career: Career, endingId: string, total: number): Career {
   return {
     ...career,
-    week: { night: 0, suspicionCarry: 0, lieDebt: 0, archivistUsed: false, reports: [] },
+    week: { night: 0, suspicionCarry: 0, lieDebt: 0, archivistUsed: false, excuses: [0, 0, 0, 0], reports: [] },
     gallery: career.gallery.includes(endingId)
       ? career.gallery.slice()
       : [...career.gallery, endingId],
     weeksCompleted: [...career.weeksCompleted, { endingId, total }],
   };
+}
+
+/** Which excuse (1-4) he leaned on hardest. She will be borrowing it. */
+export function favouriteExcuse(excuses: Readonly<Excuses>): number {
+  return excuses.indexOf(Math.max(...excuses)) + 1;
 }

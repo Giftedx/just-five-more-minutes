@@ -3,48 +3,32 @@ import { readdir, readFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-const assetsDir = fileURLToPath(new URL('../dist/assets/', import.meta.url));
+const dist = fileURLToPath(new URL('../dist/', import.meta.url));
+const page = await readFile(`${dist}index.html`, 'utf8');
+const files = (await readdir(`${dist}assets`, { recursive: true })).sort();
+const first = (name) => page.includes(`assets/${name}`);
+
 const budgets = {
-  JavaScript: { extension: '.js', gzip: 200 * 1024 },
-  CSS: { extension: '.css', gzip: 10_112 },
+  // What everybody waits for before Monday: 240 for the house, 8 for anybody holding it, 4 for the camera, 8 for the week.
+  'JavaScript before Monday': { of: (f) => f.endsWith('.js') && first(f), gzip: 260 * 1024 },
+  // And the weekend, which is fetched by the few who have earned one.
+  'JavaScript altogether': { of: (f) => f.endsWith('.js'), gzip: 282 * 1024 },
+  CSS: { of: (f) => f.endsWith('.css'), gzip: 4.5 * 1024 },
 };
 
-async function filesBelow(directory) {
-  const entries = await readdir(directory, { withFileTypes: true });
-  const files = [];
-  for (const entry of entries) {
-    const path = `${directory}/${entry.name}`;
-    if (entry.isDirectory()) files.push(...await filesBelow(path));
-    else if (entry.isFile()) files.push(path);
-  }
-  return files.sort();
-}
-
-const files = await filesBelow(assetsDir);
-let failed = false;
-
-for (const [label, budget] of Object.entries(budgets)) {
-  const matching = files.filter((file) => file.endsWith(budget.extension));
-  if (matching.length === 0) {
-    throw new Error(`dist/assets contains no ${budget.extension} artifacts`);
-  }
-
-  let rawTotal = 0;
-  let gzipTotal = 0;
+for (const [label, { of, gzip }] of Object.entries(budgets)) {
+  const matching = files.filter(of);
+  if (matching.length === 0) throw new Error(`dist/assets has nothing in it for: ${label}`);
+  let raw = 0;
+  let total = 0;
   for (const file of matching) {
-    const contents = await readFile(file);
-    rawTotal += contents.byteLength;
-    gzipTotal += gzipSync(contents, { level: 9, mtime: 0 }).byteLength;
+    const contents = await readFile(`${dist}assets/${file}`);
+    raw += contents.byteLength;
+    total += gzipSync(contents, { level: 9, mtime: 0 }).byteLength;
   }
-
-  console.log(
-    `${label}: ${rawTotal} raw bytes, ${gzipTotal} gzip bytes `
-      + `(${matching.length} file${matching.length === 1 ? '' : 's'}, budget ${budget.gzip})`,
-  );
-  if (gzipTotal > budget.gzip) {
-    failed = true;
-    console.error(`${label} gzip budget exceeded by ${gzipTotal - budget.gzip} bytes`);
+  console.log(`${label}: ${raw} raw bytes, ${total} gzip bytes (${matching.length} file${matching.length === 1 ? '' : 's'}, budget ${gzip})`);
+  if (total > gzip) {
+    process.exitCode = 1;
+    console.error(`${label} gzip budget exceeded by ${total - gzip} bytes`);
   }
 }
-
-if (failed) process.exitCode = 1;

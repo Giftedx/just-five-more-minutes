@@ -2,11 +2,20 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=overlays-content" />
     <meta
       name="description"
       content="A five-minute comedy game about saving Mudwick, tidying your room, and disappointing Mum."
     />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Just Five More Minutes" />
+    <meta property="og:description" content="It is 2004. There is a goblin. Mum wants the mugs down. You have five minutes, and so does she." />
+    <meta property="og:url" content="https://ha.ggis.xyz/just-five-more-minutes/" />
+    <meta property="og:image" content="https://ha.ggis.xyz/just-five-more-minutes/preview.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A handwritten note reading Just five more minutes, over a boy's bedroom at sunset. The computer is on." />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#100d0a" />
     <link
       rel="icon"
@@ -17,6 +26,7 @@
   </head>
   <body>
     <div id="app"></div>
+    <p id="boot" style="position: fixed; inset: 0; margin: auto; height: 1.4em; text-align: center; color: #8a7d68; font: italic 20px/1.4 Georgia, serif">Coming!</p>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

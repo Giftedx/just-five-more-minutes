@@ -43,7 +43,7 @@ function stepUntil(
 function makeCharacter(patch: Partial<SimCharacter> = {}): SimCharacter {
   return {
     coins: 0,
-    xp: { woodcutting: 0, attack: 0, foraging: 0, fishing: 0 },
+    xp: { woodcutting: 0, attack: 0, foraging: 0, fishing: 0, mining: 0 },
     bridgePass: false,
     ...patch,
   };
@@ -55,9 +55,9 @@ function drainTypes(sim: MudwickSim): string[] {
 }
 
 describe('zone 2 map', () => {
-  it('adds 3 oaks and 2 hobgoblin spawns across the river', () => {
-    expect(OAK_TILES).toHaveLength(3);
-    expect(HOBGOBLIN_SPAWNS).toHaveLength(2);
+  it('adds oaks and hobgoblins only across the river', () => {
+    expect(OAK_TILES).toHaveLength(5);
+    expect(HOBGOBLIN_SPAWNS).toHaveLength(4);
     for (const p of [...OAK_TILES, ...HOBGOBLIN_SPAWNS]) {
       expect(p.x).toBeGreaterThan(BRIDGE_TILE.x);
     }
@@ -128,7 +128,7 @@ describe('oaks', () => {
       seed: 9,
       character: makeCharacter({
         bridgePass: true,
-        xp: { woodcutting: xpForLevel(5), attack: 0, foraging: 0, fishing: 0 },
+        xp: { woodcutting: xpForLevel(5), attack: 0, foraging: 0, fishing: 0, mining: 0 },
       }),
     });
     const oak = sim.trees.find((t) => t.kind === 'oak');
@@ -160,7 +160,7 @@ describe('hobgoblins', () => {
       seed: 11,
       character: makeCharacter({
         bridgePass: true,
-        xp: { woodcutting: 0, attack: xpForLevel(10), foraging: 0, fishing: 0 },
+        xp: { woodcutting: 0, attack: xpForLevel(10), foraging: 0, fishing: 0, mining: 0 },
       }),
     });
     const hob = sim.goblins.find((g) => g.tier === 'hobgoblin');
@@ -237,6 +237,31 @@ describe('fishing and cooking', () => {
     expect(sim.eatFromInventory('shrimpCooked')).toBe(true);
     expect(sim.player.hp).toBe(8);
     expect(sim.invCount('shrimpCooked')).toBe(0);
+  });
+});
+
+describe('what the menu says about people', () => {
+  it('gives anybody with a face a colour, and anybody with a club a number', () => {
+    const sim = new MudwickSim(7);
+    const gob = sim.goblins.find((g) => g.tier === 'goblin')!;
+    expect(sim.optionsAt(gob.pos.x, gob.pos.y)[0]).toMatchObject({ label: 'Attack Goblin', npc: true, level: 2 });
+    const wyn = sim.optionsAt(TRADER_TILE.x, TRADER_TILE.y);
+    expect(wyn.map((o) => o.label)).toContain('Talk-to Trader Wyn');
+    expect(wyn[0]).toMatchObject({ npc: true });
+    expect(wyn[0]!.level).toBeUndefined();
+    expect(sim.optionsAt(OAK_TILES[0]!.x, OAK_TILES[0]!.y)[0]!.npc).toBeUndefined();
+  });
+});
+
+describe('dropping things', () => {
+  it('gets rid of the lot, which for burnt shrimp is the only way', () => {
+    const sim = new MudwickSim(7);
+    sim.player.inventory = ['shrimpBurnt', 'bread', 'shrimpBurnt'];
+    sim.drop('shrimpBurnt');
+    expect(sim.player.inventory).toEqual(['bread']);
+    expect(sim.drainEvents()).toContainEqual({ type: 'dropped', item: 'shrimpBurnt', count: 2 });
+    sim.drop('shrimpBurnt');
+    expect(sim.drainEvents()).toEqual([]);
   });
 });
 
@@ -428,7 +453,7 @@ describe('career character injection', () => {
       character: makeCharacter({
         coins: 500,
         bridgePass: true,
-        xp: { woodcutting: xpForLevel(7), attack: xpForLevel(3), foraging: 0, fishing: 0 },
+        xp: { woodcutting: xpForLevel(7), attack: xpForLevel(3), foraging: 0, fishing: 0, mining: 0 },
       }),
     });
     expect(sim.player.coins).toBe(500);

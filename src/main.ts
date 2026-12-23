@@ -1,59 +1,104 @@
 import './ui/style.css';
-import { runMmoDev } from './devmmo';
-import { runRoomDev } from './devroom';
-import { runHostDev } from './devhost';
 import { Game, type GameOptions } from './game';
+import type { Day } from './score/fridge';
 import { parseNightOverride, parseSessionSeed } from './session';
-import { installGate, type DeviceBlockReason } from './ui/gate';
+import { explainNoWebGL, installGate, type DeviceBlockReason } from './ui/gate';
 
 const params = new URLSearchParams(location.search);
-const speed = Math.max(0.1, Number(params.get('speed') ?? '1') || 1);
-const startAt = Math.max(0, Number(params.get('t') ?? '0') || 0);
-const skipTitle = params.get('skipTitle') === '1';
 const seed = parseSessionSeed(params.get('seed'));
 const night = parseNightOverride(params.get('night'));
+const options: GameOptions = {
+  speed: Math.max(0.1, Number(params.get('speed') ?? '1') || 1),
+  startAt: Math.max(0, Number(params.get('t') ?? '0') || 0),
+  skipTitle: params.get('skipTitle') === '1',
+  low: params.get('quality') === 'low',
+  ...(seed === undefined ? {} : { seed }),
+  ...(night === undefined ? {} : { night }),
+};
 
 const app = document.getElementById('app');
 if (!app) throw new Error('missing #app');
 
-if (params.get('dev') === 'mmo') {
-  runMmoDev(app, speed);
-} else if (params.get('dev') === 'room') {
-  runRoomDev(app);
-} else if (params.get('dev') === 'host') {
-  runHostDev(app, speed);
-} else {
-  const gameOptions: GameOptions = { speed, startAt, skipTitle };
-  if (seed !== undefined) gameOptions.seed = seed;
-  if (night !== undefined) gameOptions.night = night;
-  const debugWindow = window as unknown as Record<string, unknown>;
-  let game: Game | null = null;
-  let blockReason: DeviceBlockReason | null = null;
+const debug = window as unknown as Record<string, unknown>;
+let game: Game | null = null;
+/** The weekend is fetched when somebody gets that far. Most people are still on Monday. */
+const WEEKEND: Record<Day, () => Promise<Partial<GameOptions>>> = {
+  saturday: async () => {
+    const { Saturday } = await import('./saturday');
+    return { saturday: (home) => new Saturday(home) };
+  },
+  sunday: async () => {
+    const { Sunday } = await import('./sunday');
+    return { sunday: (home) => new Sunday(home) };
+  },
+};
+/** Whose turn it is next. */
+let extra: Partial<GameOptions> = {};
+let blocked: DeviceBlockReason | null = null;
 
-  const startGame = (): void => {
-    if (game || blockReason !== null) return;
-    game = new Game(app, gameOptions, restartGame);
-    debugWindow['__game'] = game;
-    game.start();
-  };
-  const stopGame = (): void => {
-    const current = game;
-    game = null;
-    delete debugWindow['__game'];
-    current?.dispose();
-  };
-  const restartGame = (): void => {
-    stopGame();
-    startGame();
-  };
+const start = (): void => {
+  if (game || blocked !== null) return;
+  try {
+    game = new Game(app, { ...options, ...extra }, (day) => void restart(day));
+  } catch (error) {
+    document.getElementById('boot')?.remove();
+    app.replaceChildren();
+    if (explainNoWebGL(app)) return;
+    throw error;
+  }
+  debug['__game'] = game;
+  game.start();
+  document.getElementById('boot')?.remove();
+};
+const stop = (): void => {
+  const current = game;
+  game = null;
+  delete debug['__game'];
+  current?.dispose();
+};
+/** So that it is already there when somebody presses it. */
+const warm = (): void => {
+  if (document.querySelector('.title-screen .saturday')) for (const day of Object.values(WEEKEND)) void day().catch(() => undefined);
+};
 
-  const disposeGate = installGate(document.body, (reason) => {
-    blockReason = reason;
-    if (reason === null) startGame();
-    else stopGame();
-  });
-  import.meta.hot?.dispose(() => {
-    disposeGate();
-    stopGame();
-  });
+const restart = async (day?: Day): Promise<void> => {
+  const leaving = game;
+  let next: Partial<GameOptions>;
+  try {
+    next = day ? await WEEKEND[day]() : {};
+  } catch {
+    // The line is engaged. Wherever they are is still a perfectly good place to be.
+    const sorry = document.createElement('p');
+    sorry.className = 'engaged';
+    sorry.role = 'alert';
+    sorry.textContent = 'The weekend would not load. Somebody may be on the phone. Refresh the page and have another go.';
+    app.append(sorry);
+    window.setTimeout(() => sorry.remove(), 6000);
+    return;
+  }
+  // Pressed twice, or gone while it was being fetched.
+  if (game !== leaving) return;
+  extra = next;
+  stop();
+  start();
+  warm();
+};
+
+const rehearsing = (['saturday', 'sunday'] as const).find((day) => params.get(day) === '1');
+if (rehearsing) {
+  options.night = 0;
+  extra = await WEEKEND[rehearsing]().catch(() => ({}));
 }
+
+const removeGate = installGate(document.body, (reason) => {
+  blocked = reason;
+  if (reason !== null) document.getElementById('boot')?.remove();
+  app.inert = reason !== null;
+  // An evening already under way waits where it is.
+  if (game) game.shelve(reason !== null);
+  else if (reason === null) start();
+});
+import.meta.hot?.dispose(() => {
+  removeGate();
+  stop();
+});

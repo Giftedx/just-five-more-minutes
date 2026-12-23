@@ -15,12 +15,13 @@ function base(overrides: Partial<SessionData> = {}): SessionData {
   return {
     coins: 0,
     coinsEarned: 0,
+    goal: 100,
     kills: 0,
     logsSold: 0,
     flaxSold: 0,
     bestStreak: 0,
     contractsCompleted: 0,
-    skills: { woodcutting: 0, attack: 0, foraging: 0, fishing: 0 },
+    skills: { woodcutting: 0, attack: 0, foraging: 0, fishing: 0, mining: 0 },
     objectiveHit: false,
     statsBonusHit: false,
     deaths: 0,
@@ -191,7 +192,7 @@ describe('Comedy facts (0-10)', () => {
     expect(comedyFacts(laundryDone)).not.toContain('laundryIgnored');
   });
 
-  it('choresWithoutGlory: all chores done, dinner fund not earned tonight', () => {
+  it('choresWithoutGlory: all chores done, but not enough goblins', () => {
     const allDone = base({
       chores: [
         { id: 'mugs', requestedAt: 90, startedAt: 95, completedAt: 110 },
@@ -202,9 +203,6 @@ describe('Comedy facts (0-10)', () => {
     expect(comedyFacts(allDone)).toContain('choresWithoutGlory');
     expect(comedyFacts({ ...allDone, coinsEarned: 100 })).not.toContain('choresWithoutGlory');
     expect(comedyFacts({ ...allDone, objectiveHit: true })).not.toContain('choresWithoutGlory');
-    expect(COMEDY_NOTES.choresWithoutGlory).toBe(
-      'Did every chore. The 100 gp dinner fund remains mysteriously unfunded.',
-    );
   });
 
   it('remoteDeath: died while away from the PC', () => {
@@ -233,16 +231,17 @@ describe('Comedy facts (0-10)', () => {
       modemScream: true,
       oldestTrick: true,
       shrimpBurnt3: true,
+      rightBack: true,
     });
     const facts = comedyFacts(flags);
     for (const id of [
       'technicallyTrue', 'evidenceBased', 'archivist', 'doubleBereavement',
-      'modemScream', 'oldestTrick', 'shrimpBurnt3',
+      'modemScream', 'oldestTrick', 'shrimpBurnt3', 'rightBack',
     ] as const) {
       expect(facts).toContain(id);
       expect(COMEDY_NOTES[id].length).toBeGreaterThan(0);
     }
-    expect(scoreComedy(flags)).toBe(10); // 7 facts, capped
+    expect(scoreComedy(flags)).toBe(10); // 8 facts, capped
   });
 
   it('comedy score is 2 per fact capped at 10', () => {

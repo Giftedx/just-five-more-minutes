@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for filing. If it's a gameplay bug, note whether you were in **Room Mode** or **PC Mode (Mudwick)**.
+        Thanks for filing. If it's a gameplay bug, note whether you were **in the bedroom** or **playing Mudwick**.
 
   - type: textarea
     id: description

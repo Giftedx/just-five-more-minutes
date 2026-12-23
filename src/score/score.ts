@@ -3,7 +3,6 @@
  * Implements the locked formulas exactly.
  */
 import type { ChoreId, LineId } from '../director/director';
-import { SESSION_COIN_TARGET } from '../mmo/sim/osrs';
 import type { Skills } from '../mmo/sim/types';
 
 export interface PromptOutcome {
@@ -22,8 +21,10 @@ export interface ChoreOutcome {
 
 export interface SessionData {
   coins: number;
-  /** Coins earned tonight (career wealth does not pre-pay the dinner fund). */
+  /** Coins earned tonight (career wealth does not count twice). */
   coinsEarned: number;
+  /** What tonight's must-have costs. */
+  goal: number;
   kills: number;
   logsSold: number;
   flaxSold: number;
@@ -43,7 +44,7 @@ export interface SessionData {
   chores: ChoreOutcome[];
   /** Host fact: some chore was completed during combat or at <=4 HP. */
   choreCompletedInDanger: boolean;
-  /** Host fact: Thursday's knock landed with no homework.doc in sight. */
+  /** Host fact: Mum looked at the screen and the screen looked back. */
   inspectionFailed?: boolean;
   /** Excuse facts, judged by Mum at the moment of answering. */
   technicallyTrue: boolean;
@@ -54,6 +55,10 @@ export interface SessionData {
   modemScream: boolean;
   oldestTrick: boolean;
   shrimpBurnt3: boolean;
+  /** Typed 'brb', and then was. */
+  rightBack?: boolean;
+  /** What he said when it was time, and how that went. Nothing, if he was already up. */
+  dinner?: 'early' | 'coming' | 'granted' | 'refused' | undefined;
 }
 
 export type ComedyFactId =
@@ -70,14 +75,19 @@ export type ComedyFactId =
   | 'doubleBereavement'
   | 'modemScream'
   | 'oldestTrick'
-  | 'shrimpBurnt3';
+  | 'shrimpBurnt3'
+  | 'rightBack'
+  | 'early'
+  | 'coming'
+  | 'granted'
+  | 'refused';
 
 export const COMEDY_NOTES: Readonly<Record<ComedyFactId, string>> = {
-  oneSecSpam: 'Said "One sec!" three or more times. It was never one sec.',
+  oneSecSpam: 'Stalled three or more times. It was never one sec.',
   choreInDanger: 'Completed a chore while something was actively biting them.',
   contractor: 'Completed multiple freelance contracts during a domestic incident.',
   laundryIgnored: 'Hit max stack. The laundry remains at large.',
-  choresWithoutGlory: 'Did every chore. The 100 gp dinner fund remains mysteriously unfunded.',
+  choresWithoutGlory: 'Did every chore. The goblins were left to raise themselves.',
   remoteDeath: 'Died to a goblin while physically in another room.',
   economyAtDinner: 'Responded to the dinner call with a macroeconomic argument.',
   technicallyTrue: 'Claimed to be in combat while actually in combat. Unprecedented honesty.',
@@ -87,6 +97,11 @@ export const COMEDY_NOTES: Readonly<Record<ComedyFactId, string>> = {
   modemScream: 'Survived a mid-combat disconnect. The modem screamed for both of them.',
   oldestTrick: 'Flipped to homework.doc at speed. The oldest trick, executed adequately.',
   shrimpBurnt3: 'Cremated three consecutive shrimp. The campfire has filed a complaint.',
+  rightBack: "Told the internet 'brb', did a chore, and was right back. The internet has asked for proof.",
+  early: 'Came down before he was called. Mum had to have a little sit on the bottom stair.',
+  coming: 'Came down the first time he was called. The table had not been laid. Nobody was ready.',
+  granted: 'Asked for five more minutes. Was given seconds. Spent them on a goblin.',
+  refused: 'Asked for five more minutes. Did not get five more minutes. Will ask again tomorrow.',
 };
 
 export interface ScoreBreakdown {
@@ -115,6 +130,8 @@ export const MILESTONE_POINTS: Readonly<Record<string, number>> = {
   pocketMoney: 6,
   twoDinnersAhead: 6,
   dinnerFund: 10,
+  goalBought: 6,
+  middleManagement: 4,
   contractor: 6,
   levelFive: 6,
   tollPaid: 3,
@@ -151,7 +168,7 @@ export function scoreVibe(data: SessionData): number {
 
 export function comedyFacts(data: SessionData): ComedyFactId[] {
   const facts: ComedyFactId[] = [];
-  const oneSecs = data.prompts.filter((p) => p.result === 'answered' && p.option === 1).length;
+  const oneSecs = data.prompts.filter((p) => p.result === 'answered' && p.option === 1 && p.lineId !== 'inspect').length;
   if (oneSecs >= 3) facts.push('oneSecSpam');
   if (data.choreCompletedInDanger) facts.push('choreInDanger');
   if (data.contractsCompleted >= 2) facts.push('contractor');
@@ -161,7 +178,7 @@ export function comedyFacts(data: SessionData): ComedyFactId[] {
     facts.push('laundryIgnored');
   }
   if (
-    data.coinsEarned < SESSION_COIN_TARGET &&
+    data.coinsEarned < data.goal &&
     !data.objectiveHit &&
     completedChores(data) === data.chores.length &&
     data.chores.length > 0
@@ -180,6 +197,8 @@ export function comedyFacts(data: SessionData): ComedyFactId[] {
   if (data.modemScream) facts.push('modemScream');
   if (data.oldestTrick) facts.push('oldestTrick');
   if (data.shrimpBurnt3) facts.push('shrimpBurnt3');
+  if (data.rightBack) facts.push('rightBack');
+  if (data.dinner) facts.push(data.dinner);
   return facts;
 }
 
@@ -189,15 +208,15 @@ export function scoreComedy(data: SessionData): number {
 
 export function endingTitle(data: SessionData): string {
   const allChores = completedChores(data) === data.chores.length && data.chores.length > 0;
-  const dinnerFund = data.coinsEarned >= SESSION_COIN_TARGET;
+  const metGoal = data.coinsEarned >= data.goal;
   let title: string;
   if (data.objectiveHit && data.statsBonusHit) title = 'Max Stack, Max Cape, No Dinner';
   else if (data.statsBonusHit) title = 'Max Cape (Bedroom Edition)';
   else if (data.objectiveHit && allChores) title = 'Max Stack and Matching Socks';
   else if (data.objectiveHit) title = 'The Economy Actually Needed You';
-  else if (dinnerFund && allChores) title = 'Functional Adult (Suspicious)';
+  else if (metGoal && allChores) title = 'Functional Adult (Suspicious)';
   else if (data.contractsCompleted >= 2) title = "Wyn's Employee of the Minute";
-  else if (dinnerFund) title = 'The Economy Needed You';
+  else if (metGoal) title = 'The Economy Needed You';
   else if (allChores) title = 'Employee of the Month (This House)';
   else if (data.kills >= 4) title = 'Goblin Performance Reviewer';
   else title = 'Goblin Spreadsheet Enjoyer';

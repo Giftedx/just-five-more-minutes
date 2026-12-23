@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BANNER_AT,
   CHORE3_CAP,
   CHORE_BASE_TIMES,
   CHORE_GRACE,
   Director,
-  NPC_LINES,
+  INTRO_AT,
   PROMPT_DURATION,
   PROMPT_LEAD_IN,
-  RESPONSE_OPTIONS,
   SESSION_LENGTH,
   WARN_AT,
   type DirectorEvent,
@@ -51,15 +49,12 @@ describe('director timeline', () => {
       'warn',
     ]);
     const at = (lineId: string) => lines.find((l) => l.ev.type === 'npcLine' && l.ev.lineId === lineId)?.t ?? -1;
-    expect(at('intro')).toBeLessThanOrEqual(1);
+    expect(near(at('intro'), INTRO_AT)).toBe(true);
     expect(near(at('mugs'), CHORE_BASE_TIMES.mugs)).toBe(true);
     expect(near(at('wrappers'), CHORE_BASE_TIMES.wrappers)).toBe(true);
     expect(near(at('laundry'), CHORE_BASE_TIMES.laundry)).toBe(true);
     expect(near(at('warn'), WARN_AT)).toBe(true);
 
-    const banner = eventsOf(log, 'objectiveBanner')[0];
-    expect(banner).toBeDefined();
-    expect(near(banner?.t ?? -1, BANNER_AT)).toBe(true);
 
     const end = eventsOf(log, 'sessionEnd')[0];
     expect(end?.t).toBeGreaterThanOrEqual(SESSION_LENGTH);
@@ -197,13 +192,13 @@ describe('director timeline', () => {
       expect(closed.ev.result).toBe('ignored');
       expect(closed.ev.option).toBeNull();
     }
-    expect(closed?.t).toBeGreaterThanOrEqual(PROMPT_DURATION);
-    expect(closed?.t).toBeLessThan(PROMPT_DURATION + 1);
+    expect(closed?.t).toBeGreaterThanOrEqual(INTRO_AT + PROMPT_DURATION);
+    expect(closed?.t).toBeLessThan(INTRO_AT + PROMPT_DURATION + 1);
   });
 
   it('responding marks the prompt answered with the chosen option', () => {
     const d = new Director();
-    d.update(0.5);
+    d.update(INTRO_AT);
     expect(d.activePrompt?.lineId).toBe('intro');
     const ev = d.respond(3);
     expect(ev?.type).toBe('promptClosed');
@@ -216,12 +211,12 @@ describe('director timeline', () => {
     expect(d.respond(1)).toBeNull();
   });
 
-  it('never repeats a bark line within a session', () => {
+  it('never repeats a line within a session', () => {
     const d = new Director();
     run(d, SESSION_LENGTH + 1);
-    const seen = new Set(d.barkLines);
-    expect(seen.size).toBe(d.barkLines.length);
-    expect(d.barkLines.length).toBe(5);
+    const seen = new Set(d.spokenLines);
+    expect(seen.size).toBe(d.spokenLines.length);
+    expect(d.spokenLines.length).toBe(5);
   });
 
   it('chore started/completed bookkeeping records session times', () => {
@@ -336,11 +331,5 @@ describe('director timeline', () => {
     expect(d.prompts.filter((p) => p.result === 'open')).toHaveLength(0);
     // Every prompt record is accounted for by exactly one promptClosed event.
     expect(eventsOf(log, 'promptClosed')).toHaveLength(d.prompts.length);
-  });
-
-  it('exposes the four canonical response options', () => {
-    expect(RESPONSE_OPTIONS).toHaveLength(4);
-    expect(RESPONSE_OPTIONS[0]).toBe('One sec!');
-    expect(NPC_LINES.warn).toContain('goblin spreadsheet');
   });
 });

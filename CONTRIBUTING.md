@@ -27,7 +27,9 @@ Run `npm run verify` before opening a PR. CI installs Chromium and runs the same
 
 ## Code style
 
-Match what's already there: TypeScript, minimal abstractions, no comments unless the logic is genuinely non-obvious. The game generates its own art and audio. Apart from the two existing RuneScape font files in `public/fonts/`, do not add external asset dependencies.
+Match what's already there: TypeScript, minimal abstractions, no comments unless the logic is genuinely non-obvious. The game generates its own art and audio. Apart from the handwriting font in `public/fonts/`, do not add external assets.
+
+Two rules about tone. Mum is always reasonable, and she is usually the funniest person in the scene. Mudwick is a 2D game from 2004 and stays one.
 
 ## Pull requests
 

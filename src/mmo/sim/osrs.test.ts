@@ -5,7 +5,6 @@ import {
   levelOf,
   MAX_COINS,
   MAX_LEVEL,
-  objectiveProgressLabel,
   SESSION_COIN_TARGET,
   XP_FOR_LEVEL_99,
   xpForLevel,
@@ -23,12 +22,6 @@ describe('OSRS progression', () => {
     expect(SESSION_COIN_TARGET).toBe(100);
     expect(COIN_OBJECTIVE).toBe(MAX_COINS);
     expect(COIN_OBJECTIVE).toBe(2_147_483_647);
-    expect(objectiveProgressLabel(50, false)).toBe('50 / 100 gp');
-    const postTarget = objectiveProgressLabel(SESSION_COIN_TARGET, false);
-    expect(postTarget).toContain('Dinner fund secured');
-    expect(postTarget).toContain('100 / 2.1B gp');
-    expect(postTarget).toContain('max stack');
-    expect(objectiveProgressLabel(MAX_COINS, true)).toBe('Max stack reached — 2.1B gp');
   });
 
   it('detects 99 in all trainable stats', () => {
@@ -37,6 +30,7 @@ describe('OSRS progression', () => {
       attack: XP_FOR_LEVEL_99,
       foraging: XP_FOR_LEVEL_99,
       fishing: XP_FOR_LEVEL_99,
+      mining: XP_FOR_LEVEL_99,
     };
     expect(allSkillsAt99(skills)).toBe(true);
     expect(allSkillsAt99({ ...skills, foraging: XP_FOR_LEVEL_99 - 1 })).toBe(false);

@@ -1,119 +1,97 @@
-/** Play Monday through Friday in one career and verify the stored week verdict. */
+/** Monday to Friday, and what the house does at ten to ten. */
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
-import { E2E_EXPECTATIONS } from './e2e-expectations.mjs';
-import { playNight } from './e2e-night.mjs';
+import { launch, open, read, until } from './browser.mjs';
 
-const CAREER_KEY = 'j5mm-career-v1';
-const NIGHT_CARDS = [
-  'MONDAY — Casserole',
-  'TUESDAY — Bins Night',
-  'WEDNESDAY — Auntie Carol',
-  'THURSDAY — Inspection',
-  'FRIDAY — The Hendersons',
-];
-const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI'];
-
-const gradeFor = (total) => {
-  if (total >= 85) return 'A';
-  if (total >= 70) return 'B';
-  if (total >= 55) return 'C';
-  if (total >= 40) return 'D';
-  return 'F';
-};
-
-const url = new URL(process.env.SMOKE_URL ?? 'http://localhost:4173/?speed=10&skipTitle=1');
-url.searchParams.delete('night');
-
-const browser = await chromium.launch();
-const context = await browser.newContext();
-const page = await context.newPage();
+const DAYS = [/Monday/, /Tuesday/, /Wednesday: Auntie Linda/, /Thursday/, /Friday/];
+const browser = await launch();
+const params = { speed: 30, skipTitle: 1, seed: 0x00c0ffee, night: null };
+let { page, context, problems } = await open(browser, params);
+const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('j5mm-career-v1')));
 
 try {
-  const response = await page.goto(url.href);
-  assert.equal(response?.status(), 200, `expected 200 from ${url.href}`);
-
-  for (let night = 0; night < E2E_EXPECTATIONS.length; night++) {
-    await page.waitForFunction(
-      (expectedNight) => window.__game?.['night']?.night === expectedNight,
-      night,
-    );
-    await playNight(page, E2E_EXPECTATIONS[night].answers);
-
-    const scorecard = page.locator('.scorecard:not(.sc-week)');
-    await scorecard.locator('.sc-card').waitFor({ state: 'visible', timeout: 120_000 });
-    const subtitle = (await scorecard.locator('.sc-subtitle').textContent())?.trim() ?? '';
-    assert.ok(
-      subtitle.endsWith(NIGHT_CARDS[night]),
-      `night ${night} scorecard was out of order: ${JSON.stringify(subtitle)}`,
-    );
-
-    const endState = await page.evaluate((careerKey) => {
-      const rawCareer = localStorage.getItem(careerKey);
-      if (!rawCareer) throw new Error('career was not saved');
-      const game = window.__game;
-      const sim = game['host'].mmo.sim;
-      return {
-        career: JSON.parse(rawCareer),
-        coins: sim.player.coins,
-        xp: { ...sim.player.skills },
-      };
-    }, CAREER_KEY);
-    assert.equal(endState.career.week.reports.length, night + 1);
-    assert.equal(endState.career.week.night, Math.min(night + 1, 4));
-    assert.equal(endState.career.character.coins, endState.coins);
-    assert.deepEqual(endState.career.character.xp, endState.xp);
-
-    const action = scorecard.locator('.sc-restart');
-    const actionLabel = (await action.textContent())?.trim() ?? '';
-    if (night === 4) {
-      assert.equal(actionLabel, 'See the week verdict');
-      await action.click();
-      break;
+  for (let night = 0; night < 5; night++) {
+    if (night >= 2) {
+      // From Wednesday on, through the front door like everybody else.
+      await page.locator('.title-screen').waitFor();
+      assert.match(await page.locator('.tonight').innerText(), DAYS[night]);
+      await page.getByRole('button', { name: 'Sit down' }).click();
     }
-
-    assert.equal(actionLabel, 'File another report (restart)');
-    await action.click();
-    await page.waitForFunction(
-      (nextNight) => window.__game?.['night']?.night === nextNight,
-      night + 1,
-    );
-
-    const carried = await page.evaluate(() => {
-      const game = window.__game;
-      const sim = game['host'].mmo.sim;
-      return {
-        coins: sim.player.coins,
-        xp: { ...sim.player.skills },
-        suspicion: game['mum'].suspicion,
-      };
-    });
-    assert.equal(carried.coins, endState.career.character.coins);
-    assert.deepEqual(carried.xp, endState.career.character.xp);
-    assert.equal(carried.suspicion, endState.career.week.suspicionCarry);
+    await until(page, `night ${night}`, (g, n) => g?.state === 'playing' && g.spec.night === n, night);
+    // Everything he says this week is the same thing.
+    while (await read(page, (g) => g.state === 'playing')) {
+      if (await read(page, (g) => g.evening.talk.options.length > 0)) await page.keyboard.press('3');
+      await page.waitForTimeout(40);
+    }
+    await page.locator('.report').waitFor({ timeout: 20_000 });
+    const career = await saved();
+    assert.equal(career.week.reports.length, night + 1);
+    const shelf = await page.evaluate(() => JSON.parse(localStorage.getItem('j5mm-fridge-v1')));
+    assert.equal(shelf.week.filter(Boolean).length, night + 1, 'a photograph a night');
+    await page.locator('.exhibit img').waitFor();
+    assert.equal(await page.locator('.report .week-day b').nth(night).innerText().then((t) => t.length > 0), true);
+    if (night === 1) {
+      // Close the browser on Tuesday. Wednesday should not mind.
+      await page.close();
+      const again = await open(browser, { ...params, skipTitle: null }, { context });
+      ({ page, problems } = again);
+    } else {
+      await page.locator('.report .go').click();
+    }
   }
 
-  const verdict = page.locator('.scorecard.sc-week');
-  await verdict.locator('.sc-card').waitFor({ state: 'visible' });
-  const result = await page.evaluate((careerKey) => {
-    const rawCareer = localStorage.getItem(careerKey);
-    if (!rawCareer) throw new Error('completed career was not saved');
-    return {
-      career: JSON.parse(rawCareer),
-      grades: [...document.querySelectorAll('.sc-week-day')].map((chip) => ({
-        day: chip.querySelector('span')?.textContent?.trim() ?? '',
-        grade: chip.querySelector('strong')?.textContent?.trim() ?? '',
-      })),
-    };
-  }, CAREER_KEY);
-  const totals = result.career.week.reports.map((report) => report.total);
-  assert.equal(totals.length, 5);
-  assert.deepEqual(result.grades, totals.map((total, index) => ({
-    day: DAYS[index],
-    grade: gradeFor(total),
-  })));
+  // Friday, 21:52.
+  await until(page, 'a light under the door', (g) => g.state === 'epilogue');
+  // Closing the browser on her does not make her go to bed.
+  await until(page, 'her first click', (g) => g.talk.current !== null);
+  await page.reload();
+  await until(page, 'the light to still be on', (g) => g?.state === 'epilogue');
+  const said = [];
+  let beside = false;
+  while (await read(page, (g) => g.state === 'epilogue')) {
+    const now = await read(page, (g) => ({ line: g.talk.current?.text ?? null, asking: g.talk.options.length > 0 }));
+    if (now.line && said.at(-1) !== now.line) said.push(now.line);
+    beside ||= await read(page, (g) => g.beside);
+    if (now.asking) await page.keyboard.press('1');
+    await page.waitForTimeout(80);
+  }
+  assert.ok(beside, 'he budges up');
+  assert.ok(said.includes('…Just five more minutes.'), `she says it: ${JSON.stringify(said)}`);
+  assert.ok(said.some((l) => l.includes('economy')), `and gives him his own excuse back: ${JSON.stringify(said)}`);
 
-  console.log(`WEEK E2E PASS — totals [${totals.join(', ')}], grades [${result.grades.map(({ grade }) => grade).join(', ')}]`);
+  await page.locator('.report.weekly').waitFor();
+  const title = await page.locator('#verdict-title').innerText();
+  assert.ok(title.length > 3);
+  assert.equal(await page.locator('.report .print').count(), 6, 'five of him, and one of them');
+
+  // Unread mail stays unread.
+  await page.reload();
+  await page.locator('.report.weekly').waitFor();
+  await page.locator('.report.weekly').getByRole('link', { name: 'Back to the bothy' }).waitFor();
+  assert.equal(await page.locator('#verdict-title').innerText(), title, 'the verdict does not change its mind overnight');
+  await page.getByRole('button', { name: 'Another week' }).click();
+  await page.locator('.title-screen').waitFor();
+  const career = await saved();
+  assert.equal(career.week.reports.length, 0);
+  assert.equal(career.gallery.length, 1);
+  assert.equal(career.weeksCompleted.length, 1);
+  // One ending, one photograph, on the fridge.
+  const fridge = page.locator('.endings');
+  assert.match(await fridge.innerText(), /endings 1 of/);
+  await fridge.click();
+  await page.locator('.fridge').getByRole('button', { name: /squashed into one photograph/ }).click();
+  const copy = page.getByRole('link', { name: 'Get a copy done' });
+  assert.match(await copy.getAttribute('href'), /^data:image\/jpeg;base64,/);
+  assert.match(await copy.getAttribute('download'), /^five-more-minutes-[a-z0-9-]+\.jpg$/);
+  await page.keyboard.press('Escape');
+  await copy.waitFor({ state: 'detached' });
+  await page.keyboard.press('Escape');
+  await page.locator('.fridge').waitFor({ state: 'detached' });
+  assert.deepEqual(problems, []);
+  console.log(`WEEK PASS: "${title}"`);
+} catch (error) {
+  if (problems.length) console.error(problems.join('\n'));
+  throw error;
 } finally {
+  await context.close();
   await browser.close();
 }

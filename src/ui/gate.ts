@@ -1,79 +1,49 @@
 /** Supported-device gate for the full game. */
 
-export type DeviceBlockReason = 'pointer' | 'viewport';
+import { bothyLink } from './bothy';
+import { el } from './dom';
 
-const finePointer = window.matchMedia('(any-pointer: fine)');
+export type DeviceBlockReason = 'pointer' | 'viewport' | 'turn';
+type Trouble = DeviceBlockReason | 'webgl';
 
-interface GateContent {
-  eyebrow: string;
-  title: string;
-  copy: string;
+const nothing = window.matchMedia('(any-pointer: none)');
+const coarse = window.matchMedia('(pointer: coarse)');
+
+/** A telephone, or a tablet with nothing plugged into it. */
+export const fingersOnly = (): boolean => coarse.matches;
+
+const COPY: Readonly<Record<Trouble, { title: string; text: string }>> = {
+  pointer: { title: "You'll need a mouse.", text: 'Or a finger. And a chair you refuse to leave.' },
+  turn: { title: 'Turn it on its side.', text: 'It is 2004. The monitor is wider than it is tall, and it weighs more than you do.' },
+  viewport: { title: 'Bit cramped in here.', text: 'Mudwick needs more desk space. Make this window at least 900 pixels wide and the evening will start by itself.' },
+  webgl: { title: 'The graphics card has gone.', text: 'This browser will not do 3D at the moment. Turn hardware acceleration back on, or try another one. Mum says try reading.' },
+};
+
+function gateNote(parent: HTMLElement): HTMLDivElement {
+  const gate = el('div', 'gate');
+  gate.setAttribute('role', 'alert');
+  parent.append(gate);
+  return gate;
 }
 
-const GATE_CONTENT: Readonly<Record<DeviceBlockReason, GateContent>> = {
-  pointer: {
-    eyebrow: 'EQUIPMENT CHECK · POINTER',
-    title: 'Mouse and keyboard required.',
-    copy: 'This one needs a keyboard, a mouse, and a chair you refuse to leave.',
-  },
-  viewport: {
-    eyebrow: 'EQUIPMENT CHECK · WINDOW',
-    title: 'Not enough desk space.',
-    copy: 'Mudwick needs a little more desk space. Widen this window to at least 900 pixels.',
-  },
-};
+function renderGate(gate: HTMLDivElement, reason: Trouble): void {
+  const { title, text } = COPY[reason];
+  gate.dataset.reason = reason;
+  gate.replaceChildren(el('section', 'note', el('h1', '', title), el('p', '', text), el('p', '', bothyLink())));
+}
 
-const makeElement = <K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  text?: string,
-): HTMLElementTagNameMap[K] => {
-  const element = document.createElement(tag);
-  element.className = className;
-  if (text !== undefined) element.textContent = text;
-  return element;
-};
-
-function renderGate(gate: HTMLDivElement, reason: DeviceBlockReason): void {
-  const content = GATE_CONTENT[reason];
-  const card = makeElement('section', 'mobile-gate-card');
-  card.setAttribute('aria-labelledby', 'mobile-gate-title');
-
-  const header = makeElement('header', 'mobile-gate-header');
-  header.append(
-    makeElement('span', 'mobile-gate-eyebrow', content.eyebrow),
-    makeElement('span', 'mobile-gate-badge', 'FAILED'),
-  );
-
-  const visual = makeElement('div', 'mobile-gate-visual');
-  visual.setAttribute('aria-hidden', 'true');
-  const crt = makeElement('div', 'mobile-gate-crt');
-  const screen = makeElement('div', 'mobile-gate-screen');
-  screen.append(
-    makeElement('span', 'mobile-gate-screen-title', 'MUDWICK ONLINE'),
-    makeElement('span', 'mobile-gate-goblin'),
-    makeElement('span', 'mobile-gate-screen-status', 'WAITING...'),
-  );
-  crt.append(screen, makeElement('span', 'mobile-gate-led'));
-  visual.append(crt);
-
-  const copy = makeElement('div', 'mobile-gate-message');
-  const title = makeElement('h1', 'mobile-gate-title', content.title);
-  title.id = 'mobile-gate-title';
-  copy.append(
-    title,
-    makeElement('p', 'mobile-gate-copy', content.copy),
-    makeElement('p', 'mobile-gate-note', 'The evening starts automatically when this check passes.'),
-  );
-
-  card.append(header, visual, copy);
-  gate.replaceChildren(card);
+/** The game would not start. If that is because there is no 3D to be had, say so. */
+export function explainNoWebGL(parent: HTMLElement): boolean {
+  if (document.createElement('canvas').getContext('webgl2')) return false;
+  renderGate(gateNote(parent), 'webgl');
+  return true;
 }
 
 export function deviceBlockReason(): DeviceBlockReason | null {
-  if (!finePointer.matches) return 'pointer';
-  if (window.innerWidth < 900) return 'viewport';
-  return null;
+  const { innerWidth: w, innerHeight: h } = window;
+  if (nothing.matches) return 'pointer';
+  if (fingersOnly()) return w > h * 1.1 && w >= 480 ? null : 'turn';
+  return w < 900 ? 'viewport' : null;
 }
 
 /**
@@ -94,13 +64,7 @@ export function installGate(
       gate = null;
       return;
     }
-    if (!gate) {
-      gate = document.createElement('div');
-      gate.className = 'mobile-gate';
-      gate.setAttribute('role', 'alert');
-      parent.appendChild(gate);
-    }
-    gate.dataset.reason = reason;
+    gate ??= gateNote(parent);
     renderGate(gate, reason);
   };
 
@@ -114,14 +78,14 @@ export function installGate(
   };
 
   window.addEventListener('resize', sync);
-  finePointer.addEventListener('change', sync);
+  for (const query of [nothing, coarse]) query.addEventListener('change', sync);
   sync();
 
   return () => {
     if (disposed) return;
     disposed = true;
     window.removeEventListener('resize', sync);
-    finePointer.removeEventListener('change', sync);
+    for (const query of [nothing, coarse]) query.removeEventListener('change', sync);
     gate?.remove();
     gate = null;
   };

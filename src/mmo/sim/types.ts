@@ -3,11 +3,11 @@ export interface Point {
   y: number;
 }
 
-export type ItemKind = 'log' | 'flax' | 'oakLog' | 'shrimpRaw' | 'shrimpCooked' | 'shrimpBurnt' | 'bread';
+export type ItemKind = 'log' | 'flax' | 'oakLog' | 'shrimpRaw' | 'shrimpCooked' | 'shrimpBurnt' | 'bread' | 'ore' | 'starOre';
 
-export type SkillName = 'woodcutting' | 'attack' | 'foraging' | 'fishing';
+export type SkillName = 'woodcutting' | 'attack' | 'foraging' | 'fishing' | 'mining';
 
-export type QuestKind = 'logs' | 'flax' | 'goblins' | 'shrimp' | 'oakLogs' | 'hobgoblins';
+export type QuestKind = 'logs' | 'flax' | 'goblins' | 'shrimp' | 'oakLogs' | 'hobgoblins' | 'ore';
 
 export interface Quest {
   kind: QuestKind;
@@ -23,9 +23,10 @@ export interface Skills {
   attack: number;
   foraging: number;
   fishing: number;
+  mining: number;
 }
 
-export type GoblinTier = 'goblin' | 'hobgoblin';
+export type GoblinTier = 'goblin' | 'hobgoblin' | 'foreman';
 
 export interface Goblin {
   id: string;
@@ -40,6 +41,24 @@ export interface Goblin {
   aggro: boolean;
   /** Whose swing lands next while this goblin is in melee with the player. */
   nextAttacker: 'player' | 'goblin';
+}
+
+export interface Rock {
+  id: string;
+  pos: Point;
+  depleted: boolean;
+  respawnTick: number;
+}
+
+/**
+ * Things that only happen when it is least convenient. The director starts
+ * them; the sim runs them down.
+ */
+export type WorldEventKind = 'foreman' | 'happyHour' | 'stardust';
+
+export interface WorldEvent {
+  kind: WorldEventKind;
+  endsAtTick: number;
 }
 
 export type TreeKind = 'normal' | 'oak';
@@ -87,6 +106,7 @@ export type Intent =
   | { kind: 'fish'; pos: Point }
   | { kind: 'cook' }
   | { kind: 'cross' }
+  | { kind: 'mine'; rockId: string }
   | { kind: 'reclaim' };
 
 export type SimEvent =
@@ -118,9 +138,17 @@ export type SimEvent =
   | { type: 'gravestoneReclaimed'; itemCount: number }
   | { type: 'gravestoneLost'; itemCount: number }
   | { type: 'breadBought'; cost: number }
+  | { type: 'dropped'; item: ItemKind; count: number }
   | { type: 'loggedOut' }
   | { type: 'loggedIn' }
+  | { type: 'ore'; star: boolean }
+  | { type: 'mine' }
+  | { type: 'worldEvent'; kind: WorldEventKind }
+  | { type: 'worldEventEnded'; kind: WorldEventKind; claimed: boolean }
+  | { type: 'gearBought'; gear: GearId; cost: number }
   | { type: 'milestone'; id: MilestoneId };
+
+export type GearId = 'sword' | 'axe' | 'shield' | 'cape' | 'hat';
 
 /**
  * The felt-progress ladder between "logged in" and the absurd stretch goals.
@@ -137,6 +165,8 @@ export type MilestoneId =
   | 'levelFive'
   | 'tollPaid'
   | 'bullyTheBully'
+  | 'middleManagement'
+  | 'goalBought'
   | 'undertaker'
   | 'chefActually';
 
@@ -173,6 +203,9 @@ export type TileThing =
   | { kind: 'goblin'; goblin: Goblin }
   | { kind: 'tree'; tree: Tree }
   | { kind: 'stump'; tree: Tree }
+  | { kind: 'rock'; rock: Rock }
+  | { kind: 'building'; pos: Point }
+  | { kind: 'well'; pos: Point }
   | { kind: 'flax'; pos: Point }
   | { kind: 'trader'; pos: Point }
   | { kind: 'bread'; pos: Point }
@@ -189,10 +222,14 @@ export type TileThing =
 export interface MenuOption {
   /** Shown in hover text / context menu, e.g. "Attack Goblin". */
   label: string;
+  /** A person, more or less. Their names come in yellow, and have a number after them. */
+  npc?: true;
+  level?: number;
   /** What invoking the option does. */
   act:
     | { kind: 'walk'; to: Point }
     | { kind: 'intent'; intent: Intent; approach: Point }
     | { kind: 'examine'; text: string }
+    | { kind: 'talk' }
     | { kind: 'none' };
 }

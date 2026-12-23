@@ -4,9 +4,12 @@ import {
   COIN_OBJECTIVE,
   levelOf,
   MAX_COINS,
+  SESSION_COIN_TARGET,
 } from './osrs';
 import {
   BREAD_TILE,
+  FOREMAN_TILE,
+  ROCK_TILES,
   BRIDGE_TILE,
   CAMPFIRE_TILE,
   EXAMINE_TEXTS,
@@ -23,9 +26,11 @@ import {
   staticBlocked,
   tileChar,
 } from './map';
+import { gearById } from './gear';
 import { adjacent, bfsPath, chebyshev, nearestApproach } from './path';
 import type {
   AwayPlan,
+  GearId,
   Goblin,
   GoblinTier,
   Gravestone,
@@ -37,12 +42,15 @@ import type {
   Point,
   Quest,
   QuestKind,
+  Rock,
   SimEvent,
   SimStats,
   SkillName,
   TileThing,
   Tree,
   TreeKind,
+  WorldEvent,
+  WorldEventKind,
 } from './types';
 
 export const INVENTORY_SIZE = 28;
@@ -56,6 +64,14 @@ export const FLAX_PRICE = 2;
 export const OAK_PRICE = 15;
 export const SHRIMP_PRICE = 5;
 export const SHRIMP_RAW_PRICE = 1;
+export const ORE_PRICE = 9;
+export const STAR_ORE_PRICE = 24;
+export const ROCK_RESPAWN_TICKS = 7;
+export const WORLD_EVENT_TICKS = 60;
+/** Unsupervised characters work at a sixth of the pace. Same as their owners. */
+export const AWAY_WORK_INTERVAL = 6;
+/** Ticks an unsupervised character stands about before finding more work. */
+export const AWAY_IDLE_TICKS = 9;
 export const BREAD_PRICE = 3;
 export const BREAD_HEAL = 4;
 export const SHRIMP_HEAL = 3;
@@ -80,6 +96,7 @@ const GOBLIN_DEAGGRO_DIST = 7;
 const HOBGOBLIN_AGGRO_DIST = 2;
 const BASE_CHOP_CHANCE = 0.42;
 const BASE_FISH_CHANCE = 0.55;
+const BASE_MINE_CHANCE = 0.4;
 
 /**
  * All standing orders start OFF: the 2004 default is that your character
@@ -100,11 +117,13 @@ export const ITEM_PRICES: Readonly<Record<ItemKind, number>> = {
   shrimpCooked: SHRIMP_PRICE,
   shrimpRaw: SHRIMP_RAW_PRICE,
   shrimpBurnt: 0,
+  ore: ORE_PRICE,
+  starOre: STAR_ORE_PRICE,
   bread: 0,
 };
 
-function chopChance(wcLevel: number, kind: TreeKind): number {
-  const base = kind === 'oak' ? BASE_CHOP_CHANCE - 0.18 : BASE_CHOP_CHANCE;
+function chopChance(wcLevel: number, kind: TreeKind, hatchet = false): number {
+  const base = (kind === 'oak' ? BASE_CHOP_CHANCE - 0.18 : BASE_CHOP_CHANCE) + (hatchet ? 0.2 : 0);
   return Math.min(0.88, base + (wcLevel - 1) * 0.045);
 }
 
@@ -112,34 +131,49 @@ function fishChance(fishLevel: number): number {
   return Math.min(0.9, BASE_FISH_CHANCE + (fishLevel - 1) * 0.015);
 }
 
+function mineChance(miningLevel: number): number {
+  return Math.min(0.88, BASE_MINE_CHANCE + (miningLevel - 1) * 0.04);
+}
+
 function playerMaxHit(atkLevel: number): number {
   return Math.min(6, 2 + Math.floor((atkLevel - 1) / 2));
 }
 
-const TIER_STATS: Record<GoblinTier, { maxHp: number; maxHit: number; dropMin: number; dropMax: number; killXp: number }> = {
-  goblin: { maxHp: GOBLIN_MAX_HP, maxHit: 1, dropMin: GOBLIN_DROP_MIN, dropMax: GOBLIN_DROP_MAX, killXp: 12 },
-  hobgoblin: { maxHp: HOBGOBLIN_MAX_HP, maxHit: 2, dropMin: HOBGOBLIN_DROP_MIN, dropMax: HOBGOBLIN_DROP_MAX, killXp: 20 },
+const TIER_STATS: Record<GoblinTier, { maxHp: number; maxHit: number; dropMin: number; dropMax: number; killXp: number; level: number }> = {
+  goblin: { level: 2, maxHp: GOBLIN_MAX_HP, maxHit: 1, dropMin: GOBLIN_DROP_MIN, dropMax: GOBLIN_DROP_MAX, killXp: 12 },
+  hobgoblin: { level: 7, maxHp: HOBGOBLIN_MAX_HP, maxHit: 2, dropMin: HOBGOBLIN_DROP_MIN, dropMax: HOBGOBLIN_DROP_MAX, killXp: 20 },
+  foreman: { level: 13, maxHp: 9, maxHit: 1, dropMin: 80, dropMax: 120, killXp: 60 },
 };
 
 /** The kind of work "keep working" re-acquires while away. */
-type WorkKind = 'attack' | 'chop' | 'fish' | 'pick';
+type WorkKind = 'attack' | 'chop' | 'fish' | 'pick' | 'mine';
 
 export interface SimCharacter {
   coins: number;
   xp: Record<SkillName, number>;
   bridgePass: boolean;
+  gear?: readonly GearId[];
 }
 
 export interface SimOpts {
   seed?: number;
   character?: SimCharacter;
   doubleXp?: boolean;
+  /** Coins to earn tonight. The milestone ladder scales to it. */
+  goal?: number;
+  /** What those coins are for. */
+  goalGear?: GearId;
 }
 
 export class MudwickSim {
   readonly player: PlayerState;
   readonly goblins: Goblin[];
   readonly trees: Tree[];
+  readonly rocks: Rock[];
+  readonly gear: Set<GearId>;
+  readonly goal: number;
+  readonly goalGear: GearId | null;
+  worldEvent: WorldEvent | null = null;
   readonly stats: SimStats;
   /** Trader Wyn's rotating side contract — bonus gp for grinding. */
   quest: Quest;
@@ -156,6 +190,8 @@ export class MudwickSim {
   private lastWork: WorkKind | null = null;
   private currentAway = false;
   private burntStreak = 0;
+  private awayIdle = 0;
+  private foremanBeaten = false;
   private milestoneList: MilestoneId[] = [];
   private milestoneSet = new Set<MilestoneId>();
 
@@ -165,6 +201,9 @@ export class MudwickSim {
     this.doubleXp = options.doubleXp ?? false;
     const character = options.character;
     this.bridgePassHeld = character?.bridgePass ?? false;
+    this.gear = new Set(character?.gear ?? []);
+    this.goal = options.goal ?? SESSION_COIN_TARGET;
+    this.goalGear = options.goalGear ?? null;
     this.player = {
       pos: { ...SPAWN_TILE },
       hp: PLAYER_MAX_HP,
@@ -178,6 +217,7 @@ export class MudwickSim {
         attack: character?.xp.attack ?? 0,
         foraging: character?.xp.foraging ?? 0,
         fishing: character?.xp.fishing ?? 0,
+        mining: character?.xp.mining ?? 0,
       },
     };
     this.goblins = [
@@ -188,6 +228,7 @@ export class MudwickSim {
       ...TREE_TILES.map((p, i): Tree => ({ id: `tree${i}`, kind: 'normal', pos: { ...p }, chopped: false, regrowTick: 0 })),
       ...OAK_TILES.map((p, i): Tree => ({ id: `oak${i}`, kind: 'oak', pos: { ...p }, chopped: false, regrowTick: 0 })),
     ];
+    this.rocks = ROCK_TILES.map((p, i) => ({ id: `rock${i}`, pos: { ...p }, depleted: false, respawnTick: 0 }));
     this.stats = {
       deaths: 0,
       deathsWhileAway: 0,
@@ -225,6 +266,13 @@ export class MudwickSim {
     };
   }
 
+  /** One that ought to be in the pen, and is not. It does not come back for another go. */
+  letOut(at: Point): Goblin {
+    const goblin = this.spawnGoblin('stray', 'goblin', at);
+    this.goblins.push(goblin);
+    return goblin;
+  }
+
   get bridgePass(): boolean {
     return this.bridgePassHeld;
   }
@@ -253,7 +301,7 @@ export class MudwickSim {
   }
 
   private rollQuest(): Quest {
-    const kinds: QuestKind[] = ['logs', 'flax', 'goblins', 'shrimp'];
+    const kinds: QuestKind[] = ['logs', 'flax', 'goblins', 'shrimp', 'ore'];
     if (this.bridgePassHeld) kinds.push('oakLogs', 'hobgoblins');
     const kind = kinds[this.rng.int(0, kinds.length - 1)] ?? 'logs';
     const defs: Record<QuestKind, { target: number; reward: number }> = {
@@ -263,6 +311,7 @@ export class MudwickSim {
       shrimp: { target: 4, reward: 20 },
       oakLogs: { target: 3, reward: 30 },
       hobgoblins: { target: 2, reward: 40 },
+      ore: { target: 4, reward: 26 },
     };
     const d = defs[kind];
     return { kind, target: d.target, progress: 0, reward: d.reward, claimed: false };
@@ -333,6 +382,7 @@ export class MudwickSim {
       shrimp: 'Catch shrimp',
       oakLogs: 'Gather oak logs',
       hobgoblins: 'Slay hobgoblins',
+      ore: 'Mine copper',
     };
     return `${verbs[q.kind]} (${q.progress}/${q.target}) — ${q.reward}gp`;
   }
@@ -361,6 +411,10 @@ export class MudwickSim {
     return this.trees.find((t) => t.id === id);
   }
 
+  rockById(id: string): Rock | undefined {
+    return this.rocks.find((r) => r.id === id);
+  }
+
   invCount(kind: ItemKind): number {
     return this.player.inventory.filter((i) => i === kind).length;
   }
@@ -374,7 +428,11 @@ export class MudwickSim {
     if (this.gravestone && this.gravestone.pos.x === x && this.gravestone.pos.y === y) {
       return { kind: 'gravestone', pos };
     }
+    const rock = this.rocks.find((r) => r.pos.x === x && r.pos.y === y);
+    if (rock) return { kind: 'rock', rock };
     const ch = tileChar(x, y);
+    if (ch === 'H') return { kind: 'building', pos };
+    if (ch === 'W') return { kind: 'well', pos };
     if (ch === 'f') return { kind: 'flax', pos };
     if (ch === 'Y') return { kind: 'trader', pos };
     if (ch === 'b') return { kind: 'bread', pos };
@@ -397,15 +455,16 @@ export class MudwickSim {
         ? this.player.pos
         : nearestApproach(this.player.pos, target, this.walkable);
 
+    const who: Pick<MenuOption, 'npc' | 'level'> = thing.kind === 'goblin' ? { npc: true, level: TIER_STATS[thing.goblin.tier].level } : thing.kind === 'trader' ? { npc: true } : {};
     const intentOpt = (label: string, intent: Intent, target: Point): void => {
       const approach = approachFor(target);
-      if (approach) out.push({ label, act: { kind: 'intent', intent, approach } });
+      if (approach) out.push({ label, ...who, act: { kind: 'intent', intent, approach } });
     };
 
     switch (thing.kind) {
       case 'goblin':
         intentOpt(
-          thing.goblin.tier === 'hobgoblin' ? 'Attack Hobgoblin' : 'Attack Goblin',
+          `Attack ${thingName(thing)}`,
           { kind: 'attack', goblinId: thing.goblin.id },
           thing.goblin.pos,
         );
@@ -417,11 +476,15 @@ export class MudwickSim {
           thing.tree.pos,
         );
         break;
+      case 'rock':
+        if (!thing.rock.depleted) intentOpt('Mine Rocks', { kind: 'mine', rockId: thing.rock.id }, thing.rock.pos);
+        break;
       case 'flax':
         intentOpt('Pick Flax', { kind: 'pick', pos: thing.pos }, thing.pos);
         break;
       case 'trader':
         intentOpt('Trade Trader Wyn', { kind: 'trade' }, thing.pos);
+        out.push({ label: 'Talk-to Trader Wyn', ...who, act: { kind: 'talk' } });
         break;
       case 'bread':
         intentOpt('Eat Bread', { kind: 'eat' }, thing.pos);
@@ -443,6 +506,8 @@ export class MudwickSim {
         intentOpt('Reclaim items', { kind: 'reclaim' }, thing.pos);
         break;
       case 'stump':
+      case 'building':
+      case 'well':
       case 'toll':
       case 'water':
       case 'sign':
@@ -454,7 +519,7 @@ export class MudwickSim {
     if (this.walkable(x, y)) {
       out.push({ label: 'Walk here', act: { kind: 'walk', to: { x, y } } });
     }
-    out.push({ label: `Examine ${thingName(thing)}`, act: { kind: 'examine', text: examineText(thing) } });
+    out.push({ label: `Examine ${thingName(thing)}`, ...who, act: { kind: 'examine', text: examineText(thing) } });
     out.push({ label: 'Cancel', act: { kind: 'none' } });
     return out;
   }
@@ -479,6 +544,7 @@ export class MudwickSim {
         this.commandIntent(opt.act.intent, opt.act.approach);
         break;
       case 'examine':
+      case 'talk':
       case 'none':
         break;
     }
@@ -494,7 +560,7 @@ export class MudwickSim {
 
   commandIntent(intent: Intent, approach: Point): void {
     this.player.intent = intent;
-    if (intent.kind === 'attack' || intent.kind === 'chop' || intent.kind === 'fish' || intent.kind === 'pick') {
+    if (intent.kind === 'attack' || intent.kind === 'chop' || intent.kind === 'fish' || intent.kind === 'pick' || intent.kind === 'mine') {
       this.lastWork = intent.kind;
     }
     if (approach.x === this.player.pos.x && approach.y === this.player.pos.y) {
@@ -504,9 +570,45 @@ export class MudwickSim {
     }
   }
 
+  /** What Wyn pays right now. Happy Hour is the only hour he is happy. */
+  priceOf(kind: ItemKind): number {
+    return ITEM_PRICES[kind] * (this.worldEvent?.kind === 'happyHour' ? 2 : 1);
+  }
+
+  /** Buy a must-have. Reaching the counter with the money is the whole plot. */
+  buyGear(id: GearId): boolean {
+    const gear = gearById(id);
+    if (this.gear.has(id) || this.player.coins < gear.price) return false;
+    this.player.coins -= gear.price;
+    this.gear.add(id);
+    this.events.push({ type: 'gearBought', gear: id, cost: gear.price });
+    if (id === this.goalGear) this.award('goalBought');
+    return true;
+  }
+
+  /** Something wonderful happens in Mudwick, at the worst possible moment. */
+  startWorldEvent(kind: WorldEventKind, ticks = WORLD_EVENT_TICKS): void {
+    if (this.worldEvent) this.endWorldEvent(false);
+    this.worldEvent = { kind, endsAtTick: this.tick + ticks };
+    if (kind === 'foreman') this.goblins.push(this.spawnGoblin('foreman', 'foreman', FOREMAN_TILE));
+    if (kind === 'stardust') for (const rock of this.rocks) rock.depleted = false;
+    this.events.push({ type: 'worldEvent', kind });
+  }
+
+  private endWorldEvent(claimed: boolean): void {
+    const ev = this.worldEvent;
+    if (!ev) return;
+    this.worldEvent = null;
+    if (ev.kind === 'foreman') {
+      const index = this.goblins.findIndex((g) => g.id === 'foreman');
+      if (index >= 0) this.goblins.splice(index, 1);
+    }
+    this.events.push({ type: 'worldEventEnded', kind: ev.kind, claimed });
+  }
+
   /** Sell every carried item of one kind to Trader Wyn. */
   sell(kind: ItemKind): { sold: number; gained: number } {
-    const price = ITEM_PRICES[kind];
+    const price = this.priceOf(kind);
     if (price <= 0) return { sold: 0, gained: 0 };
     const sold = this.invCount(kind);
     if (sold === 0) return { sold: 0, gained: 0 };
@@ -523,7 +625,7 @@ export class MudwickSim {
 
   /** Sell everything Wyn will pay for. */
   sellAll(): void {
-    const kinds: ItemKind[] = ['log', 'oakLog', 'flax', 'shrimpCooked', 'shrimpRaw'];
+    const kinds: ItemKind[] = ['log', 'oakLog', 'flax', 'ore', 'starOre', 'shrimpCooked', 'shrimpRaw'];
     for (const kind of kinds) this.sell(kind);
   }
 
@@ -550,6 +652,14 @@ export class MudwickSim {
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
     this.events.push({ type: 'eat' });
     return true;
+  }
+
+  /** On the ground, where it becomes somebody else's burnt shrimp. */
+  drop(kind: ItemKind): void {
+    const count = this.invCount(kind);
+    if (count === 0) return;
+    this.player.inventory = this.player.inventory.filter((i) => i !== kind);
+    this.events.push({ type: 'dropped', item: kind, count });
   }
 
   /**
@@ -600,6 +710,10 @@ export class MudwickSim {
       this.stepGoblinsLoggedOut();
     }
     this.stepRespawns();
+    if (this.worldEvent && this.tick >= this.worldEvent.endsAtTick) {
+      this.endWorldEvent(this.foremanBeaten);
+      this.foremanBeaten = false;
+    }
     this.checkCoinMilestones();
   }
 
@@ -633,7 +747,10 @@ export class MudwickSim {
       }
     }
 
-    if (plan.keepWorking && p.intent === null && p.path.length === 0) {
+    if (p.intent !== null || p.path.length > 0) {
+      this.awayIdle = 0;
+    } else if (plan.keepWorking && ++this.awayIdle >= AWAY_IDLE_TICKS) {
+      this.awayIdle = 0;
       this.reacquireWork();
     }
   }
@@ -680,6 +797,14 @@ export class MudwickSim {
         this.commandIntent({ kind: 'fish', pos: { ...FISHING_TILE } }, approach);
         return;
       }
+      case 'mine': {
+        const target = byDistance(this.rocks.filter((r) => !r.depleted), (r) => r.pos);
+        if (target) {
+          const approach = nearestApproach(p.pos, target.pos, this.walkable) ?? p.pos;
+          this.commandIntent({ kind: 'mine', rockId: target.id }, approach);
+        }
+        return;
+      }
       case 'pick': {
         // Flax tiles are static; the nearest one is always pickable.
         const flax = byDistance(flaxTiles(), (t) => t);
@@ -708,7 +833,7 @@ export class MudwickSim {
       const within =
         intent.kind === 'pick' || intent.kind === 'trade' || intent.kind === 'eat'
         || intent.kind === 'chop' || intent.kind === 'fish' || intent.kind === 'cook'
-        || intent.kind === 'cross'
+        || intent.kind === 'cross' || intent.kind === 'mine'
           ? adjacent(p.pos, target)
           : intent.kind === 'reclaim'
             ? chebyshev(p.pos, target) === 0
@@ -765,6 +890,10 @@ export class MudwickSim {
         const t = this.treeById(intent.treeId);
         return t && !t.chopped ? t.pos : null;
       }
+      case 'mine': {
+        const r = this.rockById(intent.rockId);
+        return r && !r.depleted ? r.pos : null;
+      }
       case 'pick':
         return intent.pos;
       case 'trade':
@@ -784,6 +913,8 @@ export class MudwickSim {
 
   private performIntent(intent: Intent, _target: Point): void {
     const p = this.player;
+    const gathering = intent.kind === 'chop' || intent.kind === 'pick' || intent.kind === 'fish' || intent.kind === 'mine';
+    if (gathering && this.currentAway && this.tick % AWAY_WORK_INTERVAL !== 0) return;
     switch (intent.kind) {
       case 'attack': {
         const g = this.goblinById(intent.goblinId);
@@ -816,13 +947,37 @@ export class MudwickSim {
         }
         this.events.push({ type: 'chop' });
         const wc = levelOf(p.skills.woodcutting);
-        if (this.rng.chance(chopChance(wc, t.kind))) {
+        if (this.rng.chance(chopChance(wc, t.kind, this.gear.has('axe')))) {
           p.inventory.push(t.kind === 'oak' ? 'oakLog' : 'log');
           t.chopped = true;
           t.regrowTick = this.tick + TREE_REGROW_TICKS;
           this.grantSkillXp('woodcutting', t.kind === 'oak' ? 40 : 25);
           this.bumpQuest(t.kind === 'oak' ? 'oakLogs' : 'logs');
           this.events.push({ type: 'log' });
+          p.intent = null;
+        }
+        return;
+      }
+      case 'mine': {
+        const r = this.rockById(intent.rockId);
+        if (!r || r.depleted) {
+          p.intent = null;
+          return;
+        }
+        if (p.inventory.length >= INVENTORY_SIZE) {
+          this.events.push({ type: 'invFull' });
+          p.intent = null;
+          return;
+        }
+        this.events.push({ type: 'mine' });
+        if (this.rng.chance(mineChance(levelOf(p.skills.mining)))) {
+          const star = this.worldEvent?.kind === 'stardust';
+          p.inventory.push(star ? 'starOre' : 'ore');
+          r.depleted = true;
+          r.respawnTick = this.tick + (star ? 2 : ROCK_RESPAWN_TICKS);
+          this.grantSkillXp('mining', star ? 35 : 22);
+          this.bumpQuest('ore');
+          this.events.push({ type: 'ore', star });
           p.intent = null;
         }
         return;
@@ -997,7 +1152,9 @@ export class MudwickSim {
       const attacking = p.intent?.kind === 'attack' && p.intent.goblinId === g.id;
       if (attacking) {
         const atk = levelOf(this.player.skills.attack);
-        const dmg = this.rng.int(0, playerMaxHit(atk));
+        const roll = this.rng.int(0, playerMaxHit(atk) + (this.gear.has('sword') ? 1 : 0));
+        // Nobody is aiming.
+        const dmg = away && this.rng.chance(0.5) ? 0 : roll;
         if (dmg > 0) this.grantSkillXp('attack', dmg * 8);
         this.events.push({ type: 'playerSwing', damage: dmg, goblinId: g.id });
         g.hp -= dmg;
@@ -1008,7 +1165,9 @@ export class MudwickSim {
       }
       g.nextAttacker = 'goblin';
     } else {
-      const dmg = this.rng.int(0, TIER_STATS[g.tier].maxHit);
+      const rolled = this.rng.int(0, TIER_STATS[g.tier].maxHit);
+      const blocked = rolled > 0 && this.gear.has('shield') && this.rng.chance(0.4);
+      const dmg = blocked ? 0 : rolled;
       this.events.push({ type: 'goblinSwing', damage: dmg, goblinId: g.id });
       p.hp -= dmg;
       if (p.hp <= 0) {
@@ -1023,23 +1182,30 @@ export class MudwickSim {
     const tier = TIER_STATS[g.tier];
     g.alive = false;
     g.aggro = false;
-    g.respawnTick = this.tick + GOBLIN_RESPAWN_TICKS;
+    g.respawnTick = g.id === 'stray' ? Number.POSITIVE_INFINITY : this.tick + GOBLIN_RESPAWN_TICKS;
     const drop = this.rng.int(tier.dropMin, tier.dropMax);
     this.stats.kills++;
     if (g.tier === 'hobgoblin') {
       this.stats.hobKills++;
       this.award('bullyTheBully');
     }
+    if (g.tier === 'foreman') this.award('middleManagement');
     this.award('firstBlood');
     this.stats.killStreak++;
     if (this.stats.killStreak > this.stats.bestStreak) this.stats.bestStreak = this.stats.killStreak;
-    const streakBonus = Math.min(5, Math.max(0, this.stats.killStreak - 1)) * 2;
+    const streakBonus = Math.min(5, Math.max(0, this.stats.killStreak - 1));
     this.grantSkillXp('attack', tier.killXp);
     this.bumpQuest(g.tier === 'hobgoblin' ? 'hobgoblins' : 'goblins');
     this.events.push({ type: 'goblinDied', goblinId: g.id, coins: drop, streakBonus });
     this.addCoins(drop + streakBonus);
     if (this.player.intent?.kind === 'attack' && this.player.intent.goblinId === g.id) {
       this.player.intent = null;
+    }
+    if (g.tier === 'foreman') {
+      // Deferred so the tick loop never iterates a shrinking list.
+      g.respawnTick = Number.POSITIVE_INFINITY;
+      if (this.worldEvent?.kind === 'foreman') this.worldEvent.endsAtTick = this.tick;
+      this.foremanBeaten = true;
     }
   }
 
@@ -1091,6 +1257,9 @@ export class MudwickSim {
         t.chopped = false;
       }
     }
+    for (const r of this.rocks) {
+      if (r.depleted && this.tick >= r.respawnTick) r.depleted = false;
+    }
     if (this.gravestone && this.tick >= this.gravestone.expiresAtTick) {
       this.events.push({ type: 'gravestoneLost', itemCount: this.gravestone.items.length });
       this.gravestone = null;
@@ -1110,12 +1279,12 @@ export class MudwickSim {
     }
   }
 
-  /** Session-earned coin milestones (spec §2 ladder). */
+  /** Session-earned coin milestones, scaled to tonight's goal. */
   private checkCoinMilestones(): void {
     const earned = this.stats.coinsEarned;
-    if (earned >= 25) this.award('pocketMoney');
-    if (earned >= 60) this.award('twoDinnersAhead');
-    if (earned >= 100) this.award('dinnerFund');
+    if (earned >= this.goal * 0.25) this.award('pocketMoney');
+    if (earned >= this.goal * 0.6) this.award('twoDinnersAhead');
+    if (earned >= this.goal) this.award('dinnerFund');
     if (earned >= 1000) this.award('theThousandaire');
   }
 }
@@ -1127,7 +1296,13 @@ function flaxTiles(): Point[] {
 export function thingName(thing: TileThing): string {
   switch (thing.kind) {
     case 'goblin':
-      return thing.goblin.tier === 'hobgoblin' ? 'Hobgoblin' : 'Goblin';
+      return thing.goblin.tier === 'foreman' ? 'Goblin Foreman' : thing.goblin.tier === 'hobgoblin' ? 'Hobgoblin' : 'Goblin';
+    case 'rock':
+      return 'Rocks';
+    case 'building':
+      return 'House';
+    case 'well':
+      return 'Well';
     case 'tree':
       return thing.tree.kind === 'oak' ? 'Oak' : 'Tree';
     case 'stump':
@@ -1162,7 +1337,13 @@ export function thingName(thing: TileThing): string {
 export function examineText(thing: TileThing): string {
   switch (thing.kind) {
     case 'goblin':
-      return thing.goblin.tier === 'hobgoblin' ? EXAMINE_TEXTS.hobgoblin : EXAMINE_TEXTS.goblin;
+      return EXAMINE_TEXTS[thing.goblin.tier];
+    case 'rock':
+      return thing.rock.depleted ? EXAMINE_TEXTS.rockEmpty : EXAMINE_TEXTS.rock;
+    case 'building':
+      return EXAMINE_TEXTS.building;
+    case 'well':
+      return EXAMINE_TEXTS.well;
     case 'tree':
       return thing.tree.kind === 'oak' ? EXAMINE_TEXTS.oak : EXAMINE_TEXTS.tree;
     case 'stump':
