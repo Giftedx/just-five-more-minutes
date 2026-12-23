@@ -669,7 +669,8 @@ try {
           Object.assign(g.rig.stand, { x: 0.3, z: 0.4 });
           g.rig.lookAt(g.clutter.items.find((i) => i.physical === kind).proxy.getWorldPosition(g.door.clone()));
         }, kind);
-        await until(page, `a way to pick it up from ${where}`, (g) => g.hands.choices()[0]?.label.startsWith('Take'), null, 6000);
+        // Until he has looked, what is under the cursor is still whatever was there before.
+        await until(page, `a way to pick it up from ${where}`, (g, kind) => g.hands.target?.spot.id === g.clutter.items.find((i) => i.physical === kind).id && g.hands.choices()[0]?.label.startsWith('Take'), kind, 6000);
         await page.mouse.down();
         await page.mouse.up();
         await until(page, `him to go and get it from ${where}`, (g, kind) => g.hands.held?.physical === kind, kind, 12_000);
