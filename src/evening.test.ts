@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest';
+import { Evening, type Cue, type EveningOpts, type Witness } from './evening';
+import { nightSpec } from './director/nights';
+import { SESSION_LENGTH, type ChoreId } from './director/director';
+import { MudwickSim } from './mmo/sim/sim';
+import { computeScore } from './score/score';
+
+const playing: Witness = { activity: 'combat', inCombat: true, immersion: 0, hp: 10, deaths: 0 };
+
+function evening(night: number, opts: Partial<EveningOpts> = {}): Evening {
+  const spec = nightSpec(night);
+  const items = (['mugs', 'wrappers', 'laundry'] as ChoreId[]).flatMap((chore) =>
+    Array.from({ length: spec.slots[chore].count }, (_, i) => ({ id: `${chore}-${i}`, chore })));
+  return new Evening({ spec, items, ...opts });
+}
+
+interface Said { t: number; who: string; text: string }
+
+/** Lives through an evening; `act` is called every tenth of a second. */
+function live(e: Evening, until: number, act?: (e: Evening) => Witness | void): { cues: { t: number; cue: Cue }[]; said: Said[] } {
+  const cues: { t: number; cue: Cue }[] = [];
+  const said: Said[] = [];
+  e.talk.onLine = (l) => said.push({ t: e.t, who: l.who, text: l.text });
+  while (e.t < until && !e.ended) {
+    const seen = act?.(e) ?? playing;
+    for (const cue of e.update(0.1, seen)) cues.push({ t: e.t, cue });
+  }
+  return { cues, said };
+}
+
+const doChore = (e: Evening, chore: ChoreId): void => {
+  const { count, verb } = e.spec.slots[chore];
+  for (let i = 0; i < count; i++) {
+    if (verb === 'tug') e.tug(`${chore}-${i}`);
+    else {
+      e.pickUp(`${chore}-${i}`);
+      e.place();
+    }
+  }
+};
+
+describe('Evening', () => {
+  it('walks her to the door, asks, argues, and lets her have the last word before she goes', () => {
+    const e = evening(0);
+    const { cues, said } = live(e, 25, (x) => {
+      if (x.talk.options.length) x.answer(2);
+    });
+    expect(cues.map((c) => c.cue.type)).toEqual(['footsteps', 'mum', 'mum']);
+    expect(cues[1]!.cue).toMatchObject({ where: 'door', pose: 'towel' });
+    expect(cues[2]!.cue).toMatchObject({ where: 'gone' });
+    expect(said.map((s) => s.who)).toEqual(['mum', 'daniel', 'mum']);
+    expect(said[2]!.text).toBe('So I see. Is the green one winning?');
+    expect(e.mumAt).toBe('gone');
+  });
+
+  it('gets through as nonsense first when he is deep in the game', () => {
+    const { said } = live(evening(0), 12, () => ({ ...playing, immersion: 0.9 }));
+    expect(said[0]!.text).toBe('…five minutes… …castle roll…');
+    expect(said[1]!.text).toContain('Casserole');
+  });
+
+  it('calls out a combat claim made from the middle of the carpet', () => {
+    const { said } = live(evening(0), 20, (x) => {
+      if (x.talk.options.length) x.answer(2);
+      return { ...playing, activity: 'away' };
+    });
+    expect(said.at(-1)!.text).toContain('not even AT the computer');
+  });
+
+  it('answers herself if he will not', () => {
+    const e = evening(0);
+    const { said } = live(e, 34);
+    expect(said.at(-1)!.text).toBe("I'll take that as a 'yes, Mum'.");
+    expect(e.mum.suspicion).toBe(2);
+  });
+
+  it('says thank you, and is briefly lost for words if it was already done', () => {
+    const e = evening(0);
+    const { said, cues } = live(e, 62, (x) => {
+      if (x.talk.options.length) x.answer(1);
+      if (x.t > 20 && x.tracker.progress('mugs').done === 0) doChore(x, 'mugs');
+    });
+    expect(said.some((s) => s.text === "I was going to ask you about the mugs. It's done. …Who are you?")).toBe(true);
+    expect(cues.some((c) => c.cue.type === 'choreDone')).toBe(true);
+    expect(e.director.prompts[1]).toMatchObject({ lineId: 'mugs', result: 'answered', option: null });
+
+    const later = evening(1);
+    const after = live(later, 75, (x) => {
+      if (x.talk.options.length) x.answer(1);
+      if (x.t > 55 && !x.tracker.isCompleted('mugs')) doChore(x, 'mugs');
+    });
+    expect(after.said.some((s) => s.text.startsWith('Thank you'))).toBe(true);
+  });
+
+  it('gets less patient about things nobody has started', () => {
+    const e = evening(0);
+    live(e, 85, (x) => { if (x.talk.options.length) x.answer(2); });
+    expect(e.mum.suspicion).toBeGreaterThan(0);
+  });
+
+  it('gives the phone line to Carol for thirty seconds and not one word less', () => {
+    const e = evening(2);
+    const { cues, said } = live(e, 175, (x) => { if (x.talk.options.length) x.answer(2); });
+    const line = cues.filter((c) => c.cue.type === 'line');
+    expect(line.map((c) => (c.cue.type === 'line' ? c.cue.up : null))).toEqual([false, true]);
+    expect(line[1]!.t - line[0]!.t).toBeCloseTo(30, 0);
+    expect(cues.find((c) => c.cue.type === 'ring')!.t).toBeLessThan(line[0]!.t);
+    expect(said.filter((s) => s.text.includes('Carol') || s.text.startsWith('…')).length).toBeGreaterThan(3);
+    expect(e.sessionData(new MudwickSim(1)).modemScream).toBe(true);
+  });
+
+  it('parents with a hand over the receiver', () => {
+    const e = evening(2);
+    const { said } = live(e, 165, (x) => {
+      if (x.talk.options.length) x.answer(2);
+      if (x.t > 75 && !x.tracker.isCompleted('mugs')) doChore(x, 'mugs');
+    });
+    const i = said.findIndex((s) => s.text === 'Hold on, Carol.');
+    expect(i).toBeGreaterThan(0);
+    expect(said.slice(i).some((s) => s.text.includes('Sorry, Carol'))).toBe(true);
+  });
+
+  describe('the inspection', () => {
+    const inspect = (activity: (x: Evening) => Witness['activity']): { e: Evening; last: string } => {
+      const e = evening(3);
+      const { said } = live(e, 225, (x) => {
+        if (x.talk.options.length) x.answer(1);
+        return { ...playing, activity: activity(x) };
+      });
+      const i = said.findIndex((s) => s.text.includes('happening in here') || s.text.includes('what I am looking at'));
+      expect(i).toBeGreaterThan(0);
+      return { e, last: said[i + 2]!.text };
+    };
+
+    it('catches goblins', () => {
+      const { e, last } = inspect(() => 'combat');
+      expect(last).toBe('Is the goblin in the homework?');
+      expect(e.sessionData(new MudwickSim(1)).inspectionFailed).toBe(true);
+    });
+
+    it('is not fooled by a document that arrives after she does', () => {
+      const { e, last } = inspect((x) => (x.mumAt === 'inside' ? 'homework' : 'combat'));
+      expect(last).toContain('Henry the Eighth');
+      expect(e.sessionData(new MudwickSim(1)).inspectionFailed).toBe(false);
+    });
+
+    it('accepts the Tudors if they were there first', () => {
+      expect(inspect((x) => (x.t > 194 ? 'homework' : 'combat')).last).toContain("That's the essay?");
+    });
+
+    it('is most alarmed by tidying', () => {
+      expect(inspect((x) => (x.t > 190 ? 'away' : 'combat')).last).toContain('Are you ill?');
+    });
+
+    it('only happens on a Friday to people who have earned it', () => {
+      const e = evening(4);
+      const { cues } = live(e, 235, (x) => {
+        if (x.talk.options.length) x.answer(2);
+        for (const c of ['mugs', 'wrappers', 'laundry'] as const) if (x.tracker.isRequested(c) && !x.tracker.isCompleted(c)) doChore(x, c);
+      });
+      expect(cues.some((c) => c.cue.type === 'mum' && c.cue.where === 'inside')).toBe(false);
+    });
+  });
+
+  it('runs every night to dinner, on time, with a report at the end of it', () => {
+    for (let night = 0; night < 5; night++) for (const manners of ['answers', 'ignores'] as const) {
+      const e = evening(night, { suspicion: 4, lieDebt: 3 });
+      const { cues, said } = live(e, SESSION_LENGTH + 1, (x) => { if (manners === 'answers' && x.talk.options.length) x.answer(3); });
+      expect(e.ended).toBe(true);
+      expect(cues.at(-1)!.cue.type).toBe('dinner');
+      expect(said.at(-1)!.text).toContain('DINNER');
+      expect(said.length).toBeGreaterThan(10);
+      expect(cues.filter((c) => c.cue.type === 'worldEvent')).toHaveLength(e.spec.beats.worldEvents.length);
+      const score = computeScore(e.sessionData(new MudwickSim(night)));
+      expect(score.total).toBeGreaterThanOrEqual(0);
+      expect(e.director.prompts.every((p) => p.result !== 'open')).toBe(true);
+    }
+  });
+
+  it('can be joined halfway through', () => {
+    const e = evening(2, { startAt: 160 });
+    expect(e.list.map((c) => c.chore)).toEqual(['mugs', 'wrappers']);
+    const { cues } = live(e, 240);
+    expect(cues.some((c) => c.cue.type === 'line' || c.cue.type === 'worldEvent')).toBe(false);
+  });
+});

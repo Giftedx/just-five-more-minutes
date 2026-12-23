@@ -43,7 +43,7 @@ function stepUntil(
 function makeCharacter(patch: Partial<SimCharacter> = {}): SimCharacter {
   return {
     coins: 0,
-    xp: { woodcutting: 0, attack: 0, foraging: 0, fishing: 0 },
+    xp: { woodcutting: 0, attack: 0, foraging: 0, fishing: 0, mining: 0 },
     bridgePass: false,
     ...patch,
   };
@@ -55,9 +55,9 @@ function drainTypes(sim: MudwickSim): string[] {
 }
 
 describe('zone 2 map', () => {
-  it('adds 3 oaks and 2 hobgoblin spawns across the river', () => {
-    expect(OAK_TILES).toHaveLength(3);
-    expect(HOBGOBLIN_SPAWNS).toHaveLength(2);
+  it('adds oaks and hobgoblins only across the river', () => {
+    expect(OAK_TILES).toHaveLength(5);
+    expect(HOBGOBLIN_SPAWNS).toHaveLength(4);
     for (const p of [...OAK_TILES, ...HOBGOBLIN_SPAWNS]) {
       expect(p.x).toBeGreaterThan(BRIDGE_TILE.x);
     }
@@ -128,7 +128,7 @@ describe('oaks', () => {
       seed: 9,
       character: makeCharacter({
         bridgePass: true,
-        xp: { woodcutting: xpForLevel(5), attack: 0, foraging: 0, fishing: 0 },
+        xp: { woodcutting: xpForLevel(5), attack: 0, foraging: 0, fishing: 0, mining: 0 },
       }),
     });
     const oak = sim.trees.find((t) => t.kind === 'oak');
@@ -160,7 +160,7 @@ describe('hobgoblins', () => {
       seed: 11,
       character: makeCharacter({
         bridgePass: true,
-        xp: { woodcutting: 0, attack: xpForLevel(10), foraging: 0, fishing: 0 },
+        xp: { woodcutting: 0, attack: xpForLevel(10), foraging: 0, fishing: 0, mining: 0 },
       }),
     });
     const hob = sim.goblins.find((g) => g.tier === 'hobgoblin');
@@ -428,7 +428,7 @@ describe('career character injection', () => {
       character: makeCharacter({
         coins: 500,
         bridgePass: true,
-        xp: { woodcutting: xpForLevel(7), attack: xpForLevel(3), foraging: 0, fishing: 0 },
+        xp: { woodcutting: xpForLevel(7), attack: xpForLevel(3), foraging: 0, fishing: 0, mining: 0 },
       }),
     });
     expect(sim.player.coins).toBe(500);

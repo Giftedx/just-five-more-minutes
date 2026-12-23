@@ -1,0 +1,145 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Conversation, type Line } from './conversation';
+import { epilogueScript, exchangeFor, reminderFor, repliesFor, retortFor } from './converse';
+import { CAROL_CALL, HOMEWORK_LINES, SCRIPT } from './script';
+import type { LineId } from '../director/director';
+
+const run = (c: Conversation, seconds: number): void => {
+  for (let t = 0; t < seconds; t += 0.02) c.update(0.02);
+};
+const mum = (text: string): Line => ({ who: 'mum', text });
+
+describe('Conversation', () => {
+  it('types a line out, breathes at commas, then waits to be read', () => {
+    const c = new Conversation();
+    let letters = '';
+    c.onLetter = (_who, l) => { letters += l; };
+    c.start([mum('Mugs, love.')]);
+    expect(c.talking).toBe('mum');
+    run(c, 0.1);
+    expect(c.shown).toBeGreaterThan(1);
+    expect(c.shown).toBeLessThan(11);
+    run(c, 0.5);
+    expect(c.shown).toBe(11);
+    expect(letters).toBe('Mugs,love.');
+    expect(c.talking).toBeNull();
+    expect(c.idle).toBe(false);
+    run(c, 2);
+    expect(c.idle).toBe(true);
+  });
+
+  it('only offers the answers once she has finished asking', () => {
+    const c = new Conversation();
+    const onAnswer = vi.fn();
+    c.start([{ who: 'mum', text: '…thugs…', muffled: true }, mum('Move those mugs.')], { options: ['a', 'b', 'c', 'd'], onAnswer });
+    expect(c.asking).toBe(true);
+    expect(c.options).toEqual([]);
+    run(c, 4);
+    expect(c.current?.text).toBe('Move those mugs.');
+    expect(c.options).toHaveLength(4);
+    run(c, 30);
+    expect(c.options).toHaveLength(4);
+    expect(c.answer(5)).toBe(false);
+    expect(c.answer(3)).toBe(true);
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(3);
+    expect(c.answer(3)).toBe(false);
+  });
+
+  it('lets him interrupt her, which he will', () => {
+    const c = new Conversation();
+    c.start([mum('A very long question about the state of the carpet.')], {
+      options: ['One sec!'], onAnswer: () => c.start([{ who: 'daniel', text: 'One sec!' }, mum('Mm.')]),
+    });
+    run(c, 0.1);
+    expect(c.answer(1)).toBe(true);
+    expect(c.current?.who).toBe('daniel');
+    run(c, 2.2);
+    expect(c.current?.text).toBe('Mm.');
+  });
+
+  it('queues asides politely and never over a question', () => {
+    const c = new Conversation();
+    expect(c.aside(mum('Thank you!'))).toBe(true);
+    expect(c.aside(mum('And again.'))).toBe(true);
+    expect(c.current?.text).toBe('Thank you!');
+    run(c, 2.2);
+    expect(c.current?.text).toBe('And again.');
+    c.start([mum('Well?')], { options: ['No.'], onAnswer: () => undefined });
+    expect(c.aside(mum('Hello?'))).toBe(false);
+    c.withdraw();
+    expect(c.idle).toBe(true);
+  });
+
+  it('can be hurried along', () => {
+    const c = new Conversation();
+    c.start([mum('One two three four five six.'), mum('Seven.')]);
+    c.hurry();
+    expect(c.shown).toBe(28);
+    c.hurry();
+    run(c, 0.04);
+    expect(c.current?.text).toBe('Seven.');
+  });
+
+  it('does not care how the time is sliced', () => {
+    const coarse = new Conversation();
+    const fine = new Conversation();
+    for (const c of [coarse, fine]) c.start([mum('Hello, you. Yes, you.')]);
+    for (let i = 0; i < 3; i++) coarse.update(0.1);
+    for (let i = 0; i < 30; i++) fine.update(0.01);
+    expect(Math.abs(coarse.shown - fine.shown)).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('the script', () => {
+  const lines: LineId[] = ['intro', 'mugs', 'wrappers', 'laundry', 'warn'];
+
+  it('gives Daniel four answers and Mum the last word, every time, all week', () => {
+    for (let night = 0; night < 5; night++) for (const line of [...lines, 'inspect'] as const) {
+      const ex = exchangeFor(night, line);
+      expect(ex.mum.length).toBeGreaterThan(5);
+      expect(ex.heard).toContain('…');
+      expect(repliesFor(night, line)).toHaveLength(4);
+      for (let option = 1; option <= 4; option++) {
+        const back = retortFor(night, line, option, { activity: 'combat', uses: 1, inspection: 'homework' });
+        expect(back.length).toBeGreaterThan(2);
+      }
+    }
+  });
+
+  it('never makes the same joke twice in a week', () => {
+    const said = SCRIPT.flatMap((n) => lines.flatMap((l) => [n[l].mum, n[l].cross, ...n[l].replies.map((r) => r.mum)]));
+    expect(new Set(said).size).toBe(said.length);
+  });
+
+  it('fits in the box', () => {
+    for (const n of SCRIPT) for (const l of lines) {
+      for (const text of [n[l].mum, n[l].cross]) expect(text.length, text).toBeLessThan(125);
+      for (const r of n[l].replies) expect(r.say.length, r.say).toBeLessThan(44);
+    }
+    for (const text of CAROL_CALL) expect(text.length).toBeLessThan(125);
+  });
+
+  it('looks at the screen before believing him', () => {
+    expect(retortFor(0, 'intro', 2, { activity: 'pick', uses: 1 })).toBe("You're picking flowers, love.");
+    expect(retortFor(1, 'mugs', 2, { activity: 'pick', uses: 2, caught: true })).toBe('More flowers. Vicious, are they?');
+    expect(retortFor(1, 'warn', 2, { activity: 'pick', uses: 3, caught: true })).toContain('3 wars');
+    expect(retortFor(0, 'intro', 2, { activity: 'combat', uses: 1 })).toContain('green one');
+    expect(retortFor(0, 'warn', 1, { activity: 'combat', uses: 3 })).toContain('sec number 3');
+  });
+
+  it('keeps a running total of the secs', () => {
+    expect(reminderFor(1, 'intro', 3)).toContain('3');
+    expect(reminderFor(0, 'intro', 3)).toBeNull();
+    expect(reminderFor(2, 'mugs', 9)).toBeNull();
+  });
+
+  it('hands her his favourite excuse by Friday night', () => {
+    expect(epilogueScript(2)[0]!.choices[0]!.mum).toContain('combat');
+    expect(epilogueScript(1).at(-1)!.mum).toContain('five more minutes');
+  });
+
+  it('never finishes the essay, but does get longer', () => {
+    const lengths = HOMEWORK_LINES.map((l) => l.length);
+    expect(lengths).toEqual([...lengths].sort((a, b) => a - b));
+  });
+});

@@ -9,14 +9,13 @@ import {
   type DirectorEvent,
 } from './director';
 import {
-  BARK_COOLDOWN,
-  BarkScheduler,
   MumState,
   NIGHTS,
   ONE_SEC_GRACE,
   nightSpec,
   type PromptContext,
 } from './nights';
+import { gearById } from '../mmo/sim/gear';
 
 const ctx = (patch: Partial<PromptContext> = {}): PromptContext => ({
   inCombat: false,
@@ -33,11 +32,6 @@ describe('NIGHTS data', () => {
       for (const chore of Object.values(night.slots)) {
         expect(chore.count).toBeGreaterThanOrEqual(2);
         expect(['carry', 'tug']).toContain(chore.verb);
-      }
-      // Every line slot has both tone tiers.
-      for (const line of Object.values(night.lines)) {
-        expect(line.base.length).toBeGreaterThan(0);
-        expect(line.tier2.length).toBeGreaterThan(0);
       }
     }
   });
@@ -57,6 +51,19 @@ describe('NIGHTS data', () => {
     expect(phone.at).toBeGreaterThan(0);
     expect(phone.until).toBeGreaterThan(phone.at);
     expect(phone.until).toBeLessThan(WARN_AT);
+  });
+
+  it('dangles a different, dearer thing in Wyn\'s window every night', () => {
+    const prices = NIGHTS.map((n) => gearById(n.goal).price);
+    expect(new Set(prices).size).toBe(5);
+    expect(prices).toEqual([...prices].sort((a, b) => a - b));
+  });
+
+  it('gives every world event a decent run before dinner', () => {
+    for (const night of NIGHTS) {
+      expect(night.beats.worldEvents.length).toBeGreaterThan(0);
+      for (const e of night.beats.worldEvents) expect(e.at + 36).toBeLessThan(WARN_AT);
+    }
   });
 
   it('schedules each inspection after the laundry prompt and before its cap', () => {
@@ -106,12 +113,14 @@ describe('MumState', () => {
     expect(j.graceExtendSeconds).toBe(ONE_SEC_GRACE);
   });
 
-  it('honesty pays: combat answer drops suspicion and flags the fact when true', () => {
+  it('combat is a fine excuse when it is true, and worse than useless when it is not', () => {
     const mum = new MumState(4);
     const lie = mum.onPromptClosed('answered', 2, ctx({ inCombat: false }));
-    expect(mum.suspicion).toBe(3);
+    expect(mum.suspicion).toBe(5);
     expect(lie.facts.technicallyTrue).toBeUndefined();
-    const truth = new MumState(4).onPromptClosed('answered', 2, ctx({ inCombat: true }));
+    const honest = new MumState(4);
+    const truth = honest.onPromptClosed('answered', 2, ctx({ inCombat: true }));
+    expect(honest.suspicion).toBe(3);
     expect(truth.facts.technicallyTrue).toBe(true);
   });
 
@@ -139,8 +148,8 @@ describe('MumState', () => {
 
   it('penalises reusing an excuse within the night', () => {
     const mum = new MumState(0);
-    mum.onPromptClosed('answered', 2, ctx()); // -1 → 0 (clamped)
-    mum.onPromptClosed('answered', 2, ctx()); // reuse +1, honesty -1 → 0
+    mum.onPromptClosed('answered', 2, ctx({ inCombat: true })); // -1 → 0 (clamped)
+    mum.onPromptClosed('answered', 2, ctx({ inCombat: true })); // reuse +1, honesty -1 → 0
     expect(mum.suspicion).toBe(0);
     mum.onPromptClosed('answered', 1, ctx()); // +1
     mum.onPromptClosed('answered', 1, ctx()); // reuse +1, one-sec +1
@@ -151,27 +160,14 @@ describe('MumState', () => {
     const mum = new MumState(6);
     mum.onChoreCompleted();
     expect(mum.suspicion).toBe(4);
-    mum.onInspection(false);
+    mum.onChoreOverdue();
+    expect(mum.suspicion).toBe(5);
+    mum.onInspection('caught');
+    expect(mum.suspicion).toBe(7);
+    mum.onInspection('flipped');
     expect(mum.suspicion).toBe(6);
-    mum.onInspection(true);
+    mum.onInspection('homework');
     expect(mum.suspicion).toBe(3);
-  });
-});
-
-describe('BarkScheduler', () => {
-  it('picks tier-appropriate lines once per trigger with a cooldown', () => {
-    const barks = new BarkScheduler({
-      choreDone: ['warm', 'frosty'],
-      lampOn: ['lamp', 'lamp2'],
-    });
-    expect(barks.pick('choreDone', 0, 10)).toBe('warm');
-    // Cooldown blocks the next trigger for a while…
-    expect(barks.pick('lampOn', 0, 10 + BARK_COOLDOWN - 1)).toBeNull();
-    // …and the same trigger never repeats.
-    expect(barks.pick('choreDone', 0, 100)).toBeNull();
-    expect(barks.pick('lampOn', 2, 100)).toBe('lamp2');
-    // Unscripted triggers are silent.
-    expect(barks.pick('modemReturn', 0, 500)).toBeNull();
   });
 });
 
@@ -189,7 +185,7 @@ describe('director night hooks', () => {
     const log = collect(d, WARN_AT + 5);
     const leadIns = log.filter((e) => e.ev.type === 'promptLeadIn');
     const lineIds = leadIns.map((e) => (e.ev.type === 'promptLeadIn' ? e.ev.lineId : ''));
-    expect(lineIds).toEqual(['mugs', 'wrappers', 'laundry', 'warn']);
+    expect(lineIds).toEqual(['intro', 'mugs', 'wrappers', 'laundry', 'warn']);
     for (const lead of leadIns) {
       if (lead.ev.type !== 'promptLeadIn') continue;
       const fire = log.find(

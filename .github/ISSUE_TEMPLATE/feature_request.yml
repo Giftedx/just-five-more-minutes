@@ -15,7 +15,7 @@ body:
     id: solution
     attributes:
       label: Proposed idea
-      description: How might it work in Room Mode, Mudwick, or the scorecard?
+      description: How might it work in the bedroom, Mudwick, or the report card?
     validations:
       required: true
 
@@ -24,8 +24,8 @@ body:
     attributes:
       label: Which layer?
       options:
-        - label: 3D bedroom (Room Mode)
-        - label: Mudwick Online (PC Mode)
+        - label: 3D bedroom
+        - label: Mudwick Online
         - label: Mum / chores / dialogue
         - label: Scorecard / end-of-session
         - label: Audio / UI polish

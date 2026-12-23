@@ -5,7 +5,7 @@
 ## Test plan
 
 - [ ] `npm run verify` passes locally
-- [ ] Played through manually (Room Mode / PC Mode as relevant)
+- [ ] Played through manually (in the chair and out of it, as relevant)
 
 ## Screenshots / clips
 

@@ -1,73 +1,19 @@
 /** Supported-device gate for the full game. */
 
+import { el } from './dom';
+
 export type DeviceBlockReason = 'pointer' | 'viewport';
 
 const finePointer = window.matchMedia('(any-pointer: fine)');
 
-interface GateContent {
-  eyebrow: string;
-  title: string;
-  copy: string;
-}
-
-const GATE_CONTENT: Readonly<Record<DeviceBlockReason, GateContent>> = {
-  pointer: {
-    eyebrow: 'EQUIPMENT CHECK · POINTER',
-    title: 'Mouse and keyboard required.',
-    copy: 'This one needs a keyboard, a mouse, and a chair you refuse to leave.',
-  },
-  viewport: {
-    eyebrow: 'EQUIPMENT CHECK · WINDOW',
-    title: 'Not enough desk space.',
-    copy: 'Mudwick needs a little more desk space. Widen this window to at least 900 pixels.',
-  },
-};
-
-const makeElement = <K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  text?: string,
-): HTMLElementTagNameMap[K] => {
-  const element = document.createElement(tag);
-  element.className = className;
-  if (text !== undefined) element.textContent = text;
-  return element;
+const COPY: Readonly<Record<DeviceBlockReason, { title: string; text: string }>> = {
+  pointer: { title: "You'll need a mouse.", text: 'And a keyboard. And a chair you refuse to leave.' },
+  viewport: { title: 'Bit cramped in here.', text: 'Mudwick needs more desk space. Make this window at least 900 pixels wide and the evening will start by itself.' },
 };
 
 function renderGate(gate: HTMLDivElement, reason: DeviceBlockReason): void {
-  const content = GATE_CONTENT[reason];
-  const card = makeElement('section', 'mobile-gate-card');
-  card.setAttribute('aria-labelledby', 'mobile-gate-title');
-
-  const header = makeElement('header', 'mobile-gate-header');
-  header.append(
-    makeElement('span', 'mobile-gate-eyebrow', content.eyebrow),
-    makeElement('span', 'mobile-gate-badge', 'FAILED'),
-  );
-
-  const visual = makeElement('div', 'mobile-gate-visual');
-  visual.setAttribute('aria-hidden', 'true');
-  const crt = makeElement('div', 'mobile-gate-crt');
-  const screen = makeElement('div', 'mobile-gate-screen');
-  screen.append(
-    makeElement('span', 'mobile-gate-screen-title', 'MUDWICK ONLINE'),
-    makeElement('span', 'mobile-gate-goblin'),
-    makeElement('span', 'mobile-gate-screen-status', 'WAITING...'),
-  );
-  crt.append(screen, makeElement('span', 'mobile-gate-led'));
-  visual.append(crt);
-
-  const copy = makeElement('div', 'mobile-gate-message');
-  const title = makeElement('h1', 'mobile-gate-title', content.title);
-  title.id = 'mobile-gate-title';
-  copy.append(
-    title,
-    makeElement('p', 'mobile-gate-copy', content.copy),
-    makeElement('p', 'mobile-gate-note', 'The evening starts automatically when this check passes.'),
-  );
-
-  card.append(header, visual, copy);
-  gate.replaceChildren(card);
+  const { title, text } = COPY[reason];
+  gate.replaceChildren(el('section', 'note', el('h1', '', title), el('p', '', text)));
 }
 
 export function deviceBlockReason(): DeviceBlockReason | null {
@@ -96,7 +42,7 @@ export function installGate(
     }
     if (!gate) {
       gate = document.createElement('div');
-      gate.className = 'mobile-gate';
+      gate.className = 'gate';
       gate.setAttribute('role', 'alert');
       parent.appendChild(gate);
     }

@@ -1,1004 +1,1111 @@
-import { AudioSynth } from './audio/synth';
-import { choreDefsFor, type ChoreDef } from './host/chores';
-import { HostApp } from './host/app';
-import type { RoomNightConfig } from './host/room';
-import {
-  BANNER_AT,
-  Director,
-  PROMPT_DURATION,
-  SESSION_LENGTH,
-  WARN_AT,
-  type ChoreId,
-  type DirectorEvent,
-  type LineId,
-} from './director/director';
-import {
-  BarkScheduler,
-  MUM_TIER_LABELS,
-  MumState,
-  nightSpec,
-  type BarkTrigger,
-  type NightSpec,
-} from './director/nights';
-import { computeScore, type SessionData } from './score/score';
-import {
-  recordReport,
-  type ReportHistorySummary,
-} from './score/history';
-import {
-  completeWeek,
-  loadCareer,
-  recordNight,
-  saveCareer,
-  weekComplete,
-  type Career,
-} from './score/career';
-import { collectedEndingCount, endingGallery, gradeFor, weekVerdict } from './score/week';
-import { levelOf } from './mmo/sim/osrs';
+/**
+ * One boy, one bedroom, one camera, one frame at a time. This file owns the
+ * loop and the wiring; it does not own any of the jokes.
+ */
+import * as THREE from 'three';
+import { Sound } from './audio/sound';
+import { Conversation, type MumMood } from './dialogue/conversation';
+import { epilogueScript } from './dialogue/converse';
+import { Examiner, type ExamineId } from './dialogue/examine';
+import { HOMEWORK_LINES } from './dialogue/script';
+import { SESSION_LENGTH } from './director/director';
+import { NIGHTS, nightSpec, type NightSpec } from './director/nights';
+import { Evening, type Cue, type Witness } from './evening';
+import { MudwickClient } from './mmo/client/client';
+import type { DialogueView } from './mmo/client/ui';
+import { gearById } from './mmo/sim/gear';
 import type { SimEvent } from './mmo/sim/types';
-import { createSessionSeed } from './session';
-import { MILESTONE_LABELS } from './mmo/render/renderer';
-import { Hud } from './ui/hud';
-import { showScorecard, showWeekVerdict } from './ui/scorecard';
-import { showTitle, type WeekView } from './ui/title';
+import {
+  completeWeek, favouriteExcuse, freshCareer, loadCareer, recordNight, saveCareer, weekComplete, type Career,
+} from './score/career';
+import { recordReport, type ReportHistorySummary } from './score/history';
+import { subjects } from './score/remarks';
+import { computeScore } from './score/score';
+import { collectedEndingCount, ENDING_ARCHIVE, endingGallery, gradeFor, weekVerdict } from './score/week';
+import { createSessionSeed, formatSessionSeed } from './session';
+import { Overlay, type OverlayView } from './ui/overlay';
+import { showPause } from './ui/pause';
+import { showReport, showVerdict } from './ui/report';
+import { showTitle } from './ui/title';
+import { ChatHeads } from './world/chathead';
+import { aimAt, Clutter, lob, type ItemProp, type Target, type TugPoint } from './world/clutter';
+import { buildCrt, type Crt } from './world/crt';
+import { disposeTree } from './world/kit';
+import { Mum } from './world/mum';
+import { PostChain } from './world/post';
+import { anglesOf, EYE_STANDING, Rig, turn } from './world/rig';
+import { buildRoom, CRT_AT, DOOR, proxyBox, type Hotspot, type RoomWorld } from './world/room';
+import { Stage } from './world/stage';
 
 export interface GameOptions {
   speed: number;
   startAt: number;
   skipTitle: boolean;
   seed?: number;
-  /** Dev override (?night=0..4); defaults to the career's current night. */
+  /** Plays this night without touching the career file. */
   night?: number;
+  low?: boolean;
 }
 
-function roomConfigFor(spec: NightSpec): RoomNightConfig {
-  return {
-    chores: (['mugs', 'wrappers', 'laundry'] as const).map((slot) => ({
-      slot,
-      physical: spec.slots[slot].id,
-      count: spec.slots[slot].count,
-    })),
-    phone: spec.beats.phone !== undefined,
-  };
-}
+type State = 'title' | 'playing' | 'dinner' | 'report' | 'epilogue' | 'verdict';
+interface Choice { label: string; run: () => void }
 
-const CHORE_ORDER: readonly ChoreId[] = ['mugs', 'wrappers', 'laundry'];
+const REACH_STANDING = 2.0;
+const REACH_SEATED = 1.45;
+/** How long the internet takes. */
+const DIAL_SECONDS = 3.4;
+/** The evening starts by itself if he just sits there admiring the login screen. */
+const PATIENCE = 25;
+const DOMESTICS = 12;
+const AT_THE_DOOR = { x: -0.62, z: 1.42, yaw: -0.5, pitch: -0.17 } as const;
+/** Friday, 21:52. Across the carpet towards the light. */
+const CREEP = [AT_THE_DOOR, { x: -0.3, z: 1 }, { x: 0.12, z: 0.62 }] as const;
+const DIGITS = ['Digit1', 'Digit2', 'Digit3', 'Digit4'] as const;
+const NUMPAD = ['Numpad1', 'Numpad2', 'Numpad3', 'Numpad4'] as const;
+const WALK_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
 
-export const AWAY_PLAN_TUTORIAL = {
-  text: 'Auto-pilot engaged. This is definitely allowed. Set the CRT AWAY PLAN before leaving.',
-  durationMs: 6500,
-  tone: 'neutral',
-} as const;
+const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
+const ease = (dt: number, rate: number): number => 1 - Math.exp(-dt * rate);
 
-export function crossWorldToast(event: SimEvent): string | null {
-  if (event.type === 'playerDied' && event.whileAway) {
-    return 'Mudwick: you died while unsupervised.';
-  }
-  if (event.type === 'questComplete') {
-    return `Wyn contract complete — ${event.reward} gp.`;
-  }
-  return null;
-}
-
-export function choreDoneToast(label: string, completedInDanger: boolean): string {
-  return completedInDanger
-    ? 'Sorted while your avatar was in mortal danger. Efficient.'
-    : `${label} — sorted.`;
-}
-
-function recordReportSafely(total: number): ReportHistorySummary {
+function store<T>(use: (s: Storage) => T, fallback: T): T {
   try {
-    return recordReport(localStorage, total);
+    return use(localStorage);
   } catch {
-    return {
-      runNumber: 1,
-      best: total,
-      previousTotal: null,
-      delta: null,
-      isNewBest: true,
-      persisted: false,
-    };
+    return fallback;
   }
 }
 
-function loadCareerSafely(): Career {
-  try {
-    return loadCareer(localStorage);
-  } catch {
-    return loadCareer({ getItem: () => null, setItem: () => undefined });
-  }
-}
-
-/**
- * Embedded webviews can forbid pointer lock via permissions policy; requesting
- * it there rejects with a SecurityError forever. Detect that up front so the
- * game can fall back to drag-look instead of freezing at "click to start".
- */
-export function pointerLockAvailable(doc: Document = document): boolean {
-  const policy = (doc as { featurePolicy?: { allowsFeature?: (name: string) => boolean } }).featurePolicy;
-  if (policy?.allowsFeature) {
-    try {
-      return policy.allowsFeature('pointer-lock');
-    } catch {
-      return true;
-    }
-  }
-  return true; // no Permissions Policy API (e.g. Firefox): assume available
-}
-
-/** Mum's comeback for each of the four excuses. She has heard them all. */
-const MUM_RETORTS: readonly string[] = [
-  "Mm. Starting the sixty seconds I don't believe in.",
-  "You're in a bedroom, love. The only combat up here is with the laundry.",
-  'The economy survived the Bronze Age collapse. It can survive your dinner.',
-  'So is the washing-up, technically. Historical. Some of it ancient.',
-];
-
-/** Full session: title -> five minutes of divided attention -> incident report. */
 export class Game {
-  private root: HTMLElement;
-  private opts: GameOptions;
-  private readonly sessionSeed: number;
-  private host: HostApp;
-  private director: Director;
-  private hud: Hud;
-  private audio: AudioSynth;
-  private state: 'title' | 'playing' | 'ended' = 'title';
-  private choreCompletedInDanger = false;
-  private silhouetteHideAt = 0;
-  // ---- the school week
+  state: State = 'title';
+  readonly evening: Evening;
+  readonly client: MudwickClient;
+  readonly rig: Rig;
+  readonly clutter: Clutter;
+  readonly stage: Stage;
+  readonly room: RoomWorld;
+  readonly crt: Crt;
+  readonly canvas: HTMLCanvasElement;
+  /** 0..1. At 1 there is no bedroom, only Mudwick. */
+  immersion = 0;
+  paused = false;
+
+  private readonly spec: NightSpec;
+  private readonly seed: number;
+  private readonly practice: boolean;
   private career: Career;
-  private readonly night: NightSpec;
-  private readonly choreDefs: Record<ChoreId, ChoreDef>;
-  private mum: MumState;
-  private barks: BarkScheduler;
-  private lieDebtTonight = 0;
-  private archivistSpentTonight = false;
-  private lastTradeT = Number.NEGATIVE_INFINITY;
-  private factFlags = {
-    technicallyTrue: false,
-    evidenceBased: false,
-    archivist: false,
-    modemScream: false,
-    oldestTrick: false,
-  };
-  private inspectionFailed = false;
-  private phonePhase: 'idle' | 'down' | 'done' = 'idle';
-  private combatAtDisconnect = false;
-  private deathsAtDisconnect = 0;
-  private inspectionFired = false;
-  private panicArmedUntil = Number.NEGATIVE_INFINITY;
-  private inspectionDefused = false;
-  private homeworkOffAt = Number.NEGATIVE_INFINITY;
-  private lampOn = false;
-  /** Pause-frozen HUD clock (ms). Director time freezes on pause; wall-clock
-   *  timers would desync subtitles/prompt bar from the director, so the HUD
-   *  runs on this clock instead. */
-  private gameNow = 0;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly post: PostChain;
+  private readonly heads: ChatHeads;
+  private readonly overlay: Overlay;
+  private readonly sound = new Sound();
+  private readonly mum = new Mum();
+  private readonly examiner = new Examiner();
+  private readonly hand = new THREE.Group();
+  private readonly spots: Hotspot[] = [];
+  private readonly ray = new THREE.Raycaster();
+  private readonly door = new THREE.Vector3(DOOR.x, 1.45, DOOR.z);
+  private readonly tmp = new THREE.Vector3();
+  private readonly undo: (() => void)[] = [];
   private raf = 0;
-  private overlays: HTMLElement[] = [];
+  private last = 0;
+  private time = 0;
   private disposed = false;
-  /** Pointer lock has been held at least once (real keyboard+mouse session). */
-  private hadPointerLock = false;
-  /** A normal title-screen run cannot advance until its first room lock. */
-  private pointerLockRequired = false;
-  private hiddenPause = false;
-  private pauseOverlay: HTMLDivElement | null = null;
-  private titleDispose: (() => void) | null = null;
-  private volumeControl: HTMLDivElement;
-  private docListeners: [string, () => void][] = [];
-  private timers: number[] = [];
 
-  constructor(
-    root: HTMLElement,
-    opts: GameOptions,
-    private readonly onRestart: () => void,
-  ) {
-    this.root = root;
-    this.opts = opts;
-    this.sessionSeed = opts.seed ?? createSessionSeed();
+  private talk: Conversation;
+  private view: DialogueView | null = null;
+  private menu: { choices: Choice[]; hover: number; travel: number } | null = null;
+  private target: { spot: Hotspot; distance: number } | null = null;
+  private held: ItemProp | null = null;
+  private mouth = 0;
+  private mouthWant = 0;
+  private mood: MumMood = 'warm';
 
-    this.career = loadCareerSafely();
-    const nightIndex = opts.night ?? this.career.week.night;
-    this.night = nightSpec(nightIndex);
-    this.choreDefs = choreDefsFor(this.night);
-    this.mum = new MumState(this.career.week.suspicionCarry);
-    this.barks = new BarkScheduler(this.night.barks);
+  private locked = false;
+  /** Pointer lock is not to be had here, so the ordinary mouse will do. */
+  private loose = false;
+  private pauseCard: HTMLElement | null = null;
+  private title: ReturnType<typeof showTitle> | null = null;
+  private card: HTMLElement | null = null;
+  private idle = { x: 0, y: 0 };
 
-    this.host = new HostApp(root, {
-      speed: opts.speed,
-      seed: this.sessionSeed,
-      roomConfig: roomConfigFor(this.night),
-      choreDefs: this.choreDefs,
-      character: {
-        coins: this.career.character.coins,
-        xp: { ...this.career.character.xp },
-        bridgePass: this.career.character.bridgePass,
-      },
-      doubleXp: this.night.beats.doubleXp ?? false,
+  private clock = false;
+  private waited = 0;
+  private dialling = -1;
+  private essay = 0;
+  private sinceAct = 0;
+  private lamp = { on: false, k: 0 };
+  private big = 0;
+  private endT = 0;
+  private endStep = 0;
+  private beat = 0;
+  private power = 1;
+  private shadowAge = 1;
+  private pcAge = 1;
+  private wasOnScreen = false;
+  private hints = { sit: 0, stand: 0 };
+  private slow = { time: 0, frames: 0 };
+  private ratio: number;
+
+  constructor(private readonly root: HTMLElement, private readonly opts: GameOptions, private readonly onRestart: () => void) {
+    this.career = store(loadCareer, freshCareer());
+    this.practice = opts.night !== undefined;
+    this.spec = nightSpec(opts.night ?? this.career.week.night);
+    this.seed = opts.seed ?? createSessionSeed();
+    const { character, week } = this.career;
+
+    this.client = new MudwickClient({
+      seed: this.seed, speed: opts.speed, night: this.spec.night, character, doubleXp: this.spec.beats.doubleXp ?? false,
+      goal: gearById(this.spec.goal).price, goalGear: this.spec.goal,
     });
-    this.host.mmo.sim.awayPlan = { ...this.career.character.awayPlan };
-    this.director = new Director(opts.startAt);
-    this.hud = new Hud(root);
-    this.audio = new AudioSynth();
-    this.volumeControl = this.buildVolumeControl();
+    this.client.sim.awayPlan = { ...character.awayPlan };
+    this.client.loginSubtitle = this.spec.beats.doubleXp ? 'DOUBLE XP TONIGHT ONLY' : `World 1. ${NIGHTS[this.spec.night]!.day}.`;
 
-    // Seeded sessions (dev `?t=`) need already-requested chores mirrored.
-    for (const c of CHORE_ORDER) {
-      if (this.director.chores[c].requestedAt !== null) {
-        this.host.interact.tracker.request(c);
-      }
-    }
-    if (opts.startAt > BANNER_AT) {
-      this.revealObjective();
-    }
+    // ----- the bedroom
+    this.canvas = document.createElement('canvas');
+    this.canvas.id = 'room-canvas';
+    this.canvas.tabIndex = -1;
+    this.canvas.setAttribute('aria-label', "Daniel's bedroom, October 2004");
+    root.append(this.canvas);
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance' });
+    this.ratio = opts.low ? 0.5 : Math.min(2, window.devicePixelRatio || 1);
+    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.renderer.setClearColor(0, 1);
+    this.renderer.shadowMap.enabled = !opts.low;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    const physical = Object.values(this.spec.slots).map((c) => c.id);
+    this.room = buildRoom({ night: this.spec.night, phone: true, curtainsClosed: physical.includes('curtains'), bedUnmade: physical.includes('bed') });
+    this.crt = buildCrt(this.client.canvas);
+    this.crt.root.position.set(...CRT_AT);
+    this.crt.root.rotation.x = -0.045;
+    this.room.root.add(this.crt.root, this.mum.root);
+    this.clutter = new Clutter(this.room, this.spec);
+    this.stage = new Stage(this.room, this.mum);
+    this.rig = new Rig(window.innerWidth / window.innerHeight, this.crt, () => this.room.colliders);
+    this.rig.camera.add(this.hand);
+    this.scene.add(this.room.root, this.rig.camera);
+    this.post = new PostChain(this.renderer, opts.low ? 0 : 4);
+    this.heads = new ChatHeads(this.renderer);
+    this.overlay = new Overlay(root);
 
+    const monitor = proxyBox(0.48, 0.46, 0.4, [CRT_AT[0], CRT_AT[1], CRT_AT[2] - 0.05]);
+    const mumProxy = proxyBox(0.5, 1.62, 0.42, [0, 0.82, 0]);
+    this.room.root.add(monitor);
+    this.mum.root.add(mumProxy);
+    this.spots.push(
+      ...this.room.hotspots,
+      { id: 'monitor', name: 'Computer', examine: 'monitor', proxy: monitor },
+      { id: 'mum', name: 'Mum', examine: 'mum', proxy: mumProxy },
+    );
+
+    this.evening = new Evening({
+      spec: this.spec, startAt: opts.startAt, suspicion: week.suspicionCarry, lieDebt: week.lieDebt, archivistUsed: week.archivistUsed,
+      items: [...this.clutter.items, ...this.clutter.tugs].map((i) => ({ id: i.id, chore: i.chore })),
+    });
+    this.talk = this.evening.talk;
+    this.hear(this.talk);
     this.wire();
-    this.wirePause();
-    // Seeded sessions need the chore chips painted too, not just the tracker.
-    this.refreshChoreChip();
+    this.scene.updateMatrixWorld(true);
   }
 
-  private wirePause(): void {
-    const onLockChange = (): void => {
-      if (this.host.pointerLocked) this.hadPointerLock = true;
-      this.syncPauseOverlay();
-    };
-    const onVisibility = (): void => {
-      // Dev runs (?speed>1) skip the hidden-pause so headless smoke tests
-      // can drive a backgrounded tab to the scorecard.
-      if (this.opts.speed === 1) this.hiddenPause = document.hidden;
-      this.syncPauseOverlay();
-    };
-    document.addEventListener('pointerlockchange', onLockChange);
-    document.addEventListener('visibilitychange', onVisibility);
-    this.docListeners.push(['pointerlockchange', onLockChange], ['visibilitychange', onVisibility]);
-  }
-
-  /** True while the director AND the sim should both be frozen. */
-  private get paused(): boolean {
-    if (this.state !== 'playing') return false;
-    if (this.hiddenPause) return true;
-    // PC Mode has no lock. A normal room run freezes before first lock and
-    // whenever that lock is later lost; automation can opt out with skipTitle.
-    return this.host.mode === 'room' && this.pointerLockRequired && !this.host.pointerLocked;
-  }
-
-  private syncPauseOverlay(): void {
-    const show = this.paused && !document.hidden;
-    let focusHint = false;
-    if (show && !this.pauseOverlay) {
-      const el = document.createElement('div');
-      el.className = 'pause-overlay';
-      el.setAttribute('role', 'dialog');
-      el.setAttribute('aria-labelledby', 'j5mm-pause-title');
-      el.setAttribute('aria-describedby', 'j5mm-pause-copy');
-      const panel = document.createElement('section');
-      panel.className = 'pause-overlay-panel';
-      const eyebrow = document.createElement('p');
-      eyebrow.className = 'pause-overlay-eyebrow';
-      const title = document.createElement('h2');
-      title.id = 'j5mm-pause-title';
-      title.className = 'pause-overlay-title';
-      const copy = document.createElement('p');
-      copy.id = 'j5mm-pause-copy';
-      copy.className = 'pause-overlay-copy';
-      const hint = document.createElement('button');
-      hint.type = 'button';
-      hint.className = 'pause-overlay-hint';
-      hint.addEventListener('click', () => this.host.requestPointerLock());
-      panel.append(eyebrow, title, copy, hint);
-      el.appendChild(panel);
-      this.root.appendChild(el);
-      this.pauseOverlay = el;
-      focusHint = true;
-    }
-    if (show && this.pauseOverlay) {
-      const eyebrow = this.pauseOverlay.querySelector<HTMLElement>('.pause-overlay-eyebrow');
-      const title = this.pauseOverlay.querySelector<HTMLElement>('.pause-overlay-title');
-      const copy = this.pauseOverlay.querySelector<HTMLElement>('.pause-overlay-copy');
-      const hint = this.pauseOverlay.querySelector<HTMLButtonElement>('.pause-overlay-hint');
-      if (eyebrow) eyebrow.textContent = this.hadPointerLock ? 'ROOM MODE · PAUSED' : 'ROOM MODE · INPUT CHECK';
-      if (title) title.textContent = this.hadPointerLock ? 'The room is holding still.' : 'Ready when you are.';
-      if (copy) {
-        copy.textContent = this.hadPointerLock
-          ? 'Dinner and Mudwick are frozen until you return.'
-          : 'The room is paused until it has your mouse.';
-      }
-      if (hint) {
-        hint.textContent = this.hadPointerLock ? 'Resume looking' : 'Click to start looking';
-        if (focusHint) hint.focus({ preventScroll: true });
-      }
-    } else if (!show && this.pauseOverlay) {
-      this.pauseOverlay.remove();
-      this.pauseOverlay = null;
-    }
-  }
+  // ----- beginnings ------------------------------------------------------------
 
   start(): void {
-    if (this.disposed) return;
-    // A week finished in a previous visit: the verdict comes before anything.
-    if (weekComplete(this.career) && this.opts.night === undefined) {
-      if (this.opts.skipTitle) {
-        this.finishWeekSilently();
-        this.restart();
-        return;
-      } else {
-        this.showVerdictThenRestart();
-        this.loop();
-        return;
-      }
-    }
-    if (this.opts.skipTitle) {
-      this.begin(false);
-    } else {
-      this.setVolumeControlVisible(false);
-      const week: WeekView = {
-        grades: this.career.week.reports.map((r) => gradeFor(r.total)),
-        night: this.night.night,
-        card: this.night.card,
-        gallery: endingGallery(this.career.gallery),
-      };
-      this.titleDispose = showTitle(
-        this.root,
-        this.audio,
-        () => {
-          this.setVolumeControlVisible(true);
-          this.begin(true);
-        },
-        week,
-        () => this.fullReset(),
-      );
-    }
-    this.loop();
+    Object.assign(this.rig.stand, AT_THE_DOOR);
+    this.sound.setVolume(store((s) => {
+      const v = Number(s.getItem('j5mm-volume') ?? '0.6');
+      return Number.isFinite(v) ? v : 0.6;
+    }, 0.6));
+    this.renderer.compile(this.scene, this.rig.camera);
+    this.heads.update(1, 'mum', 'warm', 0, 0);
+    if (!this.practice && weekComplete(this.career)) this.verdict();
+    else if (this.opts.skipTitle) {
+      this.state = 'playing';
+      this.rig.sitDown();
+      this.rig.sit = 1;
+      this.client.screen = 'game';
+      this.clock = true;
+      this.canvas.classList.add('is-playing');
+    } else this.showTitle();
+    this.raf = requestAnimationFrame(this.frame);
   }
 
-  private finishWeekSilently(): void {
-    const verdict = weekVerdict(
-      this.career.week.reports,
-      this.career.week.lieDebt,
-      this.career.week.suspicionCarry,
-    );
-    this.career = completeWeek(this.career, verdict.endingId, verdict.weekTotal);
-    try {
-      saveCareer(localStorage, this.career);
-    } catch {
-      // persistence optional
-    }
-  }
-
-  private showVerdictThenRestart(): void {
-    this.setVolumeControlVisible(false);
-    const verdict = weekVerdict(
-      this.career.week.reports,
-      this.career.week.lieDebt,
-      this.career.week.suspicionCarry,
-    );
-    const galleryCount = collectedEndingCount([...this.career.gallery, verdict.endingId]);
-    const card = showWeekVerdict(this.root, verdict, galleryCount, () => {
-      this.career = completeWeek(this.career, verdict.endingId, verdict.weekTotal);
-      try {
-        saveCareer(localStorage, this.career);
-      } catch {
-        // persistence optional
-      }
-      this.restart();
+  private showTitle(): void {
+    const { week } = this.career;
+    this.title = showTitle(this.root, {
+      day: this.spec.day, title: this.spec.title, night: this.spec.night, grades: week.reports.map((r) => gradeFor(r.total)),
+      endings: endingGallery(this.career.gallery), volume: this.sound.getVolume(),
+      hasCareer: week.reports.length > 0 || this.career.gallery.length > 0 || this.career.character.gear.length > 0,
+    }, {
+      onBegin: () => this.begin(),
+      onVolume: (v) => this.setVolume(v),
+      onReset: () => {
+        store((s) => {
+          s.removeItem('j5mm-career-v1');
+          s.removeItem('j5mm-report-history-v1');
+        }, undefined);
+        this.onRestart();
+      },
     });
-    this.overlays.push(card);
   }
 
-  private fullReset(): void {
-    try {
-      localStorage.removeItem('j5mm-career-v1');
-      localStorage.removeItem('j5mm-report-history-v1');
-    } catch {
-      // nothing to forget, then
-    }
-    this.restart();
+  private setVolume(v: number): void {
+    this.sound.setVolume(v);
+    store((s) => s.setItem('j5mm-volume', String(v)), undefined);
   }
 
-  private begin(lockPointer: boolean): void {
+  /** From the doorway to the chair to the glass, without cutting. */
+  private begin(): void {
     if (this.state !== 'title') return;
     this.state = 'playing';
-    const canLock = lockPointer && pointerLockAvailable();
-    this.pointerLockRequired = canLock;
-    if (lockPointer && !canLock) {
-      // Locked-down embed: play anyway, drag to look.
-      this.host.router.dragLook = true;
-      this.hud.showToast('Pointer lock unavailable here — hold the mouse button and drag to look.', this.gameNow, 6000);
+    this.title?.leave();
+    this.title = null;
+    this.canvas.classList.add('is-playing');
+    this.canvas.focus({ preventScroll: true });
+    this.grabMouse();
+    this.rig.sitSeconds = 2.7 / Math.min(4, this.opts.speed);
+    this.rig.sitDown();
+    window.setTimeout(() => this.disposed || this.sound.chair(true), 1100);
+  }
+
+  private grabMouse(): void {
+    this.locked = false;
+    const failed = (): void => {
+      this.loose = true;
+    };
+    try {
+      const asked = this.canvas.requestPointerLock() as Promise<void> | undefined;
+      asked?.catch?.(failed);
+    } catch {
+      failed();
     }
-    this.hud.setCrosshairVisible(true);
-    this.syncPauseOverlay();
-    if (canLock) this.host.requestPointerLock();
+  }
+
+  // ----- the mouse and the keys -----------------------------------------------------
+
+  private get playable(): boolean {
+    return !this.paused && (this.state === 'playing' || this.state === 'epilogue');
   }
 
   private wire(): void {
-    const respond = (n: number): void => {
-      const ev = this.director.respond(n);
-      if (ev) this.handleDirectorEvent(ev);
+    const on = <T extends Event>(to: EventTarget, type: string, fn: (e: T) => void): void => {
+      to.addEventListener(type, fn as EventListener);
+      this.undo.push(() => to.removeEventListener(type, fn as EventListener));
     };
-    this.host.router.onPromptOption = respond;
-    this.hud.onPromptClick = respond;
-
-    this.host.hooks.onModeChange = (mode) => {
-      this.hud.setCrosshairVisible(mode === 'room' && this.state === 'playing');
-      if (mode === 'pc') this.hud.setInteractLabel(null);
-      if (
-        mode === 'room'
-        && this.state === 'playing'
-        && this.night.night === 0
-        && !this.career.tutorials.awayPlanSeen
-      ) {
-        // Mark before touching storage or HUD: even privacy modes and exhausted
-        // quotas must not turn the lesson into same-session nagging.
-        this.career = {
-          ...this.career,
-          tutorials: { ...this.career.tutorials, awayPlanSeen: true },
-        };
-        try {
-          saveCareer(localStorage, this.career);
-        } catch {
-          // Persistence is optional; the in-memory mark still suppresses spam.
-        }
-        this.hud.showToast(
-          AWAY_PLAN_TUTORIAL.text,
-          this.gameNow,
-          AWAY_PLAN_TUTORIAL.durationMs,
-          AWAY_PLAN_TUTORIAL.tone,
-        );
-      }
-      this.syncPauseOverlay();
-    };
-
-    this.host.interact.onTrackerEvents = (events) => {
-      for (const e of events) {
-        if (e.type === 'choreStarted') {
-          this.director.noteChoreStarted(e.chore);
-        } else if (e.type === 'choreCompleted') {
-          this.director.noteChoreCompleted(e.chore);
-          this.mum.onChoreCompleted();
-          const sim = this.host.mmo.sim;
-          const completedInDanger = this.host.mmo.inCombat || sim.player.hp <= 4;
-          if (completedInDanger) {
-            this.choreCompletedInDanger = true;
-          }
-          const { done, total } = this.host.interact.tracker.progress(e.chore);
-          this.hud.showToast(
-            choreDoneToast(`${this.choreDefs[e.chore].chip} ${done}/${total}`, completedInDanger),
-            this.gameNow,
-          );
-          this.audio.choreDone();
-          this.sayBark('choreDone');
-        }
-      }
-      this.refreshChoreChip();
-    };
-
-    this.host.router.onPanic = () => this.panic();
-
-    this.host.interact.onAct = (kind) => {
-      if (kind === 'pickup') this.audio.pickup();
-      else this.audio.place();
-    };
-
-    // MMO sounds are diegetic: when the player is across the room they come
-    // out of the CRT's little speaker, so they play attenuated.
-    const mmoGain = (): number => (this.host.mode === 'room' ? 0.4 : 1);
-    this.host.mmo.onUiSound = () => this.audio.atGain(mmoGain(), () => this.audio.mmoClick());
-    this.host.mmo.onEvents = (events) =>
-      this.audio.atGain(mmoGain(), () => this.handleMmoEvents(events));
-  }
-
-  private handleMmoEvents(events: readonly SimEvent[]): void {
-    for (const e of events) {
-      if (e.type === 'trade') this.lastTradeT = this.director.t;
-      const toast = crossWorldToast(e);
-      if (toast !== null) {
-        this.hud.showToast(
-          toast,
-          this.gameNow,
-          e.type === 'playerDied' ? 4200 : 3200,
-          e.type === 'playerDied' ? 'danger' : 'success',
-        );
-      }
-
-      switch (e.type) {
-        case 'chop':
-          this.audio.chop();
-          break;
-        case 'goblinDied':
-        case 'trade':
-          this.audio.coin();
-          break;
-        case 'playerSwing':
-        case 'goblinSwing':
-          if (e.damage > 0) this.audio.hit();
-          break;
-        case 'playerDied':
-          this.audio.deathSting();
-          break;
-        case 'objectiveHit':
-        case 'allSkills99':
-          this.audio.fanfare();
-          break;
-        case 'levelUp':
-        case 'questComplete':
-          this.audio.levelUp();
-          break;
-        case 'eat':
-        case 'flax':
-        case 'fishCaught':
-        case 'breadBought':
-          this.audio.pickup();
-          break;
-        case 'shrimpCooked':
-          this.audio.place();
-          break;
-        case 'invFull':
-        case 'shrimpBurnt':
-        case 'tooPoor':
-        case 'levelTooLow':
-          this.audio.uiClick();
-          break;
-        case 'tollPaid':
-        case 'gravestoneReclaimed':
-          this.audio.coin();
-          break;
-        case 'milestone':
-          this.audio.doonk();
-          this.hud.showToast(`Mudwick: ${MILESTONE_LABELS[e.id]}`, this.gameNow, 3200, 'success');
-          break;
-        case 'log':
-        case 'openTrade':
-        case 'questProgress':
-        case 'questReady':
-        case 'questAssigned':
-        case 'gravestoneCreated':
-        case 'gravestoneLost':
-        case 'loggedOut':
-        case 'loggedIn':
-          break;
-      }
-    }
-  }
-
-  private buildVolumeControl(): HTMLDivElement {
-    const wrap = document.createElement('div');
-    wrap.className = 'volume-control';
-    const meta = document.createElement('span');
-    meta.className = 'volume-control-meta';
-    const label = document.createElement('label');
-    label.textContent = 'AUDIO';
-    const level = document.createElement('output');
-    level.className = 'volume-control-level';
-    level.setAttribute('aria-hidden', 'true');
-    const slider = document.createElement('input');
-    slider.type = 'range';
-    slider.id = 'j5mm-volume-slider';
-    slider.setAttribute('aria-label', 'Volume');
-    label.htmlFor = slider.id;
-    slider.min = '0';
-    slider.max = '1';
-    slider.step = '0.05';
-    meta.append(label, level);
-
-    const syncDisplay = (value: number): void => {
-      const percentage = Math.round(value * 100);
-      slider.value = String(value);
-      wrap.style.setProperty('--volume-level', `${percentage}%`);
-      wrap.dataset.muted = String(percentage === 0);
-      level.value = percentage === 0 ? 'OFF' : `${percentage}%`;
-      level.style.color = wrap.dataset.muted === 'true' ? '#9d9279' : '';
-    };
-
-    let initial = this.audio.getVolume();
-    try {
-      const saved = localStorage.getItem('j5mm-volume');
-      if (saved !== null) initial = Number(saved);
-    } catch {
-      // Storage can be unavailable in privacy-restricted embeds.
-    }
-    if (Number.isFinite(initial)) this.audio.setVolume(initial);
-    syncDisplay(this.audio.getVolume());
-    slider.addEventListener('input', () => {
-      this.audio.setVolume(Number(slider.value));
-      syncDisplay(this.audio.getVolume());
-      try {
-        localStorage.setItem('j5mm-volume', String(this.audio.getVolume()));
-      } catch {
-        // Volume still works for this run when persistence is unavailable.
-      }
+    on<MouseEvent>(document, 'mousemove', (e) => {
+      this.idle = { x: e.clientX / window.innerWidth - 0.5, y: e.clientY / window.innerHeight - 0.5 };
+      if (!this.playable) return;
+      const cap = (v: number): number => Math.max(-240, Math.min(240, v));
+      this.moved(cap(e.movementX), cap(e.movementY));
     });
-    wrap.append(meta, slider);
-    this.root.appendChild(wrap);
-    this.overlays.push(wrap);
-    return wrap;
-  }
-
-  /** Tonight's script for a line, in Mum's current tone. */
-  private lineText(lineId: LineId, fallback: string): string {
-    const line = this.night.lines[lineId];
-    if (!line) return fallback;
-    return this.mum.tier >= 2 ? line.tier2 : line.base;
-  }
-
-  private sayBark(trigger: BarkTrigger): void {
-    // Barks never talk over an open prompt — Mum is many things, not rude.
-    if (this.director.activePrompt !== null) return;
-    const line = this.barks.pick(trigger, this.mum.tier, this.director.t);
-    if (!line) return;
-    this.hud.showSubtitle(line, this.gameNow, 4500 / this.opts.speed);
-    this.audio.npcVoice(Math.min(6, Math.max(3, Math.round(line.split(' ').length / 2.5))));
-  }
-
-  private panic(): void {
-    if (this.state !== 'playing') return;
-    this.host.setHomework(true);
-    this.homeworkOffAt = this.gameNow + 3000 / this.opts.speed;
-    this.panicArmedUntil = this.director.t + 10;
-    if (this.director.activePrompt?.lineId === 'inspect') this.inspectionDefused = true;
-    if (!this.factFlags.oldestTrick) {
-      this.factFlags.oldestTrick = true;
-      this.hud.showToast('homework.doc engaged. A classic.', this.gameNow);
-    }
-    this.audio.uiClick();
-  }
-
-  private handleDirectorEvent(ev: DirectorEvent): void {
-    switch (ev.type) {
-      case 'npcLine': {
-        if (ev.lineId === 'inspect') {
-          this.inspectionDefused = this.director.t <= this.panicArmedUntil;
-        }
-        const text = this.lineText(ev.lineId, ev.text);
-        this.hud.showSubtitle(text, this.gameNow, 6000 / this.opts.speed);
-        this.hud.openPrompt(this.gameNow, (PROMPT_DURATION * 1000) / this.opts.speed);
-        this.host.router.promptActive = true;
-        this.host.room.npcSilhouette.visible = true;
-        this.host.room.setHallLight(true);
-        this.silhouetteHideAt = this.gameNow + 6000 / this.opts.speed;
-        this.audio.knock();
-        const syllables = Math.min(6, Math.max(3, Math.round(text.split(' ').length / 2.5)));
-        this.later(420, () => this.audio.npcVoice(syllables));
-        break;
-      }
-      case 'promptLeadIn':
-        this.audio.footsteps();
-        break;
-      case 'objectiveBanner':
-        this.revealObjective();
-        break;
-      case 'choreRequested': {
-        const events = this.host.interact.tracker.request(ev.chore);
-        // (a pre-tidied chore can complete instantly)
-        this.host.interact.onTrackerEvents?.(events);
-        this.refreshChoreChip();
-        break;
-      }
-      case 'promptClosed': {
-        this.hud.closePrompt();
-        this.host.router.promptActive = false;
-        const judgement = this.mum.onPromptClosed(ev.result, ev.option, {
-          inCombat: this.host.mmo.inCombat,
-          tradedRecently: this.director.t - this.lastTradeT <= 20,
-          usedArchivistThisWeek: this.career.week.archivistUsed || this.archivistSpentTonight,
-        });
-        if (judgement.graceExtendSeconds > 0) {
-          this.director.extendNextChore(judgement.graceExtendSeconds);
-        }
-        this.lieDebtTonight += judgement.lieDebtDelta;
-        if (judgement.archivistSpent) this.archivistSpentTonight = true;
-        if (judgement.facts.technicallyTrue) this.factFlags.technicallyTrue = true;
-        if (judgement.facts.evidenceBased) this.factFlags.evidenceBased = true;
-        if (judgement.facts.archivist) this.factFlags.archivist = true;
-
-        if (ev.lineId === 'inspect') {
-          const defused = this.inspectionDefused;
-          this.mum.onInspection(defused);
-          if (!defused) this.inspectionFailed = true;
-          this.later(900 / this.opts.speed, () => {
-            if (this.disposed || this.state !== 'playing') return;
-            this.sayBark(defused ? 'inspectionDefused' : 'inspectionFailed');
-          });
-          break;
-        }
-
-        if (ev.result === 'answered') {
-          this.audio.uiClick();
-          // She always gets the last word. Always.
-          const retort = ev.option !== null ? MUM_RETORTS[ev.option - 1] : undefined;
-          if (retort) {
-            const delay = 900 / this.opts.speed;
-            this.later(delay, () => {
-              if (this.disposed || this.state !== 'playing') return;
-              this.hud.showSubtitle(retort, this.gameNow, 4500 / this.opts.speed);
-              this.audio.npcVoice(Math.min(6, Math.max(3, Math.round(retort.split(' ').length / 2.5))));
-            });
-          }
-        }
-        break;
-      }
-      case 'sessionEnd':
-        this.endSession();
-        break;
-    }
-  }
-
-  private refreshChoreChip(): void {
-    const tracker = this.host.interact.tracker;
-    const chips: string[] = [];
-    for (const c of CHORE_ORDER) {
-      if (!tracker.isRequested(c) || tracker.isCompleted(c)) continue;
-      const { done, total } = tracker.progress(c);
-      chips.push(`${this.choreDefs[c].chip} ${done}/${total}`);
-    }
-    this.hud.setChoreChips(chips);
-  }
-
-  /** Wednesday's phone call and Thursday's knock, driven off the director clock. */
-  private runNightBeats(): void {
-    const t = this.director.t;
-    if (t >= WARN_AT + 30 && this.host.mode === 'pc') {
-      this.sayBark('postWarnClicking');
-    }
-
-    const phone = this.night.beats.phone;
-    if (phone && this.phonePhase === 'idle' && t >= phone.at) {
-      this.phonePhase = 'down';
-      this.combatAtDisconnect = this.host.mmo.inCombat;
-      this.deathsAtDisconnect = this.host.mmo.sim.stats.deaths;
-      this.host.mmo.sim.setConnected(false);
-      this.audio.modemDown();
-      this.sayBark('phoneForeshadow');
-      this.hud.showToast('Connection lost. The landline wins.', this.gameNow, 3600, 'danger');
-    }
-    if (phone && this.phonePhase === 'down' && t >= phone.until) {
-      this.phonePhase = 'done';
-      this.host.mmo.sim.setConnected(true);
-      this.audio.modemScreech();
-      this.sayBark('modemReturn');
-      if (this.combatAtDisconnect && this.host.mmo.sim.stats.deaths === this.deathsAtDisconnect) {
-        this.factFlags.modemScream = true;
-      }
-    }
-
-    const inspection = this.night.beats.inspection;
-    if (
-      inspection && !this.inspectionFired && t >= inspection.at
-      && this.mum.suspicion >= inspection.minSuspicion
-    ) {
-      this.inspectionFired = true;
-      for (const ev of this.director.fireInspection()) this.handleDirectorEvent(ev);
-    }
-
-    // The evening gets on with itself.
-    this.host.room.setDusk(t / SESSION_LENGTH);
-    if (!this.lampOn && t >= 210) {
-      this.lampOn = true;
-      this.host.room.setDeskLamp(true);
-      this.sayBark('lampOn');
-    }
-    if (this.homeworkOffAt !== Number.NEGATIVE_INFINITY && this.gameNow >= this.homeworkOffAt) {
-      this.homeworkOffAt = Number.NEGATIVE_INFINITY;
-      this.host.setHomework(false);
-    }
-  }
-
-  private revealObjective(): void {
-    const sim = this.host.mmo.sim;
-    this.hud.showObjective('');
-    this.hud.setObjectiveProgress(
-      sim.player.coins,
-      sim.player.skills,
-      sim.questLabel(),
-      sim.stats.objectiveHit,
-      sim.stats.statsBonusHit,
-    );
-  }
-
-  private endSession(): void {
-    if (this.state === 'ended') return;
-    this.state = 'ended';
-    this.host.mmo.dismissUi();
-    this.host.router.enabled = false;
-    this.host.router.promptActive = false;
-    this.hud.closePrompt();
-    this.hud.setInteractLabel(null);
-    this.hud.setCrosshairVisible(false);
-    this.hud.root.style.display = 'none';
-    this.setVolumeControlVisible(false);
-    if (document.pointerLockElement) document.exitPointerLock();
-
-    const sim = this.host.mmo.sim;
-    const tracker = this.host.interact.tracker;
-    const data: SessionData = {
-      coins: sim.player.coins,
-      coinsEarned: sim.stats.coinsEarned,
-      objectiveHit: sim.stats.objectiveHit,
-      statsBonusHit: sim.stats.statsBonusHit,
-      deaths: sim.stats.deaths,
-      deathsWhileAway: sim.stats.deathsWhileAway,
-      kills: sim.stats.kills,
-      logsSold: sim.stats.logsSold,
-      flaxSold: sim.stats.flaxSold,
-      bestStreak: sim.stats.bestStreak,
-      contractsCompleted: sim.stats.contractsCompleted,
-      skills: { ...sim.player.skills },
-      milestones: [...sim.milestones],
-      suspicionEnd: this.mum.suspicion,
-      prompts: this.director.prompts.map((p) => ({
-        lineId: p.lineId,
-        result: p.result === 'answered' ? 'answered' : 'ignored',
-        option: p.option,
-      })),
-      chores: CHORE_ORDER.map((c) => ({ ...this.director.chores[c] })),
-      choreCompletedInDanger: this.choreCompletedInDanger,
-      inspectionFailed: this.inspectionFailed,
-      technicallyTrue: this.factFlags.technicallyTrue,
-      evidenceBased: this.factFlags.evidenceBased,
-      archivist: this.factFlags.archivist,
-      doubleBereavement: sim.stats.doubleBereavement,
-      modemScream: this.factFlags.modemScream,
-      oldestTrick: this.factFlags.oldestTrick,
-      shrimpBurnt3: sim.stats.shrimpBurnt3,
+    on<MouseEvent>(this.canvas, 'mousedown', (e) => {
+      if (!this.playable) return;
+      if (!this.locked) this.grabMouse();
+      if (e.button === 0) this.press('left');
+      else if (e.button === 2) this.press('right');
+    });
+    on(document, 'contextmenu', (e) => {
+      if (this.state !== 'title') e.preventDefault();
+    });
+    on<WheelEvent>(document, 'wheel', (e) => {
+      if (this.menu) this.menu.hover = Math.max(0, Math.min(this.menu.choices.length - 1, this.menu.hover + Math.sign(e.deltaY)));
+    });
+    on<KeyboardEvent>(document, 'keydown', (e) => {
+      if (!this.playable || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target instanceof HTMLInputElement) return;
+      if (this.key(e.code)) e.preventDefault();
+    });
+    on<KeyboardEvent>(document, 'keyup', (e) => {
+      this.rig.keys.delete(e.code);
+      if (e.code === 'Space') this.rig.glance(false, this.door);
+    });
+    on(document, 'pointerlockchange', () => {
+      const has = document.pointerLockElement === this.canvas;
+      if (this.locked && !has && this.playable) this.pause(true);
+      this.locked = has;
+      if (has) this.loose = false;
+    });
+    on(document, 'pointerlockerror', () => {
+      this.loose = true;
+    });
+    const away = (): void => {
+      this.rig.keys.clear();
+      if (document.hidden && this.playable && this.opts.speed === 1) this.pause(true);
     };
-    const score = computeScore(data);
-    const history = recordReportSafely(score.total);
+    on(document, 'visibilitychange', away);
+    on(window, 'blur', away);
+    on(window, 'resize', () => this.resize());
 
-    // Fold the night into the career: the character keeps what it earned.
-    this.career = recordNight(
-      {
-        ...this.career,
-        character: {
-          coins: sim.player.coins,
-          xp: { ...sim.player.skills },
-          bridgePass: sim.bridgePass,
-          awayPlan: { ...sim.awayPlan },
-        },
-        version: 1,
-      },
-      {
-        total: score.total,
-        rows: [score.mmo, score.household, score.vibe, score.comedy],
-        endingTitle: score.endingTitle,
-        seed: this.sessionSeed,
-        milestones: [...sim.milestones],
-        choresDone: CHORE_ORDER.filter((c) => tracker.isCompleted(c)).length,
-      },
-      this.mum.suspicion,
-      this.lieDebtTonight,
-      this.archivistSpentTonight,
-    );
-    try {
-      saveCareer(localStorage, this.career);
-    } catch {
-      // A blocked localStorage costs persistence, not the report.
+    const { client, rig, sound, clutter, stage } = this;
+    client.onLogin = () => this.dial();
+    client.onReply = (option) => void this.talk.answer(option);
+    client.onSound = (name) => sound.mudwick(name);
+    client.onEvents = (events) => this.report(events);
+    rig.onStep = () => sound.step1(true);
+    stage.onStep = () => sound.step1(false, this.pan(this.mum.root.position));
+    stage.onDoor = (opening) => sound.door(opening);
+    clutter.onLanded = (item, target) => this.landed(item, target);
+  }
+
+  private moved(dx: number, dy: number): void {
+    const { menu, rig, client } = this;
+    if (menu) {
+      menu.travel += dy;
+      while (Math.abs(menu.travel) > 13) {
+        menu.hover = Math.max(0, Math.min(menu.choices.length - 1, menu.hover + Math.sign(menu.travel)));
+        menu.travel -= Math.sign(menu.travel) * 13;
+      }
+      return;
     }
-    const fridayDone = weekComplete(this.career);
-    const card = showScorecard(
-      this.root,
-      score,
-      {
-        coins: sim.player.coins,
-        coinsEarned: sim.stats.coinsEarned,
-        deaths: sim.stats.deaths,
-        choresDone: CHORE_ORDER.filter((c) => tracker.isCompleted(c)).length,
-        choresTotal: CHORE_ORDER.length,
-        statsBonusHit: sim.stats.statsBonusHit,
-        kills: sim.stats.kills,
-        bestStreak: sim.stats.bestStreak,
-        contractsCompleted: sim.stats.contractsCompleted,
-        skillLevels: {
-          woodcutting: levelOf(sim.player.skills.woodcutting),
-          attack: levelOf(sim.player.skills.attack),
-          foraging: levelOf(sim.player.skills.foraging),
-          fishing: levelOf(sim.player.skills.fishing),
+    rig.look(dx, dy);
+    if (rig.onScreen) client.movePointer(rig.gaze.cursor.x, rig.gaze.cursor.y);
+  }
+
+  private press(button: 'left' | 'right'): void {
+    this.sinceAct = 0;
+    if (this.menu) {
+      const chosen = button === 'left' ? this.menu.choices[this.menu.hover] : undefined;
+      this.menu = null;
+      chosen?.run();
+      return;
+    }
+    if (this.rig.onScreen) {
+      this.sound.mouse();
+      if (this.rig.sit > 0.7) this.client.press(button);
+      return;
+    }
+    const choices = this.choices();
+    if (button === 'right') {
+      if (choices.length) this.menu = { choices: [...choices, { label: 'Cancel', run: () => undefined }], hover: 0, travel: 0 };
+      this.sound.mudwick('click');
+      return;
+    }
+    choices[0]?.run();
+  }
+
+  private key(code: string): boolean {
+    this.sinceAct = 0;
+    const answer = Math.max(DIGITS.indexOf(code as (typeof DIGITS)[number]), NUMPAD.indexOf(code as (typeof NUMPAD)[number]));
+    if (answer >= 0) {
+      if (this.talk.answer(answer + 1)) this.sound.key();
+      return true;
+    }
+    if (WALK_KEYS.has(code)) {
+      if (this.rig.seated && this.state === 'playing') this.stand();
+      this.rig.keys.add(code);
+      return true;
+    }
+    switch (code) {
+      case 'ShiftLeft': this.rig.keys.add(code); return true;
+      case 'KeyE':
+        if (this.menu) this.press('left');
+        else if (this.rig.seated) this.stand();
+        else this.choices()[0]?.run();
+        return true;
+      case 'KeyF': this.homework(); return true;
+      case 'Space': this.rig.glance(true, this.glanceAt()); return true;
+      case 'Enter': this.talk.hurry(); return true;
+      default: return false;
+    }
+  }
+
+  /** Aim for the cardigan: her face goes above the words, not behind them. */
+  private glanceAt(): THREE.Vector3 {
+    if (!this.stage.onSet) return this.door;
+    const at = this.mum.eyes(new THREE.Vector3());
+    at.y -= at.distanceTo(this.rig.camera.position) * 0.13;
+    return at;
+  }
+
+  private stand(): void {
+    if (!this.rig.seated) return;
+    this.menu = null;
+    this.rig.standUp();
+    this.client.letGo();
+    this.sound.chair(false);
+    this.hints.stand = 99;
+  }
+
+  private sit(): void {
+    if (this.state !== 'playing') return;
+    this.rig.sitDown();
+    this.sound.chair(true);
+  }
+
+  private homework(): void {
+    if (this.state !== 'playing' || !this.rig.seated || this.client.screen !== 'game') return;
+    const on = this.client.homework === null;
+    this.client.homework = on ? HOMEWORK_LINES[Math.min(this.essay++, HOMEWORK_LINES.length - 1)]! : null;
+    this.evening.noteHomework(on);
+    this.sound.key();
+  }
+
+  // ----- hands -------------------------------------------------------------------------
+
+  private look(): void {
+    this.target = null;
+    if (this.rig.onScreen || this.menu) return;
+    const live = [...this.spots, ...this.clutter.hotspots()].filter((s) => s.id !== 'mum' || this.stage.onSet);
+    this.ray.setFromCamera(new THREE.Vector2(0, 0), this.rig.camera);
+    const hit = this.ray.intersectObjects(live.map((s) => s.proxy), false)[0];
+    const spot = hit && live.find((s) => s.proxy === hit.object);
+    if (hit && spot) this.target = { spot, distance: hit.distance };
+  }
+
+  /** What can be done to whatever is in front of him, best idea first. */
+  private choices(): Choice[] {
+    const t = this.target;
+    const out: Choice[] = [];
+    const near = t !== null && t.distance < (this.rig.seated ? REACH_SEATED : REACH_STANDING);
+    const { held } = this;
+    if (held && this.state === 'playing') {
+      const target = t ? this.clutter.targets.find((x) => x.id === t.spot.id) : undefined;
+      if (target && near) out.push({ label: `Put ${held.name} -> ${target.name}`, run: () => this.put(target) });
+      else if (target && target.accepts === held.physical && target.id !== 'tray') out.push({ label: `Throw ${held.name} -> ${target.name}`, run: () => this.throwHeld(target) });
+      else if (t?.spot.id === 'mum') out.push({ label: `Give ${held.name} -> Mum`, run: () => this.overlay.say('She has got her hands full with you.') });
+      if (near && !this.rig.seated && (t.spot.id === 'chair' || t.spot.id === 'monitor')) out.push({ label: 'Sit-at Computer', run: () => this.sit() });
+      out.push({ label: `${held.physical === 'mugs' ? 'Put-down' : 'Throw'} ${held.name}`, run: () => this.throwHeld(null) });
+    } else if (t && near && this.state === 'playing') {
+      const { id } = t.spot;
+      const item = this.clutter.items.find((i) => i.id === id);
+      const tug = this.clutter.tugs.find((x) => x.id === id);
+      if (item) out.push({ label: `Take ${item.name}`, run: () => this.take(item) });
+      else if (tug) out.push({ label: tug.physical === 'bed' ? 'Straighten Duvet' : 'Open Curtain', run: () => this.tug(tug) });
+      else if ((id === 'chair' || id === 'monitor') && !this.rig.seated) out.push({ label: 'Sit-at Computer', run: () => this.sit() });
+    }
+    if (t) out.push({ label: `Examine ${t.spot.name}`, run: () => this.examine(t.spot.examine) });
+    return out;
+  }
+
+  private examine(id: ExamineId): void {
+    this.overlay.say(this.examiner.look(id));
+    this.sound.mudwick('click');
+  }
+
+  private take(item: ItemProp): void {
+    if (!this.evening.tracker.canPickUp(item.id)) return;
+    this.held = item;
+    item.proxy.scale.setScalar(0.001);
+    this.hand.attach(item.root);
+    this.evening.pickUp(item.id);
+    this.sound.pickUp(item.physical);
+  }
+
+  private put(target: Target): void {
+    const item = this.held;
+    if (!item) return;
+    if (target.accepts !== item.physical) {
+      this.overlay.say('Nothing interesting happens.');
+      this.sound.mudwick('deny');
+      return;
+    }
+    this.held = null;
+    this.clutter.settle(item, target);
+    this.sound.putDown(item.physical);
+    this.evening.place();
+  }
+
+  private throwHeld(target: Target | null): void {
+    const item = this.held;
+    if (!item) return;
+    this.held = null;
+    const from = item.root.getWorldPosition(new THREE.Vector3());
+    const dir = this.rig.camera.getWorldDirection(new THREE.Vector3());
+    const gentle = item.physical === 'mugs';
+    this.clutter.throwItem(item, from, target ? aimAt(from, target) : lob(dir, gentle ? 1.1 : 3.3));
+    item.proxy.scale.setScalar(1);
+    if (!gentle) this.sound.throwIt();
+  }
+
+  private landed(item: ItemProp, target: Target | null): void {
+    if (target) {
+      this.evening.place();
+      this.sound.swish();
+      this.overlay.drop('Nothing but bin!', null, '#ffff00');
+    } else {
+      this.evening.tracker.putDown();
+      item.proxy.scale.setScalar(1);
+      if (item.physical === 'mugs') this.sound.putDown('mugs');
+      else this.sound.miss();
+    }
+  }
+
+  private tug(point: TugPoint): void {
+    if (point.done) return;
+    point.done = true;
+    this.sound.tug(point.physical);
+    this.evening.tug(point.id);
+  }
+
+  // ----- news from Mudwick ----------------------------------------------------------------
+
+  private dial(): void {
+    if (this.dialling >= 0) return;
+    this.client.screen = 'connecting';
+    this.dialling = 0;
+    this.sound.modem(DIAL_SECONDS / this.opts.speed);
+  }
+
+  private report(events: readonly SimEvent[]): void {
+    const { sound, evening } = this;
+    for (const e of events) switch (e.type) {
+      case 'chop': sound.mudwick('chop'); break;
+      case 'mine': sound.mudwick('mine'); break;
+      case 'playerSwing':
+      case 'goblinSwing': sound.mudwick(e.damage > 0 ? 'hit' : 'miss'); break;
+      case 'goblinDied':
+      case 'tollPaid':
+      case 'gravestoneReclaimed': sound.mudwick('coin'); break;
+      case 'trade':
+        sound.mudwick('coin');
+        evening.noteTrade();
+        break;
+      case 'log':
+      case 'ore':
+      case 'flax':
+      case 'fishCaught':
+      case 'eat':
+      case 'breadBought': sound.mudwick('item'); break;
+      case 'shrimpCooked':
+      case 'shrimpBurnt': sound.mudwick('fire'); break;
+      case 'levelUp':
+      case 'questComplete': sound.mudwick('level'); break;
+      case 'gearBought':
+        sound.mudwick('treasure');
+        if (e.gear === this.spec.goal) evening.noteGoalBought();
+        break;
+      case 'playerDied':
+        sound.mudwick('death');
+        evening.noteDeath();
+        if (!this.rig.onScreen) this.overlay.say(e.whileAway ? 'Oh dear, you are dead! You were not even there!' : 'Oh dear, you are dead!', '#ff4a3a');
+        break;
+      case 'worldEvent':
+        sound.mudwick('event');
+        if (!this.rig.onScreen) this.overlay.say('Something wonderful is happening on the computer.', '#00ffff');
+        break;
+      case 'milestone':
+      case 'questReady': sound.mudwick('bell'); break;
+      case 'invFull':
+      case 'tooPoor':
+      case 'levelTooLow': sound.mudwick('deny'); break;
+      default: break;
+    }
+  }
+
+  // ----- news from the stairs -----------------------------------------------------------------
+
+  private hear(talk: Conversation): void {
+    talk.onLetter = (who, letter, line) => {
+      this.sound.letter(who, letter, line.muffled ?? false, line.offstage ?? false);
+      const l = letter.toLowerCase();
+      this.mouthWant = 'aeiou'.includes(l) ? (l === 'a' || l === 'o' ? 1 : 0.7) : 'mbp'.includes(l) ? 0 : 0.3;
+    };
+    talk.onLine = (line) => {
+      if (line.who === 'mum') this.mood = line.mood ?? 'warm';
+      if (!line.muffled) this.overlay.announce(`${line.who === 'mum' ? 'Mum' : 'Daniel'}: ${line.text}`);
+    };
+  }
+
+  private direct(cues: readonly Cue[]): void {
+    const { sound, stage, client, overlay, evening } = this;
+    for (const c of cues) switch (c.type) {
+      case 'footsteps': sound.footsteps(); break;
+      case 'mum': stage.cue(c.where, c.pose, !this.rig.seated); break;
+      case 'ring': sound.phone(); break;
+      case 'line':
+        client.sim.setConnected(c.up);
+        if (c.up) sound.modem(1.6);
+        else sound.modemDown();
+        if (this.room.phone) this.room.phone.visible = c.up;
+        break;
+      case 'worldEvent': client.sim.startWorldEvent(c.kind); break;
+      case 'asked':
+        if (this.rig.seated && this.spec.night === 0 && this.hints.stand < 90) this.hints.stand = 14;
+        break;
+      case 'tidied':
+        overlay.drop(`+${DOMESTICS} Domestics`);
+        client.say(`You gain ${DOMESTICS} Domestics experience. There is no Domestics.`);
+        sound.domestics();
+        break;
+      case 'choreDone':
+        overlay.drop('Quest complete!', null, '#ffff00');
+        overlay.say(`Congratulations! You just advanced a Domestics level. (${this.domestics})`, '#00ffff');
+        client.say(`Congratulations! You just advanced a Domestics level. (${this.domestics})`, '#0a4a9a');
+        sound.choreDone();
+        break;
+      case 'lamp':
+        this.lamp.on = true;
+        sound.lamp();
+        break;
+      case 'dinner':
+        this.state = 'dinner';
+        this.menu = null;
+        this.endT = 0;
+        break;
+    }
+    client.mumQuests = evening.list;
+  }
+
+  private get domestics(): number {
+    return 1 + this.career.week.reports.reduce((n, r) => n + r.choresDone, 0) + this.evening.choresDone;
+  }
+
+  private pan(at: THREE.Vector3): number {
+    const local = this.rig.camera.worldToLocal(this.tmp.copy(at).setY(1.4));
+    return local.x / Math.max(0.3, local.length());
+  }
+
+  // ----- endings -------------------------------------------------------------------------------
+
+  /** The monitor sighs, he stands up, and it is dinner time. */
+  private dinner(dt: number): void {
+    this.endT += dt;
+    const at = (t: number, step: number, fn: () => void): void => {
+      if (this.endT < t || this.endStep !== step) return;
+      this.endStep++;
+      fn();
+    };
+    at(0.7, 0, () => {
+      this.client.letGo();
+      this.client.homework = null;
+      this.sound.crtOff();
+    });
+    if (this.endStep > 0) this.power = Math.max(0, this.power - dt * 2.2);
+    at(1.3, 1, () => {
+      this.stage.callDown();
+      if (this.rig.seated) {
+        this.rig.standUp();
+        this.sound.chair(false);
+      }
+      this.rig.keys.clear();
+      this.rig.lookAt(this.door);
+    });
+    // Following the smell of it.
+    at(2.5, 2, () => this.rig.keys.add('KeyW'));
+    if (this.endT > 3.2) this.post.fade = Math.max(0.3, this.post.fade - dt * 0.8);
+    at(4.3, 3, () => {
+      this.rig.keys.clear();
+      this.file();
+    });
+  }
+
+  private file(): void {
+    this.state = 'report';
+    this.overlay.hush();
+    this.release();
+    const { evening, client, spec } = this;
+    const { sim } = client;
+    const score = computeScore(evening.sessionData(sim));
+    let history: ReportHistorySummary | null = null;
+    if (!this.practice) {
+      history = store((s) => recordReport(s, score.total), null);
+      this.career = recordNight(
+        {
+          ...this.career,
+          character: {
+            coins: sim.player.coins, xp: { ...sim.player.skills }, bridgePass: sim.bridgePass, awayPlan: { ...sim.awayPlan }, gear: [...sim.gear],
+          },
         },
-        seed: this.sessionSeed,
-        nightCard: this.night.card,
-        history,
-      },
-      () => {
-        if (fridayDone) {
-          card.remove();
-          this.showVerdictThenRestart();
-        } else {
-          this.restart();
-        }
-      },
-      fridayDone ? 'See the week verdict' : 'File another report (restart)',
-    );
-    this.overlays.push(card);
+        {
+          total: score.total, rows: [score.mmo, score.household, score.vibe, score.comedy], endingTitle: score.endingTitle, seed: this.seed,
+          milestones: [...sim.milestones], choresDone: evening.choresDone,
+        },
+        evening.mum.suspicion, evening.lieDebtTonight, evening.archivistTonight, evening.excuses,
+      );
+      store((s) => saveCareer(s, this.career), false);
+    }
+    const over = this.practice ? spec.night === 4 : weekComplete(this.career);
+    const grades = this.career.week.reports.map((r) => gradeFor(r.total));
+    this.sound.paper();
+    window.setTimeout(() => this.disposed || this.sound.stamp(), 1300);
+    const n = (count: number, one: string, many = `${one}s`): string => `${count.toLocaleString('en-GB')} ${count === 1 ? one : many}`;
+    this.card = showReport(this.root, {
+      day: spec.day, title: spec.title, night: spec.night, total: score.total, subjects: subjects(score, spec.night),
+      notes: score.facts.map((f) => f.note), ending: score.endingTitle, grades, history, seed: formatSessionSeed(this.seed),
+      tally: [`${sim.stats.coinsEarned.toLocaleString('en-GB')}gp earned`, n(sim.stats.kills, 'goblin'), n(sim.stats.deaths, 'death'), n(evening.choresDone, 'chore')],
+      next: over ? 'Meanwhile, at ten to ten' : this.practice ? 'Again' : 'Go to bed',
+    }, () => {
+      this.card?.remove();
+      this.card = null;
+      if (over) this.lateFriday();
+      else this.onRestart();
+    });
   }
 
-  private restart(): void {
+  /** The Hendersons have gone. There is a light under his door. */
+  private lateFriday(): void {
+    this.state = 'epilogue';
+    this.power = 1;
+    this.client.mumPlaying = true;
+    this.client.screen = 'game';
+    this.client.homework = null;
+    this.client.sim.setConnected(true);
+    this.client.sim.awayPlan = { keepWorking: true, eatBread: true, runHome: false, autoSell: true };
+    this.held?.root.removeFromParent();
+    this.held = null;
+    this.rig.seated = false;
+    this.rig.sit = 0;
+    Object.assign(this.rig.stand, AT_THE_DOOR);
+    this.stage.seatAtDesk();
+    this.lamp.on = true;
+    this.talk = new Conversation();
+    this.hear(this.talk);
+    this.beat = -1.6;
+    this.endStep = 0;
+    this.canvas.classList.add('is-playing');
+    this.canvas.focus({ preventScroll: true });
+    this.grabMouse();
+  }
+
+  private epilogue(dt: number): void {
+    const script = epilogueScript(favouriteExcuse(this.career.week.excuses));
+    this.talk.update(dt);
+    // Closer, one floorboard at a time.
+    const { stand } = this.rig;
+    const mark = CREEP[Math.min(CREEP.length - 1, Math.max(0, this.endStep - 1))]!;
+    const k = ease(dt, 0.7);
+    stand.x += (mark.x - stand.x) * k;
+    stand.z += (mark.z - stand.z) * k;
+    const her = anglesOf(new THREE.Vector3(stand.x, EYE_STANDING, stand.z), this.tmp.set(0.86, 1.08, -0.95));
+    stand.yaw += turn(stand.yaw, her.yaw) * k;
+    stand.pitch += (her.pitch - stand.pitch) * k;
+    if (this.beat < 0) {
+      this.beat = Math.min(0, this.beat + dt);
+      return;
+    }
+    if (!this.talk.idle || this.talk.asking) return;
+    const beat = script[this.endStep];
+    if (!beat) {
+      this.endT += dt;
+      this.post.fade = Math.max(0, this.post.fade - dt * 0.4);
+      if (this.post.fade <= 0) this.verdict();
+      return;
+    }
+    this.endStep++;
+    this.endT = 0;
+    this.talk.start([{ who: 'mum', text: beat.mum ?? (this.endStep === 1 ? '(click. click. click-click.)' : '(click.)'), mood: 'warm' }], {
+      options: beat.choices.map((c) => c.say),
+      onAnswer: (option) => {
+        const choice = beat.choices[option - 1]!;
+        this.stage.swivelTo(this.endStep >= 3 ? 1 : 0);
+        this.talk.start([{ who: 'daniel', text: choice.say, hold: 0.7 }, { who: 'mum', text: choice.mum, mood: 'amused', hold: 2.2 }]);
+      },
+    });
+  }
+
+  private verdict(): void {
+    this.state = 'verdict';
+    this.release();
+    this.post.fade = 0.3;
+    if (!weekComplete(this.career)) {
+      this.onRestart();
+      return;
+    }
+    const { week } = this.career;
+    const v = weekVerdict(week.reports, week.lieDebt, this.practice ? 0 : this.fridaySuspicion);
+    const next = completeWeek(this.career, v.endingId, v.weekTotal);
+    this.sound.paper();
+    this.card = showVerdict(this.root, v, { found: collectedEndingCount(next.gallery), of: ENDING_ARCHIVE.length }, () => {
+      store((s) => saveCareer(s, next), false);
+      this.onRestart();
+    });
+  }
+
+  /** She sleeps on it, so the file only keeps half. */
+  private get fridaySuspicion(): number {
+    return this.evening.ended ? this.evening.mum.suspicion : this.career.week.suspicionCarry * 2;
+  }
+
+  private release(): void {
+    this.locked = false;
+    this.loose = false;
+    this.canvas.classList.remove('is-playing');
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  private pause(on: boolean): void {
+    if (on === this.paused) return;
+    this.paused = on;
+    this.sound.pause(on);
+    this.rig.keys.clear();
+    this.rig.glance(false, this.door);
+    this.pauseCard?.remove();
+    this.pauseCard = null;
+    this.canvas.classList.toggle('is-playing', !on);
+    if (!on) return;
+    this.pauseCard = showPause(this.root, this.sound.getVolume(), {
+      volume: (v) => this.setVolume(v),
+      resume: () => {
+        this.pause(false);
+        this.grabMouse();
+        this.canvas.focus({ preventScroll: true });
+      },
+    });
+  }
+
+  // ----- one frame ---------------------------------------------------------------------------
+
+  private frame = (now: number): void => {
     if (this.disposed) return;
-    this.onRestart();
+    this.raf = requestAnimationFrame(this.frame);
+    const raw = this.last ? now - this.last : 16;
+    this.last = now;
+    const dt = Math.min(0.1, raw / 1000);
+    if (!this.paused) this.step(dt);
+    this.paint(this.paused ? 0 : dt);
+    this.pace(raw);
+  };
+
+  /** Everything that takes time, taking it. */
+  private step(dt: number): void {
+    const { rig, client, evening, room, stage, clutter } = this;
+    const fast = dt * this.opts.speed;
+    this.time += dt;
+    this.sinceAct += dt;
+    if (this.state === 'title') this.browse(dt);
+    if (this.loose && this.playable && !rig.onScreen) this.nudge(dt);
+    rig.leanLimit = stage.onSet && evening.mumAt === 'inside' && this.state === 'playing' ? 0.38 : 1;
+    rig.update(dt);
+    if (rig.sit >= 1 && rig.sitSeconds > 1.2) rig.sitSeconds = 1.15;
+
+    if (this.state === 'playing') {
+      this.connect(fast);
+      if (rig.onScreen && !this.wasOnScreen) client.movePointer(rig.gaze.cursor.x, rig.gaze.cursor.y);
+      if (!rig.onScreen && this.wasOnScreen) client.letGo();
+      this.wasOnScreen = rig.onScreen;
+      if (this.clock) this.direct(evening.update(fast, this.witness()));
+      client.dinnerIn = SESSION_LENGTH - evening.t;
+    } else if (this.state === 'dinner') {
+      evening.update(fast, this.witness());
+      this.dinner(dt * Math.min(4, this.opts.speed));
+    } else if (this.state === 'epilogue') {
+      if (this.beat < 0) this.post.fade = Math.min(1, this.post.fade + dt * 0.6);
+      this.epilogue(dt * Math.min(4, this.opts.speed));
+    }
+    if (this.state !== 'dinner' && this.state !== 'report') client.update(dt * 1000, !rig.seated && this.state === 'playing');
+
+    this.look();
+    this.carry(dt);
+    clutter.update(dt);
+    stage.update(dt * Math.min(4, this.opts.speed), rig.camera.position);
+    this.speak(dt);
+    this.lights(dt);
+    room.tick(this.time, dt);
+    const seated = rig.seated ? 1 : 0;
+    if (this.state !== 'epilogue') room.chair.rotation.y += (seated ? 0 - room.chair.rotation.y : -0.55 - room.chair.rotation.y) * ease(dt, 3);
+    if (rig.onScreen) {
+      const { x, y } = rig.gaze.cursor;
+      room.mouse.position.x += (this.mouseHome.x + (x / 512 - 0.5) * 0.07 - room.mouse.position.x) * ease(dt, 25);
+      room.mouse.position.z += (this.mouseHome.z + (y / 384 - 0.5) * 0.05 - room.mouse.position.z) * ease(dt, 25);
+    }
+
+    // Nothing interrupts like a mother. Everything else he can tune out.
+    const calling = !this.talk.idle && !this.talk.current?.muffled;
+    const lost = rig.onScreen && rig.engaged > 0.95 && client.screen === 'game' && client.homework === null && client.sim.connected;
+    if (calling || !lost || this.state !== 'playing') this.immersion += (0 - this.immersion) * ease(dt, calling ? 3.2 : 5);
+    else this.immersion = Math.min(1, this.immersion + fast / 16);
+    rig.immersion = this.immersion;
+    const playing = client.screen === 'game' && client.sim.connected && client.homework === null && this.power > 0.5 && this.state !== 'title' && this.state !== 'verdict';
+    this.sound.mix(rig.engaged, this.immersion, this.pan(stage.onSet ? this.mum.root.position : this.door), playing);
   }
 
-  private setVolumeControlVisible(visible: boolean): void {
-    this.volumeControl.style.display = visible ? 'flex' : 'none';
-    this.volumeControl.inert = !visible;
+  private get mouseHome(): THREE.Vector3 {
+    this.mouseRest ??= this.room.mouse.position.clone();
+    return this.mouseRest;
+  }
+  private mouseRest: THREE.Vector3 | null = null;
+
+  /** At the title he is only looking in. */
+  private browse(dt: number): void {
+    const { stand } = this.rig;
+    const k = ease(dt, 2.2);
+    stand.yaw += (AT_THE_DOOR.yaw - this.idle.x * 0.16 + Math.sin(this.time * 0.23) * 0.012 - stand.yaw) * k;
+    stand.pitch += (AT_THE_DOOR.pitch - this.idle.y * 0.09 + Math.sin(this.time * 0.31) * 0.008 - stand.pitch) * k;
+  }
+
+  /** Without pointer lock a mouse runs out of window. Keep turning anyway. */
+  private nudge(dt: number): void {
+    const push = (v: number): number => Math.sign(v) * Math.max(0, Math.abs(v) - 0.42) * 12000 * dt;
+    if (this.menu) return;
+    this.rig.look(push(this.idle.x), push(this.idle.y) * 0.5);
+  }
+
+  private connect(dt: number): void {
+    if (this.dialling >= 0) {
+      this.dialling += dt / DIAL_SECONDS;
+      this.client.connectProgress = clamp01(this.dialling);
+      if (this.dialling >= 1) {
+        this.dialling = -1;
+        this.client.screen = 'game';
+        this.clock = true;
+        this.hints.sit = this.spec.night === 0 ? 24 : 6;
+      }
+    }
+    if (this.clock) return;
+    this.waited += dt;
+    if (this.waited > PATIENCE || !this.rig.seated) this.clock = true;
+  }
+
+  private witness(): Witness {
+    const { client, rig } = this;
+    return {
+      activity: rig.seated ? client.activity : 'away', inCombat: client.inCombat, immersion: this.immersion,
+      hp: client.sim.player.hp, deaths: client.sim.stats.deaths,
+    };
+  }
+
+  private carry(dt: number): void {
+    const item = this.held;
+    if (!item) return;
+    const big = item.physical === 'laundry';
+    const engaged = this.rig.engaged;
+    const to = this.tmp.set(big ? 0.2 : 0.17, (big ? -0.27 : -0.17) - engaged * 0.3, big ? -0.5 : -0.38);
+    const k = ease(dt, 13);
+    item.root.position.lerp(to, k);
+    item.root.scale.lerp(new THREE.Vector3().setScalar(big ? 0.72 : 0.9), k);
+    item.root.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, item.physical === 'mugs' ? -0.5 : 0.7, 0)), k);
+  }
+
+  private speak(dt: number): void {
+    const { talk } = this;
+    const talking = talk.talking;
+    this.mouth += ((talking ? this.mouthWant : 0) - this.mouth) * ease(dt, 26);
+    this.mum.head.mood = this.mood;
+    this.stage.addressing = talk.current?.who === 'mum' && talk.options.length === 0;
+    this.mum.head.mouth = talking === 'mum' ? this.mouth : 0;
+    const line = talk.current;
+    if (!line) {
+      this.view = null;
+      this.client.dialogue = null;
+      return;
+    }
+    const mum = line.who === 'mum';
+    const faceless = line.muffled || line.offstage;
+    if (!faceless) this.heads.update(dt, line.who, mum ? this.mood : 'warm', this.mouth, this.time);
+    const v: DialogueView = this.view ?? { speaker: '', text: '', shown: 0, options: [], hover: -1, timeLeft: null, head: null, headRight: false };
+    v.speaker = !mum ? 'Daniel' : line.muffled ? 'Somewhere behind you' : line.offstage ? 'Mum (downstairs)' : 'Mum';
+    v.text = line.text;
+    v.shown = talk.shown;
+    v.options = talk.options;
+    v.timeLeft = this.state === 'playing' ? this.evening.patience : null;
+    v.head = faceless ? null : this.heads.canvas;
+    v.headRight = !mum;
+    if (!talk.options.length) v.hover = -1;
+    this.view = v;
+    this.client.dialogue = this.onGlass ? v : null;
+    if (this.onGlass && this.client.pointer) this.client.movePointer(this.client.pointer.x, this.client.pointer.y);
+  }
+
+  /** The conversation happens wherever he is looking. */
+  private get onGlass(): boolean {
+    return this.rig.onScreen && this.rig.sit > 0.75 && this.client.screen === 'game' && this.client.homework === null && this.power > 0.5;
+  }
+
+  private lights(dt: number): void {
+    const { room, evening, lamp } = this;
+    const late = this.state === 'epilogue' || this.state === 'verdict';
+    const dusk = late ? 1 : clamp01(evening.t / SESSION_LENGTH) ** 1.15;
+    room.setTime(dusk, this.clutter.daylight);
+    if (evening.t >= 210) lamp.on = true;
+    lamp.k += ((lamp.on ? 1 : 0) - lamp.k) * ease(dt, 16);
+    room.setDeskLamp(lamp.k);
+    // An inspection is conducted under the big light.
+    const big = this.state === 'playing' && evening.mumAt === 'inside' && this.mum.root.position.z < 1.75 ? 1 : 0;
+    if (big === 1 && this.big < 0.01) this.sound.lamp();
+    this.big += (big - this.big) * ease(dt, big ? 22 : 4);
+    room.setBigLight(this.big);
+    const minutes = late ? 21 * 60 + 52 : 17 * 60 + 55 + Math.floor(evening.t / 60);
+    room.setClock(`${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`);
+  }
+
+  private paint(dt: number): void {
+    const { crt, client, renderer, rig, stage } = this;
+    // The game is drawn as often as it is looked at.
+    this.pcAge += dt;
+    if (this.pcAge > 1 / 60 - 0.002 && (rig.engaged > 0.2 || this.pcAge > 1 / 20)) {
+      this.pcAge = 0;
+      client.render();
+      crt.texture.needsUpdate = true;
+    }
+    crt.setPower(this.power);
+    crt.tick(this.time);
+    this.shadowAge += dt;
+    const moving = stage.dirty || this.held !== null || this.clutter.busy || this.shadowAge > 0.4;
+    if (moving && renderer.shadowMap.enabled) {
+      this.shadowAge = 0;
+      stage.dirty = false;
+      this.room.sun.shadow.needsUpdate = true;
+      this.room.hall.shadow.needsUpdate = true;
+    }
+    const focus = this.state === 'report' || this.state === 'verdict' ? 0.6 : this.immersion * rig.engaged;
+    this.post.focus += (focus - this.post.focus) * ease(Math.max(dt, 1 / 120), 6);
+    this.post.render(this.scene, rig.camera, this.time);
+    this.overlay.draw(dt, this.overlayView(dt));
+  }
+
+  private overlayView(dt: number): OverlayView {
+    const { rig, evening } = this;
+    const inRoom = this.playable && !rig.onScreen;
+    const choices = inRoom && !this.menu ? this.choices() : [];
+    let hint: OverlayView['hint'] = null;
+    if (this.state === 'playing' && !this.talk.current) {
+      if (rig.onScreen && this.hints.stand > 0 && this.hints.stand < 90) {
+        this.hints.stand -= dt;
+        hint = [['E', 'stand up']];
+      } else if (rig.onScreen && this.hints.sit > 0) {
+        this.hints.sit -= dt;
+        hint = this.hints.sit > 12
+          ? [['Click', 'trees, flax, goblins'], ['Right-click', 'more options']]
+          : [['Space', 'look at the door'], ['F', 'homework.doc'], ['E', 'stand up']];
+      } else if (!rig.seated && this.spec.night === 0 && this.sinceAct > 3 && evening.choresDone === 0) {
+        hint = [['Click', this.held ? 'put it somewhere' : 'pick up'], ['Right-click', 'examine'], ['W A S D', 'walk']];
+      }
+    } else if (this.talk.options.length && this.view && !this.onGlass) hint = null;
+    return {
+      inRoom,
+      action: choices[0] ? { label: choices[0].label, more: choices.length - 1 } : null,
+      dialogue: this.view && !this.onGlass && this.state !== 'report' ? this.view : null,
+      menu: this.menu ? { labels: this.menu.choices.map((c) => c.label), hover: this.menu.hover } : null,
+      dinnerIn: this.state === 'playing' && this.clock ? SESSION_LENGTH - evening.t : null,
+      quests: evening.list,
+      hint,
+      crosshair: inRoom,
+    };
+  }
+
+  /** If the machine is wheezing, ask less of it. It is, after all, 2004. */
+  private pace(raw: number): void {
+    if (this.opts.low || document.hidden || raw > 400) return;
+    this.slow.time += raw;
+    if (++this.slow.frames < 60) return;
+    const average = this.slow.time / this.slow.frames;
+    this.slow = { time: 0, frames: 0 };
+    if (average < 24 || this.ratio <= 0.6) return;
+    this.ratio = Math.max(0.6, this.ratio * 0.8);
+    this.resize();
+  }
+
+  private resize(): void {
+    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.rig.camera.aspect = window.innerWidth / window.innerHeight;
+    this.post.resize();
+    this.overlay.resize();
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.titleDispose?.();
-    this.titleDispose = null;
-    for (const id of this.timers) window.clearTimeout(id);
-    this.timers = [];
     cancelAnimationFrame(this.raf);
-    this.raf = 0;
-    for (const [type, fn] of this.docListeners) document.removeEventListener(type, fn);
-    this.docListeners = [];
-    if (this.host.pointerLocked) document.exitPointerLock();
-    this.pauseOverlay?.remove();
-    this.pauseOverlay = null;
-    for (const el of this.overlays) el.remove();
-    this.overlays = [];
-    this.hud.dispose();
-    this.audio.dispose();
-    this.host.dispose();
+    for (const fn of this.undo) fn();
+    this.release();
+    this.sound.dispose();
+    this.heads.dispose();
+    this.post.dispose();
+    disposeTree(this.scene);
+    this.renderer.dispose();
+    this.overlay.dispose();
+    this.root.replaceChildren();
   }
-
-  private last = 0;
-
-  private later(ms: number, fn: () => void): void {
-    const id = window.setTimeout(() => {
-      this.timers = this.timers.filter((t) => t !== id);
-      fn();
-    }, ms);
-    this.timers.push(id);
-  }
-
-  private loop(): void {
-    this.raf = requestAnimationFrame(this.tick);
-  }
-
-  private tick = (now: number): void => {
-    if (this.disposed) return;
-    if (this.last === 0) this.last = now;
-    const dtMs = Math.min(100, now - this.last);
-    this.last = now;
-
-    const paused = this.paused;
-    this.host.paused = paused || this.state !== 'playing';
-    if (this.state === 'playing' && !paused) {
-      this.gameNow += dtMs;
-      for (const ev of this.director.update((dtMs / 1000) * this.opts.speed)) {
-        this.handleDirectorEvent(ev);
-      }
-      if (this.state === 'playing') this.runNightBeats();
-    }
-    if (this.state !== 'ended') {
-      this.host.update(dtMs);
-    }
-
-    // HUD upkeep
-    if (this.state === 'playing') {
-      this.hud.setClock(SESSION_LENGTH - this.director.t);
-      this.hud.setObjectiveProgress(
-        this.host.mmo.sim.player.coins,
-        this.host.mmo.sim.player.skills,
-        this.host.mmo.sim.questLabel(),
-        this.host.mmo.sim.stats.objectiveHit,
-        this.host.mmo.sim.stats.statsBonusHit,
-      );
-      const prompt = this.host.mode === 'room' ? this.host.prompt : null;
-      this.hud.setInteractLabel(prompt?.label ?? null, prompt?.actionable ?? true);
-      this.hud.setMumStatus(MUM_TIER_LABELS[this.mum.tier] ?? null, this.mum.tier);
-      if (this.host.room.npcSilhouette.visible && this.gameNow > this.silhouetteHideAt) {
-        this.host.room.npcSilhouette.visible = false;
-        this.host.room.setHallLight(false);
-      }
-    }
-    this.hud.update(this.gameNow);
-
-    if (this.state === 'ended') {
-      this.raf = 0;
-      return;
-    }
-    this.raf = requestAnimationFrame(this.tick);
-  };
 }

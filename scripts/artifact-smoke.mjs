@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { launch } from './browser.mjs';
 
 const targetUrl = new URL(process.env.SMOKE_URL ?? 'http://127.0.0.1:4173/');
 const expectedOrigin = targetUrl.origin;
@@ -7,7 +7,7 @@ const failedResponses = [];
 const externalRequests = [];
 const runtimeErrors = [];
 
-const browser = await chromium.launch();
+const browser = await launch();
 const context = await browser.newContext({ viewport: { width: 1000, height: 700 } });
 const page = await context.newPage();
 

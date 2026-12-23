@@ -1,59 +1,50 @@
 import './ui/style.css';
-import { runMmoDev } from './devmmo';
-import { runRoomDev } from './devroom';
-import { runHostDev } from './devhost';
 import { Game, type GameOptions } from './game';
 import { parseNightOverride, parseSessionSeed } from './session';
 import { installGate, type DeviceBlockReason } from './ui/gate';
 
 const params = new URLSearchParams(location.search);
-const speed = Math.max(0.1, Number(params.get('speed') ?? '1') || 1);
-const startAt = Math.max(0, Number(params.get('t') ?? '0') || 0);
-const skipTitle = params.get('skipTitle') === '1';
 const seed = parseSessionSeed(params.get('seed'));
 const night = parseNightOverride(params.get('night'));
+const options: GameOptions = {
+  speed: Math.max(0.1, Number(params.get('speed') ?? '1') || 1),
+  startAt: Math.max(0, Number(params.get('t') ?? '0') || 0),
+  skipTitle: params.get('skipTitle') === '1',
+  low: params.get('quality') === 'low',
+  ...(seed === undefined ? {} : { seed }),
+  ...(night === undefined ? {} : { night }),
+};
 
 const app = document.getElementById('app');
 if (!app) throw new Error('missing #app');
 
-if (params.get('dev') === 'mmo') {
-  runMmoDev(app, speed);
-} else if (params.get('dev') === 'room') {
-  runRoomDev(app);
-} else if (params.get('dev') === 'host') {
-  runHostDev(app, speed);
-} else {
-  const gameOptions: GameOptions = { speed, startAt, skipTitle };
-  if (seed !== undefined) gameOptions.seed = seed;
-  if (night !== undefined) gameOptions.night = night;
-  const debugWindow = window as unknown as Record<string, unknown>;
-  let game: Game | null = null;
-  let blockReason: DeviceBlockReason | null = null;
+const debug = window as unknown as Record<string, unknown>;
+let game: Game | null = null;
+let blocked: DeviceBlockReason | null = null;
 
-  const startGame = (): void => {
-    if (game || blockReason !== null) return;
-    game = new Game(app, gameOptions, restartGame);
-    debugWindow['__game'] = game;
-    game.start();
-  };
-  const stopGame = (): void => {
-    const current = game;
-    game = null;
-    delete debugWindow['__game'];
-    current?.dispose();
-  };
-  const restartGame = (): void => {
-    stopGame();
-    startGame();
-  };
+const start = (): void => {
+  if (game || blocked !== null) return;
+  game = new Game(app, options, restart);
+  debug['__game'] = game;
+  game.start();
+};
+const stop = (): void => {
+  const current = game;
+  game = null;
+  delete debug['__game'];
+  current?.dispose();
+};
+const restart = (): void => {
+  stop();
+  start();
+};
 
-  const disposeGate = installGate(document.body, (reason) => {
-    blockReason = reason;
-    if (reason === null) startGame();
-    else stopGame();
-  });
-  import.meta.hot?.dispose(() => {
-    disposeGate();
-    stopGame();
-  });
-}
+const removeGate = installGate(document.body, (reason) => {
+  blocked = reason;
+  if (reason === null) start();
+  else stop();
+});
+import.meta.hot?.dispose(() => {
+  removeGate();
+  stop();
+});

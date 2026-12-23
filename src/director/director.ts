@@ -6,8 +6,8 @@
 /** Full session length — five minutes, matching the title. */
 export const SESSION_LENGTH = 5 * 60;
 
-/** Objective banner appears this many seconds in (scaled from the original 12-min schedule). */
-export const BANNER_AT = Math.round((45 / 720) * SESSION_LENGTH);
+/** Long enough to click one goblin and feel that the evening is going well. */
+export const INTRO_AT = 5;
 
 /** Final warning — always one minute before dinner. */
 export const WARN_AT = SESSION_LENGTH - 60;
@@ -34,25 +34,8 @@ export type LineId = 'intro' | 'mugs' | 'wrappers' | 'laundry' | 'warn' | 'inspe
 /** Footsteps on the stairs: how many seconds of warning each line fire gets. */
 export const PROMPT_LEAD_IN = 1.5;
 
-export const NPC_LINES: Readonly<Record<LineId, string>> = {
-  intro: "Dinner's in about five minutes. Give your room a quick tidy if you get a second.",
-  mugs: 'Could you move those mugs before one of them starts paying rent?',
-  wrappers: 'Is the bin full, or are the wrappers just choosing not to participate?',
-  laundry: "Laundry in the basket. I'm not asking you to defeat it, just contain it.",
-  warn: "Dinner's ready in one minute. Save your goblin spreadsheet.",
-  inspect: 'What exactly is happening in here?',
-};
-
-export const RESPONSE_OPTIONS: readonly string[] = [
-  'One sec!',
-  "I'm in combat!",
-  'The economy needs me!',
-  "It's basically historical preservation!",
-];
-
 export type DirectorEvent =
-  | { type: 'npcLine'; lineId: LineId; text: string }
-  | { type: 'objectiveBanner' }
+  | { type: 'npcLine'; lineId: LineId }
   | { type: 'choreRequested'; chore: ChoreId }
   | { type: 'promptClosed'; lineId: LineId; result: 'answered' | 'ignored'; option: number | null }
   | { type: 'promptLeadIn'; lineId: LineId }
@@ -91,7 +74,6 @@ export class Director {
   /** Currently scheduled fire time for each not-yet-fired chore. */
   private choreFireAt: Record<ChoreId, number>;
   private introFired = false;
-  private bannerFired = false;
   private warnFired = false;
   private endFired = false;
   private firedLines: LineId[] = [];
@@ -108,8 +90,7 @@ export class Director {
 
     // Seeding the clock (dev `?t=`) silently marks earlier one-shots as done
     // and earlier chores as already requested, with no prompts opened.
-    if (this.t > 0) this.introFired = true;
-    if (this.t > BANNER_AT) this.bannerFired = true;
+    if (this.t > INTRO_AT) this.introFired = true;
     for (const id of CHORE_ORDER) {
       if (this.t > this.choreFireAt[id]) {
         this.chores[id].requestedAt = this.choreFireAt[id];
@@ -135,13 +116,13 @@ export class Director {
     const events: DirectorEvent[] = [];
     this.t += dtSeconds;
 
-    if (!this.introFired && this.t >= 0) {
+    if (!this.introFired && !this.leadInsFired.has('intro') && this.t >= INTRO_AT - PROMPT_LEAD_IN) {
+      this.leadInsFired.add('intro');
+      events.push({ type: 'promptLeadIn', lineId: 'intro' });
+    }
+    if (!this.introFired && this.t >= INTRO_AT) {
       this.introFired = true;
       events.push(...this.fireLine('intro'));
-    }
-    if (!this.bannerFired && this.t >= BANNER_AT) {
-      this.bannerFired = true;
-      events.push({ type: 'objectiveBanner' });
     }
     // Footsteps on the stairs — a short audible warning before each line.
     for (const id of CHORE_ORDER) {
@@ -225,6 +206,12 @@ export class Director {
     return { type: 'promptClosed', lineId: prompt.lineId, result: 'answered', option };
   }
 
+  /** It was done before she asked. There is nothing to answer. */
+  waive(): void {
+    const prompt = this.activePrompt;
+    if (prompt) prompt.result = 'answered';
+  }
+
   /** Host reports the first progress action on a chore. */
   noteChoreStarted(id: ChoreId): void {
     const c = this.chores[id];
@@ -255,13 +242,13 @@ export class Director {
     }
   }
 
-  /** All bark lines fired so far (for the no-repeats invariant). */
-  get barkLines(): readonly LineId[] {
+  /** Lines fired so far (for the no-repeats invariant). */
+  get spokenLines(): readonly LineId[] {
     return this.firedLines;
   }
 
   private fireLine(lineId: LineId): DirectorEvent[] {
-    // Invariant: a bark line never repeats within a session.
+    // Invariant: a line never repeats within a session.
     if (this.firedLines.includes(lineId)) return [];
     this.firedLines.push(lineId);
     const events: DirectorEvent[] = [];
@@ -276,7 +263,7 @@ export class Director {
       events.push({ type: 'promptClosed', lineId: open.lineId, result: 'ignored', option: null });
     }
     this.prompts.push({ lineId, openedAt: this.t, result: 'open', option: null });
-    events.push({ type: 'npcLine', lineId, text: NPC_LINES[lineId] });
+    events.push({ type: 'npcLine', lineId });
     return events;
   }
 }

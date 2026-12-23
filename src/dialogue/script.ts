@@ -1,0 +1,519 @@
+/**
+ * Everything Mum and Daniel say to each other. Pure data.
+ *
+ * The four replies always keep their shape, because the household runs on
+ * precedent: 1 stalls, 2 pleads combat, 3 pleads economics, 4 reaches for a
+ * principle. What they never do is repeat the same words twice in a week.
+ */
+import type { LineId } from '../director/director';
+
+export interface Reply {
+  /** What Daniel says. */
+  say: string;
+  /** What Mum says back. She always gets the last word. */
+  mum: string;
+}
+
+export interface Exchange {
+  /** Mum, unbothered. */
+  mum: string;
+  /** Mum, once she is onto you. */
+  cross: string;
+  /** What reaches a boy who is not listening. */
+  heard: string;
+  replies: readonly [Reply, Reply, Reply, Reply];
+}
+
+export type NightScript = Record<LineId, Exchange>;
+
+const r = (say: string, mum: string): Reply => ({ say, mum });
+
+const MONDAY: NightScript = {
+  intro: {
+    mum: "Dinner's in five minutes, love. Casserole. Give this room a quick tidy, would you?",
+    cross: "Dinner in five, Daniel. And the room. I'm asking nicely, which is a limited-time offer.",
+    heard: '…five minutes… …castle roll…',
+    replies: [
+      r('One sec!', "That's what you said in March."),
+      r("I'm in combat!", 'So I see. Is the green one winning?'),
+      r('The economy needs me!', "It's Monday, love. The economy's had worse."),
+      r("It's basically historical preservation!", "So's that mug, by now."),
+    ],
+  },
+  mugs: {
+    mum: 'Could you move those mugs before one of them starts paying rent?',
+    cross: "The mugs, Daniel. I know you heard me. The door isn't that thick.",
+    heard: '…thugs… …paying rent?',
+    replies: [
+      r('Just finishing this goblin!', "You've been finishing that goblin since half past four."),
+      r("I can't, I'm in combat!", "It comes up to your knee, love. You'll manage."),
+      r('Those mugs are long-term assets.', "One of them's got fur. That's livestock."),
+      r("I'm letting the tea mature.", "It's not a cheddar, Daniel."),
+    ],
+  },
+  wrappers: {
+    mum: 'Is the bin full, or are the wrappers just choosing not to participate?',
+    cross: 'Wrappers. Bin. They are eighteen inches apart. I measured.',
+    heard: '…gin… …rappers… …participate?',
+    replies: [
+      r('Two minutes!', "It's a bin, not a bank. You don't need an appointment."),
+      r("Something's biting me!", "That'll be whatever's living under the wrappers."),
+      r("I'm keeping them. They're packaging.", 'For what? Are you posting a crisp?'),
+      r("It's a system. It's all categorised.", "'Floor' isn't a category."),
+    ],
+  },
+  laundry: {
+    mum: "Laundry in the basket, please. I'm not asking you to defeat it, just contain it.",
+    cross: 'The laundry has achieved structure, Daniel. Deal with it before it votes.',
+    heard: '…quandary… …defeat it…',
+    replies: [
+      r("I'm literally about to!", "You've been literally about to since the summer holidays."),
+      r('Mum! Goblin! Right now!', "He's wearing cleaner pants than you are."),
+      r("It's not dirty, it's pre-owned.", "By you. That's the issue."),
+      r("That jumper's load-bearing.", "Then we'll find out what it was holding up."),
+    ],
+  },
+  warn: {
+    mum: 'One minute! Save your goblin spreadsheet and wash your hands.',
+    cross: 'One minute. The casserole waits for no goblin.',
+    heard: '…win it!… …shave your goblin…',
+    replies: [
+      r('Just five more minutes!', "You've had five minutes. They were lovely. They're gone."),
+      r("You can't pause it, it's online!", "You can't pause gravy either."),
+      r("I'm THIS close to a sword.", "I've got a knife AND a fork down here."),
+      r('History will remember this moment.', 'History can lay the table.'),
+    ],
+  },
+  inspect: {
+    mum: 'What exactly is happening in here?',
+    cross: 'What exactly is happening in here?',
+    heard: '…what exactly…',
+    replies: [
+      r('Homework!', 'Mm.'),
+      r('Research.', 'Mm.'),
+      r('Business studies.', 'Mm.'),
+      r('Nothing.', 'Mm.'),
+    ],
+  },
+};
+
+const INSPECT: Exchange = {
+  mum: 'Right. What exactly is happening in here?',
+  cross: 'Right, Daniel. Talk me through what I am looking at.',
+  heard: '…right… …looking at…',
+  replies: MONDAY.inspect.replies,
+};
+
+const TUESDAY: NightScript = {
+  intro: {
+    mum: "Bins go out tonight. And I've put yesterday's report on the fridge. We'll say no more about it.",
+    cross: "Bins night. After yesterday I'm calling this a fresh start. With supervision.",
+    heard: '…twins go out… …on the fridge…',
+    replies: [
+      r('Down in a sec!', 'Is this a new sec, or the one from yesterday?'),
+      r("I'm fighting!", "You're sitting, love. It's mostly sitting."),
+      r("I'm buying a hatchet.", "You want to start that sentence with 'in the game', Daniel."),
+      r('Bins are a social construct.', "They're a social construct with a collection day."),
+    ],
+  },
+  mugs: {
+    mum: 'Mugs again. I took three down yesterday. There are three. Explain that to me.',
+    cross: 'The mugs are back, Daniel. At this point I think they live here and we visit.',
+    heard: '…hugs again… …explain that…',
+    replies: [
+      r("I'll get them in a minute!", "In a minute they'll have had children."),
+      r("Can't! Being attacked!", 'Then lead him downstairs and he can carry the mugs.'),
+      r('They respawn.', 'Then they can respawn in the sink.'),
+      r("It's basically archaeology.", 'Then get your little trowel and bring them down.'),
+    ],
+  },
+  wrappers: {
+    mum: 'Could you make that bed? It looks like it lost an argument.',
+    cross: "The bed, Daniel. You said it was 'airing'. That was Saturday.",
+    heard: '…bake that bread?… …lost a marmot…',
+    replies: [
+      r('I was just about to!', 'And yet here we both are.'),
+      r('Mid-fight, Mum!', 'So was the bed, by the look of it.'),
+      r("I'll only unmake it in four hours.", "You'll only be hungry again tomorrow. Shall I not bother?"),
+      r("It's airing. Airing's good for it.", "It's aired. It's been aired. It's practically a beach."),
+    ],
+  },
+  laundry: {
+    mum: 'Wrappers in the bin before the lorry comes. All of them. Yes, even that one.',
+    cross: 'The lorry comes at seven. The wrappers are going tonight, Daniel. One way or another.',
+    heard: '…slippers… …the lorry…',
+    replies: [
+      r('Just this one tree!', "There's a lot of trees, love. I've seen the map."),
+      r('If I stop now I die!', "You'll wake up by that little campfire. You always do."),
+      r("They're holding their value.", "Then you'll be thrilled about recycling."),
+      r("That one's got sentimental value.", "It's a crisp packet, Daniel."),
+    ],
+  },
+  warn: {
+    mum: "One minute! And if you hear the lorry early, that's between you and your conscience.",
+    cross: 'One minute. The bins are ready. You could learn from the bins.',
+    heard: '…spinach!… …your conscience…',
+    replies: [
+      r('Just one more log!', "That's what the trees said."),
+      r("It won't let me log out!", "It's a computer, love. Not a hostage situation."),
+      r('The price of logs is about to go up!', 'So is the price of sausages. Down. Now.'),
+      r("You can't rush greatness.", "I'm not rushing greatness. I'm rushing you."),
+    ],
+  },
+  inspect: INSPECT,
+};
+
+const WEDNESDAY: NightScript = {
+  intro: {
+    mum: "If the phone rings it's your Auntie Carol, and I'm taking it. Whatever you're doing on there, brace it.",
+    cross: "Auntie Carol's ringing tonight. The line is mine, Daniel. I pay for it. I gave birth to it, basically.",
+    heard: '…phone sings… …a barrel…',
+    replies: [
+      r('Can she ring in an hour?', "She can't. She's got her candle thing at seven."),
+      r("I'll be cut off mid-fight!", "That's what Carol said about her marriage."),
+      r("That's peak trading time!", "You tell Carol she's off-peak. Go on. I'll wait."),
+      r('What if we got broadband?', 'What if you got a paper round?'),
+    ],
+  },
+  mugs: {
+    mum: "Mugs down before she rings, please. I'm not narrating your crockery to Carol.",
+    cross: 'Mugs, Daniel. Before Carol hears me ask twice and rings your nan.',
+    heard: '…plugs down… …your rockery…',
+    replies: [
+      r("I'm on my way!", 'I can hear you not moving.'),
+      r("There's one goblin left!", "There's always one goblin left. That's how they get you."),
+      r("I'm diversifying into mugs.", 'Diversify them into the sink.'),
+      r("Tell her it's an installation.", "She'd believe it. She's got a hen made of spoons."),
+    ],
+  },
+  wrappers: {
+    mum: "Laundry in the basket while you're up. It's becoming structural.",
+    cross: "The laundry, love. Carol asked how you were. I said 'buried'.",
+    heard: '…Audrey in a casket…',
+    replies: [
+      r("As soon as I'm back on!", 'You were never this keen on Grandad.'),
+      r("I'm fighting for my life here!", "You're fighting a small green man in a nappy."),
+      r("Supply's up. Demand's down.", 'My demand has been very consistent, actually.'),
+      r('I know exactly where everything is.', "So do I. It's on the floor."),
+    ],
+  },
+  laundry: {
+    mum: "And straighten that bed. I've just told Carol you've 'really turned a corner'.",
+    cross: 'The bed. Now. I describe this house to people, Daniel.',
+    heard: '…that bread… …burned a corner…',
+    replies: [
+      r("I'll do it after!", "After what? There's always an after with you."),
+      r('Hang on, hang on, hang on—', "I've been hanging on since 1991."),
+      r("That's false advertising.", "It's marketing. Do the bed."),
+      r('Making beds is a social contract.', "And you're in breach."),
+    ],
+  },
+  warn: {
+    mum: "One minute! Carol says hello. I said you were revising. Don't make me a liar.",
+    cross: 'One minute. I told Carol you were thriving. Some evidence would help.',
+    heard: '…Carol says jell-o…',
+    replies: [
+      r('Tell her one sec!', 'I told her. She laughed for quite a while.'),
+      r('I only just got back ON!', "And now you're getting back off. Lovely symmetry."),
+      r('I lost thirty seconds of income!', 'I lost my thirties. Come and eat.'),
+      r("I AM revising. It's medieval.", "Then you'll know what they did to boys who missed dinner."),
+    ],
+  },
+  inspect: INSPECT,
+};
+
+const THURSDAY: NightScript = {
+  intro: {
+    mum: "It's Thursday. I've noticed things. I'd like to spend this evening un-noticing them.",
+    cross: "It's Thursday. I've made a list. I've laminated it.",
+    heard: "…it's thirsty… …things…",
+    replies: [
+      r('Five seconds!', "I'll be counting them. Out loud. On the stairs."),
+      r('Bad time! Goblins!', "I know. It sounds like a typewriter's having a breakdown up here."),
+      r('My portfolio is at a delicate stage.', 'So was the Titanic.'),
+      r("Define 'things'.", "Page one: 'Smell'."),
+    ],
+  },
+  mugs: {
+    mum: 'Wrappers first. Including the ones by the bed. Yes. I know about those.',
+    cross: 'The bedside wrappers, Daniel. I hoovered around them once, out of respect. Never again.',
+    heard: '…clappers first… …I know…',
+    replies: [
+      r("I'm doing it now!", "I'm looking at you, love. I'm looking at you not doing it."),
+      r("They'll overrun the camp!", "They've overrun the carpet."),
+      r('Those are vintage.', "One says 'best before 2001'. So, yes."),
+      r('How do you KNOW these things?', "I'm your mum. I've got the whole map uncovered."),
+    ],
+  },
+  wrappers: {
+    mum: 'Open those curtains. It looks like a burrow in here. A burrow with a modem.',
+    cross: 'Curtains, Daniel. Open. The neighbours think we lost a family member.',
+    heard: '…those certain… …a burrito…',
+    replies: [
+      r("In a minute, there's a glare!", "That's called the sun. It was here first."),
+      r("It'll break my concentration!", "It's a goblin, love, not keyhole surgery."),
+      r('Darkness saves electricity.', "That computer's been on since Sunday."),
+      r("I'm nocturnal.", "You're thirteen."),
+    ],
+  },
+  laundry: {
+    mum: "Laundry, please. The pile's got a silhouette now. I think it waved.",
+    cross: 'The laundry. I saw it move, Daniel. We move it first.',
+    heard: '…pastry, please… …it waved…',
+    replies: [
+      r('Coming, coming, coming!', "Three 'comings'. No footsteps."),
+      r("I'll lose my streak!", "Your longest streak is not doing laundry. Lose that one."),
+      r('That pile is appreciating.', 'Nobody is appreciating that pile.'),
+      r("It's camouflage. For the room.", "It's working. I've not seen the floor since Easter."),
+    ],
+  },
+  warn: {
+    mum: "One minute. And let's all be doing what we say we're doing.",
+    cross: 'One minute. Consider everything from here an open-book exam.',
+    heard: '…Juan, a minuet…',
+    replies: [
+      r('Nearly done, I swear!', "Don't swear. And don't 'nearly'."),
+      r("It's a boss fight!", "I'm a boss fight."),
+      r("I'm this close to a cape!", "You've got a perfectly good anorak."),
+      r('Time is an illusion, Mum.', "Gravy isn't."),
+    ],
+  },
+  inspect: INSPECT,
+};
+
+const FRIDAY: NightScript = {
+  intro: {
+    mum: "The Hendersons are here at six. Whole room, best behaviour. Think of it as a… what is it. A quest.",
+    cross: "The Hendersons. Six o'clock. If this room embarrasses me, the modem sleeps in the shed.",
+    heard: '…the hen dancers… …a quest…',
+    replies: [
+      r('Accepted! One sec!', "I've read the manual, Daniel. Quests have an end."),
+      r("It's double XP, I can't stop NOW!", "It's double Hendersons. Neither can I."),
+      r("What's the reward?", "Dinner. And I don't sell you."),
+      r('The Hendersons are optional content.', "They're the bit you can't skip, love."),
+    ],
+  },
+  mugs: {
+    mum: "Mugs. Janet Henderson counts them. She says she doesn't. She counts them.",
+    cross: "Mugs. Down. Janet's bringing her own coasters. It's a statement.",
+    heard: '…bugs… …Janet… …counts them…',
+    replies: [
+      r('Right after this kill!', "That goblin's got a family. So have you. Yours is downstairs."),
+      r("I've got aggro!", "You've got aggro? I've got Janet."),
+      r('What are mugs going for these days?', 'About three hundred gold and your modem.'),
+      r("Tell Janet they're decorative.", "She brought coasters, Daniel. We're past decorative."),
+    ],
+  },
+  wrappers: {
+    mum: "Every wrapper, love. There's five food groups on that floor and two of them are orange.",
+    cross: 'The wrappers. All five. I am not explaining this carpet to Derek Henderson.',
+    heard: '…every raptor… …two are orange…',
+    replies: [
+      r('Give me ten seconds!', "I'll give you eight and a look."),
+      r("They keep respawning!", "The goblins or the wrappers? Because I've noticed both."),
+      r('I could sell these.', "To who, Wyn? He's not daft."),
+      r('Derek will understand.', 'Derek irons his jeans.'),
+    ],
+  },
+  laundry: {
+    mum: 'Laundry away, quick. I need that basket for the good towels.',
+    cross: 'Laundry. Basket. The good towels are waiting and they outrank you.',
+    heard: '…the good owls…',
+    replies: [
+      r("I've nearly got the hat!", "You've GOT a hat. Nana knitted it."),
+      r("I'm on two health!", "Then eat something. It's dinner. It's all joined up, this."),
+      r('Since when do we have good towels?', "Since always. They're not for you."),
+      r('The floor IS a basket, philosophically.', "I've thought about it. For thirteen years I've thought about it."),
+    ],
+  },
+  warn: {
+    mum: "One minute! They're pulling into the drive! Save the goblins! Save them FASTER!",
+    cross: "One minute! That's their car! Whatever you're saving, SAVE IT!",
+    heard: '…save the goblins!… (she did say that)',
+    replies: [
+      r('Just five more minutes!', "I know, love. I know. But there's a quiche."),
+      r('Cover me!', "I've got the door. Go, go, go."),
+      r("It's nine hundred for a paper hat!", "There's a box of crackers in the loft. You only had to say."),
+      r("It's not just a game, you know.", "I know it isn't. Wash your hands."),
+    ],
+  },
+  inspect: {
+    mum: 'They are three minutes away and I can hear clicking. Talk to me.',
+    cross: 'They are three minutes away, Daniel. Tell me that is a very loud pen.',
+    heard: '…three minutes… …a very loud pen…',
+    replies: MONDAY.inspect.replies,
+  },
+};
+
+export const SCRIPT: readonly NightScript[] = [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY];
+
+// ----- when Mum can see the screen ------------------------------------------
+
+/** What the avatar is visibly doing while Daniel claims otherwise. */
+export type Activity =
+  | 'combat' | 'chop' | 'fish' | 'cook' | 'pick' | 'mine' | 'trade' | 'walk' | 'idle'
+  | 'offline' | 'homework' | 'away';
+
+/** "I'm in combat!", he said, picking flowers. */
+export const NOT_COMBAT: Readonly<Record<Exclude<Activity, 'combat'>, readonly [first: string, again: string]>> = {
+  chop: ["That's a tree, Daniel. It isn't even hitting back.", "Still the tree, then. Give it a minute, it might be shy."],
+  fish: ["You're fishing. It's the least combat there is.", "The fish have regrouped, have they?"],
+  cook: ["You're cooking. On there. While I cook. Down here.", "If that's combat, love, so's this casserole."],
+  pick: ["You're picking flowers, love.", "More flowers. Vicious, are they?"],
+  mine: ["You're hitting a rock. The rock is not in combat.", "The rock again. Is it winning?"],
+  trade: ["You're shopping.", "That's still a shop, Daniel. I've BEEN in shops."],
+  walk: ["You're going for a walk. Lovely. Now do one up here.", "You're walking the other way now. That's just a longer walk."],
+  idle: ["You're stood in a field.", "Same field. I'm starting to recognise the trees."],
+  offline: ["It says 'connection lost', love.", "With who? It's not plugged into anything."],
+  homework: ['With the Tudors?', "Henry the Eighth's been dead for ages. You've got time."],
+  away: ["You're not even AT the computer, Daniel.", "I can see both your hands, love."],
+};
+
+/** Third time of asking for the same excuse in one evening. */
+export const AGAIN: readonly [string, string, string, string] = [
+  "That's sec number {n}. We've nearly got ourselves a minute.",
+  "That's {n} wars since you got in from school.",
+  "That's {n} economic crises before dinner. I'd fire the chancellor.",
+  "That's {n} grand principles and no socks.",
+];
+
+/** Comes before the opener from Tuesday onward, once the lies have a running total. */
+export const LIE_REMINDER = "You owe me {n} 'one secs' from this week, by the way. I've been keeping them.";
+
+// ----- the inspection ---------------------------------------------------------
+
+export type InspectionState = 'homework' | 'flipped' | 'caught' | 'tidying';
+
+export const INSPECTION_RETORTS: Readonly<Record<InspectionState, readonly [string, string, string, string]>> = {
+  homework: [
+    "'The Tudors were'. That's it? That's the essay?",
+    "Into what? It says 'The Tudors were' and then it stops.",
+    "It says 'Tudors' at the top, love.",
+    'First honest thing I have ever seen on that screen.',
+  ],
+  flipped: [
+    "That was a goblin a second ago. I watched it become Henry the Eighth.",
+    'That document arrived very suddenly for a document.',
+    'You pressed something. I heard it. It had guilt on it.',
+    "Nothing, he says. At nine hundred words a second.",
+  ],
+  caught: [
+    'Is the goblin in the homework?',
+    'Into what, hats?',
+    'That is a frog in a skirt, Daniel.',
+    "It's a very green nothing.",
+  ],
+  tidying: [
+    "You're stood up. In your room. Tidying it. Are you ill?",
+    'Research into the floor. Good. Publish it.',
+    "Well, business is picking up. So are you. I'm quite moved.",
+    "No. No, that's something. That's… carry on. I'll be downstairs. I might ring Carol.",
+  ],
+};
+
+// ----- things Mum says to nobody in particular ---------------------------------
+
+/** Shouted up from downstairs. Two a night, whenever it goes quiet. */
+export const DOWNSTAIRS: readonly (readonly string[])[] = [
+  ["Your programme's on! …It's finished!", "Who's had the big light on? It's like Blackpool up there!"],
+  ["There's a man on the news about computers! He doesn't like them either!", 'Have you seen the scissors? No reason!'],
+  ['She says are you eating!', 'Carol says you were a lovely baby! I said WERE!'],
+  ["I'm just putting the laminator away!", "Is that rain or is that you clicking?"],
+  ["Where's the big plate? The one we don't use!", "Nobody touch the good hand soap!"],
+];
+
+/** Mum's running commentary on the career of DanTheMan91. */
+export const DEATH_BARKS: readonly string[] = [
+  "Was that you dying? It had that sound.",
+  "You've died again, love. I can tell from the sigh.",
+  "That's the sad trombone. Come and have dinner, you're dead anyway.",
+];
+
+/** Notes on what happens when a boy reaches for F. One more line every time. */
+export const HOMEWORK_LINES: readonly string[] = [
+  'The Tudors were',
+  'The Tudors were a family. They were',
+  'The Tudors were a family. They were in charge of England, which was hard because',
+  'The Tudors were a family. They were in charge of England, which was hard because of all the goblins',
+  'The Tudors were a family. They were in charge of England, which was hard because of all the gobl nobles. Henry VIII had six wives and 28 inventory slots',
+  'The Tudors were a family. They were in charge of England, which was hard because of all the nobles. Henry VIII had six wives. In conclusion, he should have sold the flax first.',
+];
+
+// ----- consequences, all of them mild -----------------------------------------
+
+/** He did not answer. She heard him not answer. */
+export const IGNORED: readonly (readonly [string, string])[] = [
+  ["I'll take that as a 'yes, Mum'.", "I know you can hear me. You stopped clicking."],
+  ['Lovely chatting to you.', 'I could have been on fire, Daniel.'],
+  ["I'll just talk to the door, then. Hello, door.", 'The door says hello, by the way.'],
+  ["No? Nothing? I'll put it in writing.", 'Item seven on the list: that. What you just did.'],
+  ["I'll ask again when you're twenty.", 'Janet Henderson has a boy who answers. I hear about him a lot.'],
+];
+
+/** The nearest thing this house has to a level-up jingle. */
+export const THANKS: Readonly<Record<'mugs' | 'wrappers' | 'laundry' | 'bed' | 'curtains', readonly [string, string]>> = {
+  mugs: ['Thank you! See? Eleven seconds. I timed it.', 'Thank you. The mugs and I have missed each other.'],
+  wrappers: ['Thank you! The bin was starting to feel left out.', 'Thank you. I heard the bin. It sounded surprised.'],
+  laundry: ["Thank you, love! I'll tell the washing machine to brace.", "Thank you. I'll be wearing gloves, but thank you."],
+  bed: ["Oh, that's lovely. That's a bed, that is.", "That's better. I'd forgotten it was rectangular."],
+  curtains: ['There we are! Look at that. Outside!', "Good. Now the neighbours can see I've got a son."],
+};
+
+/** Done before she had even asked. */
+export const PRE_EMPTED = "I was going to ask you about {thing}. It's done. …Who are you?";
+
+/** Mum, to someone else entirely. Daniel only ever hears this half. */
+export const CAROL_CALL: readonly string[] = [
+  "Carol! Hiya! …No. No, he's fine. …On the computer. …I KNOW.",
+  "…It's a sort of a farm, but with stabbing. …No, HE'S the one stabbing. …He's very polite about it.",
+  "…He told me it was 'historical'. …I said so was my patience. …Ha!",
+  "…Well, how's the candle thing? …She never. …On the CARPET? …Oh, Carol.",
+  "…Right. Dinner. …I will. …I'll tell him. …He won't listen. …Love you. Bye. Bye-bye-bye. Bye.",
+];
+/** Parenting, with a hand over the receiver. */
+export const HOLD_ON_CAROL = 'Hold on, Carol.';
+export const SORRY_CAROL = '…Sorry, Carol. …No, that was him.';
+export const PHONE_RINGS = "That'll be Carol! Off the internet, please! …Daniel. It's ringing THROUGH you.";
+export const MODEM_BACK = ['Was that the computer screaming, or you?', 'The screaming box is all yours again. Wonderful.'] as const;
+
+export const LAMP_ON = ["And turn a light on, you'll ruin your eyes.", "The dark isn't hiding the clicking, love."] as const;
+export const STILL_CLICKING: readonly (readonly [string, string])[] = [
+  ['I can hear you clicking.', 'That clicking has been noted for the record.'],
+  ['The lorry has been and gone and you are still clicking.', 'I can hear you clicking over an actual lorry.'],
+  ['Carol could hear you clicking. Carol lives in Hull.', "I told Carol that was the radiator. It wasn't, was it?"],
+  ["Page four of the list just says 'clicking'.", 'Click. Click. Click. I can do it too, you know.'],
+  ['I can hear clicking. The HENDERSONS can hear clicking.', 'Derek asked what the clicking was. I said plumbing. Fix the plumbing.'],
+];
+/** Sword! Hat! Nobody downstairs asked, and yet. */
+export const GOAL_BOUGHT: readonly string[] = [
+  'Was that a cheer? You never cheered like that for the casserole.',
+  "Whatever you've just bought on there, I hope it does chores.",
+  "I don't know what that noise was, but well done, love.",
+  'You sound pleased. Is it a girl? …Is it a cape?',
+  "Is that the hat? Is that THE hat? Oh, well done! …Don't tell the Hendersons.",
+];
+/** Dinner, over the sound of a monitor sighing. */
+export const DINNER: readonly string[] = [
+  "DINNER! It's on the table! It's getting a skin!",
+  'DINNER! The bins are out, and so are your chances!',
+  "DINNER! Carol says eat your greens! She can't see you, but she'd know!",
+  "DINNER! I'm not cross! …Hands!",
+  "DINNER! They're HERE! Be charming! Be ANYONE!",
+];
+/** What the avatar's owner types, once the avatar's owner is Mum. */
+export const MUM_ONLINE: readonly { who: 'mum' | 'steve' | 'flaxbaron' | 'xX_Dark_Lord_Xx' | 'PrincessGem'; text: string }[] = [
+  { who: 'mum', text: 'Hello. This is Daniels mum.' },
+  { who: 'steve', text: '???' },
+  { who: 'mum', text: 'Have you all had your tea' },
+  { who: 'flaxbaron', text: 'not yet' },
+  { who: 'mum', text: 'Well go and have it then love' },
+  { who: 'flaxbaron', text: 'ok' },
+  { who: 'xX_Dark_Lord_Xx', text: 'who dares speak' },
+  { who: 'mum', text: 'Is that a cape? Very smart' },
+  { who: 'xX_Dark_Lord_Xx', text: 'ty' },
+  { who: 'mum', text: 'How do I sit' },
+  { who: 'PrincessGem', text: 'nobody knows' },
+  { who: 'mum', text: 'Whos flax is this' },
+  { who: 'steve', text: 'mine' },
+  { who: 'mum', text: 'Its very well kept' },
+];

@@ -5,6 +5,7 @@ import {
   loadCareer,
   recordNight,
   completeWeek,
+  favouriteExcuse,
   saveCareer,
   weekComplete,
   type NightReportSummary,
@@ -75,6 +76,27 @@ describe('save / load round trip', () => {
     });
   });
 
+  it('welcomes back a character from before mining, gear and excuses were invented', () => {
+    const old = freshCareer();
+    old.character.coins = 88;
+    const raw = JSON.parse(JSON.stringify(old)) as { character: { xp: Record<string, number>; gear?: unknown }; week: { excuses?: unknown } };
+    delete raw.character.xp['mining'];
+    delete raw.character.gear;
+    delete raw.week.excuses;
+    expect(loadCareer(memoryStorage({ 'j5mm-career-v1': JSON.stringify(raw) }))).toEqual(old);
+  });
+
+  it('remembers what he bought and what he said', () => {
+    const storage = memoryStorage();
+    const c = freshCareer();
+    c.character.gear = ['sword', 'hat'];
+    const next = recordNight(c, report(50), 0, 0, false, [1, 4, 0, 2]);
+    saveCareer(storage, next);
+    expect(loadCareer(storage)).toEqual(next);
+    expect(favouriteExcuse(next.week.excuses)).toBe(2);
+    expect(favouriteExcuse([0, 0, 0, 0])).toBe(1);
+  });
+
   it('returns a fresh career when nothing is stored', () => {
     expect(loadCareer(memoryStorage())).toEqual(freshCareer());
   });
@@ -93,6 +115,7 @@ describe('save / load round trip', () => {
       'report rows out of range',
       JSON.stringify(withWeek({ night: 1, reports: [{ ...report(0), rows: [900, 900, 0, 0] }] })),
     ],
+    ['gear that never existed', JSON.stringify(withCharacter({ gear: ['bazooka'] }))],
     ['suspicion out of range', JSON.stringify(withWeek({ suspicionCarry: 11 }))],
     [
       'malformed tutorial progress',

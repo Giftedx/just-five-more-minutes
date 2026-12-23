@@ -1,5 +1,6 @@
 /** Own a strict, short-lived preview and run browser checks against its build. */
 import { spawn } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { getE2eNightRuns, parseBrowserCheckArgs } from './browser-check-config.mjs';
 import { findAvailableLoopbackPort } from './available-port.mjs';
@@ -88,28 +89,50 @@ async function waitForPreview() {
   throw new Error(`preview did not become ready within 15 seconds\n${previewOutput}`);
 }
 
+/** Output is held until the check ends, so checks that run together do not interleave. */
 async function runCheck(label, script, smokeUrl, scriptArgs = []) {
-  console.log(`\n> ${label}`);
-  return new Promise((resolve) => {
+  const started = Date.now();
+  let output = '';
+  const code = await new Promise((resolve) => {
     const child = spawn(process.execPath, [script, ...scriptArgs], {
       cwd: root,
       env: { ...process.env, SMOKE_URL: smokeUrl },
-      stdio: 'inherit',
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
+    for (const stream of [child.stdout, child.stderr]) {
+      stream.setEncoding('utf8');
+      stream.on('data', (chunk) => { output += chunk; });
+    }
     let settled = false;
     child.once('error', (error) => {
       if (settled) return;
       settled = true;
-      console.error(`${label} could not start: ${error.message}`);
+      output += `${label} could not start: ${error.message}\n`;
       resolve(1);
     });
-    child.once('exit', (code, signal) => {
+    child.once('close', (exit, signal) => {
       if (settled) return;
       settled = true;
-      if (signal) console.error(`${label} terminated by ${signal}`);
-      resolve(code ?? 1);
+      if (signal) output += `${label} terminated by ${signal}\n`;
+      resolve(exit ?? 1);
     });
   });
+  console.log(`\n> ${label} (${Math.round((Date.now() - started) / 1000)}s)\n${output.trimEnd()}`);
+  return code;
+}
+
+/** Run every check, a few at a time. Each is a software-rendered browser, so leave it two cores. */
+async function runTogether(checks) {
+  const queue = [...checks];
+  let worst = 0;
+  const lane = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      worst = (await next()) || worst;
+    }
+  };
+  const lanes = Math.max(1, Math.floor(availableParallelism() / 2));
+  await Promise.all(Array.from({ length: lanes }, lane));
+  return worst;
 }
 
 const waitForExitWithin = (ms) => new Promise((resolve) => {
@@ -150,18 +173,12 @@ try {
       fullUrl.searchParams.set('speed', '10');
       fullUrl.searchParams.set('skipTitle', '1');
       fullUrl.searchParams.set('seed', String(0x00c0ffee));
-      for (const run of getE2eNightRuns(options.nights)) {
-        exitCode = await runCheck(
-          run.label,
-          e2eScript,
-          fullUrl.href,
-          [`--night=${run.night}`],
-        );
-        if (exitCode !== 0) break;
-      }
-      if (exitCode === 0) {
-        exitCode = await runCheck('continuous school week E2E', weekE2eScript, fullUrl.href);
-      }
+      // The week is the longest, so it goes first.
+      exitCode = await runTogether([
+        () => runCheck('continuous school week E2E', weekE2eScript, fullUrl.href),
+        ...getE2eNightRuns(options.nights).map((run) => () =>
+          runCheck(run.label, e2eScript, fullUrl.href, [`--night=${run.night}`])),
+      ]);
     }
   }
 } catch (error) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAP_H, MAP_ROWS, MAP_W, SPAWN_TILE, TREE_TILES, GOBLIN_SPAWNS } from './map';
+import { MAP_H, MAP_ROWS, MAP_W, ROCK_TILES, SPAWN_TILE, TREE_TILES, GOBLIN_SPAWNS } from './map';
 import { bfsPath } from './path';
 import {
   COIN_OBJECTIVE,
@@ -36,8 +36,9 @@ describe('map integrity', () => {
     for (const row of MAP_ROWS) expect(row).toHaveLength(MAP_W);
   });
 
-  it('has exactly 4 choppable trees and 3 goblin spawns on the west side', () => {
-    expect(TREE_TILES).toHaveLength(4);
+  it('has nine choppable trees, a quarry, and 3 goblin spawns', () => {
+    expect(TREE_TILES).toHaveLength(9);
+    expect(ROCK_TILES).toHaveLength(7);
     expect(GOBLIN_SPAWNS).toHaveLength(3);
   });
 });
