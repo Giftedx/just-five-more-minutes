@@ -53,8 +53,8 @@ const start = async (): Promise<void> => {
   if (boot && !boot.isConnected) document.body.append(boot);
   if (!(await next.learn())) return;
   debug['__game'] = next;
-  next.start();
   boot?.remove();
+  next.start();
   warm();
 };
 const stop = (): void => {
