@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { makeCanvas } from '../mmo/client/art';
 import type { Mood } from './head';
+import { learn } from './learn';
 import { MikeBust, Mum } from './mum';
 
 /** As many pixels as Mudwick has to spare. */
@@ -41,6 +42,10 @@ export class ChatHeads {
       const c = i / 255;
       this.curve[i] = 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
     }
+  }
+
+  learn(): Promise<void> {
+    return learn(this.renderer, this.scene, this.camera, this.target);
   }
 
   /** Draws the speaker at a chatty fifteen frames a second. */

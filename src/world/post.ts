@@ -4,6 +4,7 @@
  * bypass the grade, so the 2D game is exactly the colours it was drawn in.
  */
 import * as THREE from 'three';
+import { learn, learnShadows } from './learn';
 
 const quadVertex = /* glsl */ `
   varying vec2 vUv;
@@ -165,6 +166,20 @@ export class PostChain {
     this.pass(this.down, to);
   }
 
+  /** Everybody in the world, their shadows, and the film stock itself. */
+  async learn(world: THREE.Scene, camera: THREE.Camera): Promise<void> {
+    const { renderer } = this;
+    const lab = new THREE.Group();
+    // Compiled for this target: a program for the screen is a different program.
+    lab.children = [this.down, this.up].map((m) => new THREE.Mesh(this.quad.geometry, m));
+    await Promise.all([
+      learn(renderer, world, camera, this.main),
+      renderer.shadowMap.enabled && learnShadows(renderer, world, camera),
+      learn(renderer, lab, this.camera, this.softA),
+      learn(renderer, new THREE.Mesh(this.quad.geometry, this.final), this.camera, null),
+    ]);
+  }
+
   /**
    * Everything that will ever be drawn, drawn once, in the bottom corner, before
    * anybody is looking. Otherwise the graphics card meets Mum for the first
@@ -178,9 +193,6 @@ export class PostChain {
       if (!o.visible) hidden.push(o);
       if (o.frustumCulled) strays.push(o);
     });
-    renderer.setRenderTarget(this.main);
-    // Compiled for this target: a program for the screen is a different program.
-    renderer.compile(world, camera);
     for (const o of hidden) o.visible = true;
     for (const o of strays) o.frustumCulled = false;
     this.main.scissorTest = true;
