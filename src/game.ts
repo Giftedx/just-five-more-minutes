@@ -255,7 +255,14 @@ export class Game {
 
   // ----- beginnings ------------------------------------------------------------
 
+  /** The graphics card learns its lines. Nobody can touch anything until it has. False if everybody has gone home. */
+  async learn(): Promise<boolean> {
+    await Promise.all([this.post.learn(this.scene, this.rig.camera), this.heads.learn()]);
+    return !this.disposed;
+  }
+
   start(): void {
+    this.controls.wire();
     Object.assign(this.rig.stand, AT_THE_DOOR);
     const volume = Number(drawer.getItem('j5mm-volume') ?? '0.6');
     this.sound.setVolume(Number.isFinite(volume) ? volume : 0.6);

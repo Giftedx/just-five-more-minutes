@@ -36,19 +36,25 @@ const WEEKEND: Record<Day, () => Promise<Partial<GameOptions>>> = {
 let extra: Partial<GameOptions> = {};
 let blocked: DeviceBlockReason | null = null;
 
-const start = (): void => {
+/** "Coming!" */
+const boot = document.getElementById('boot');
+
+const start = async (): Promise<void> => {
   if (game || blocked !== null) return;
+  let next: Game;
   try {
-    game = new Game(app, { ...options, ...extra }, (day) => void restart(day));
+    next = game = new Game(app, { ...options, ...extra }, (day) => void restart(day));
   } catch (error) {
-    document.getElementById('boot')?.remove();
+    boot?.remove();
     app.replaceChildren();
     if (explainNoWebGL(app)) return;
     throw error;
   }
-  debug['__game'] = game;
-  game.start();
-  document.getElementById('boot')?.remove();
+  if (boot && !boot.isConnected) document.body.append(boot);
+  if (!(await next.learn())) return;
+  debug['__game'] = next;
+  next.start();
+  boot?.remove();
   warm();
 };
 const stop = (): void => {
@@ -81,7 +87,7 @@ const restart = async (day?: Day): Promise<void> => {
   if (game !== leaving) return;
   extra = next;
   stop();
-  start();
+  await start();
 };
 
 const rehearsing = (['saturday', 'sunday'] as const).find((day) => params.get(day) === '1');
@@ -92,11 +98,11 @@ if (rehearsing) {
 
 const removeGate = installGate(document.body, (reason) => {
   blocked = reason;
-  if (reason !== null) document.getElementById('boot')?.remove();
+  if (reason !== null) boot?.remove();
   app.inert = reason !== null;
   // An evening already under way waits where it is.
   if (game) game.shelve(reason !== null);
-  else if (reason === null) start();
+  else if (reason === null) void start();
 });
 import.meta.hot?.dispose(() => {
   removeGate();

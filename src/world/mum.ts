@@ -7,8 +7,7 @@ import { ball, box, capsule, cylinder, Kit, lathe, mat, tube, type Vec3 } from '
 import { Head, hair, ramp } from './head';
 import { paperHat } from './keepsakes';
 import type { MumPose } from '../evening';
-import { makeCanvas } from '../mmo/client/art';
-import { toTexture } from './textures';
+import { makePicture, toTexture } from './textures';
 
 export type Pose = MumPose;
 
@@ -78,7 +77,7 @@ function cardigan(): { kit: Kit; wool: THREE.Material } {
   // Open at the front, because it always is.
   const shell: [number, number][] = [[0.168, -0.035], [0.154, 0.06], [0.138, 0.18], [0.148, 0.3], [0.158, 0.38], [0.148, 0.45], [0.112, 0.505], [0.062, 0.54]];
   kit.add(new THREE.LatheGeometry(shell.map(([x, y]) => new THREE.Vector2(x, y)), 34, Math.PI * 0.17, Math.PI * 1.66), wool, { scale: [1.06, 1, 0.8] });
-  const [sc, sx] = makeCanvas(8, 256);
+  const [sc, sx] = makePicture(8, 256);
   sx.fillStyle = '#efe6d4';
   sx.fillRect(0, 0, 8, 256);
   sx.fillStyle = '#3a5a78';
@@ -209,7 +208,7 @@ export class Mum {
     const p = cloth.attributes['position'] as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 40) * 0.012 * (0.5 - p.getY(i)));
     cloth.computeVertexNormals();
-    const [tc, tx] = makeCanvas(128, 192);
+    const [tc, tx] = makePicture(128, 192);
     tx.fillStyle = '#f4f0e4';
     tx.fillRect(0, 0, 128, 192);
     tx.fillStyle = '#c03a30';

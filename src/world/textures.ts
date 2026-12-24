@@ -1,6 +1,6 @@
 /** Wallpaper, wood, and everything Mike has blu-tacked to it. */
 import * as THREE from 'three';
-import { hash, makeCanvas, person, GOBLIN_OUTFITS } from '../mmo/client/art';
+import { hash, person, GOBLIN_OUTFITS } from '../mmo/client/art';
 import { drawText } from '../mmo/client/font';
 
 type Ctx = CanvasRenderingContext2D;
@@ -16,20 +16,32 @@ export function toTexture(canvas: HTMLCanvasElement, repeat?: [number, number]):
   return t;
 }
 
+/**
+ * For painting once and hanging up. The browser would rather paint on the graphics
+ * card, and then everybody waits while the picture is fetched back off it.
+ */
+export function makePicture(w: number, h: number): [HTMLCanvasElement, Ctx] {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  return [canvas, ctx];
+}
+
 function paint(w: number, h: number, draw: (ctx: Ctx) => void, repeat?: [number, number]): THREE.CanvasTexture {
-  const [canvas, ctx] = makeCanvas(w, h);
-  ctx.imageSmoothingEnabled = true;
+  const [canvas, ctx] = makePicture(w, h);
   draw(ctx);
   return toTexture(canvas, repeat);
 }
 
 function noise(ctx: Ctx, w: number, h: number, amount: number, scaleX = 1, scaleY = 1, seed = 1): void {
   const img = ctx.getImageData(0, 0, w, h);
+  const { data } = img;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const n = (hash(Math.floor(x / scaleX), Math.floor(y / scaleY), seed) - 0.5) * amount;
       const i = (y * w + x) * 4;
-      for (let c = 0; c < 3; c++) img.data[i + c] = img.data[i + c]! + n;
+      for (let c = 0; c < 3; c++) data[i + c] = data[i + c]! + n;
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -446,7 +458,7 @@ export const blobShadow = (): THREE.CanvasTexture => paint(64, 64, (ctx) => {
 
 /** Pencil, on the wall by the door. Never painted over, whatever anybody says about the wall. */
 export function heights(): THREE.CanvasTexture {
-  const [canvas, ctx] = makeCanvas(168, 512);
+  const [canvas, ctx] = makePicture(168, 512);
   const t = toTexture(canvas);
   const draw = (): void => {
     ctx.clearRect(0, 0, 168, 512);

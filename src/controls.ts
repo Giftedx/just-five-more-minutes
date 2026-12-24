@@ -73,9 +73,7 @@ export class Controls {
   private grabbed = false;
   private readonly undo: (() => void)[] = [];
 
-  constructor(private readonly house: House) {
-    this.wire();
-  }
+  constructor(private readonly house: House) {}
 
   setFeel(v: number): void {
     this.feel = v;
@@ -95,7 +93,7 @@ export class Controls {
   }
 
   /** Everything that can be pressed, moved, tapped or let go of. */
-  private wire(): void {
+  wire(): void {
     const on = <T extends Event>(to: EventTarget, type: string, fn: (e: T) => void): void => {
       to.addEventListener(type, fn as EventListener);
       this.undo.push(() => to.removeEventListener(type, fn as EventListener));

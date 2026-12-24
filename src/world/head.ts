@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { MumMood } from '../dialogue/conversation';
 import { hash, makeCanvas } from '../mmo/client/art';
 import { ball, Kit, mat, type Vec3 } from './kit';
-import { toTexture } from './textures';
+import { makePicture, toTexture } from './textures';
 
 export type Mood = MumMood;
 
@@ -239,7 +239,7 @@ export class Head {
 
 /** Combed. Or, in his case, present. */
 function strands(base: string, light: string, dark: string): THREE.CanvasTexture {
-  const [canvas, ctx] = makeCanvas(256, 128);
+  const [canvas, ctx] = makePicture(256, 128);
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, 256, 128);
   for (let i = 0; i < 150; i++) {
