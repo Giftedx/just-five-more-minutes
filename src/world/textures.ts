@@ -37,11 +37,19 @@ function paint(w: number, h: number, draw: (ctx: Ctx) => void, repeat?: [number,
 function noise(ctx: Ctx, w: number, h: number, amount: number, scaleX = 1, scaleY = 1, seed = 1): void {
   const img = ctx.getImageData(0, 0, w, h);
   const { data } = img;
+  // One number for each speck. A speck is bigger than a dot in most of these.
+  const row = new Float64Array(Math.ceil(w / scaleX));
+  let done = -1;
   for (let y = 0; y < h; y++) {
+    const at = Math.floor(y / scaleY);
+    if (at !== done) for (let k = 0; k < row.length; k++) row[k] = (hash(k, at, seed) - 0.5) * amount;
+    done = at;
     for (let x = 0; x < w; x++) {
-      const n = (hash(Math.floor(x / scaleX), Math.floor(y / scaleY), seed) - 0.5) * amount;
+      const n = row[Math.floor(x / scaleX)]!;
       const i = (y * w + x) * 4;
-      for (let c = 0; c < 3; c++) data[i + c] = data[i + c]! + n;
+      data[i] = data[i]! + n;
+      data[i + 1] = data[i + 1]! + n;
+      data[i + 2] = data[i + 2]! + n;
     }
   }
   ctx.putImageData(img, 0, 0);

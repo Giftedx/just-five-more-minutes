@@ -53,6 +53,7 @@ import { Reflection } from './world/reflection';
 import { anglesOf, Rig, turn } from './world/rig';
 import { buildRoom, CRT_AT, DOOR, proxyBox, type Hotspot, type RoomWorld } from './world/room';
 import { Stage } from './world/stage';
+import { breather, inTurns } from './world/turns';
 
 export interface GameOptions {
   speed: number;
@@ -89,6 +90,17 @@ const LINGER = 11.5;
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 const ease = (dt: number, rate: number): number => 1 - Math.exp(-dt * rate);
 
+/** The things that take longest to make. */
+interface Heavy {
+  career: Career;
+  spec: NightSpec;
+  canvas: HTMLCanvasElement;
+  renderer: THREE.WebGLRenderer;
+  mum: Mum;
+  room: RoomWorld;
+  heads: ChatHeads;
+}
+
 export class Game {
   state: State = 'title';
   readonly evening: Evening;
@@ -118,7 +130,7 @@ export class Game {
   private readonly photographer: Photographer;
   readonly overlay: Overlay;
   readonly sound = new Sound();
-  private readonly mum = new Mum();
+  private readonly mum: Mum;
   /** The paper hat on the monitor, if he has one. */
   private hat: THREE.Object3D | null = null;
   readonly spots: Hotspot[] = [];
@@ -178,10 +190,34 @@ export class Game {
   private hints = { sit: 0, stand: 0 };
   private readonly pacer = new Pace();
 
-  constructor(readonly root: HTMLElement, private readonly opts: GameOptions, private readonly onRestart: (day?: Day) => void) {
-    this.career = loadCareer(drawer);
+  /** Throws if there is nothing to draw it with. */
+  static async open(root: HTMLElement, opts: GameOptions, onRestart: (day?: Day) => void): Promise<Game> {
+    const career = loadCareer(drawer);
+    const spec = nightSpec(opts.saturday || opts.sunday ? 0 : opts.night ?? career.week.night);
+    const canvas = document.createElement('canvas');
+    canvas.id = 'room-canvas';
+    canvas.tabIndex = -1;
+    canvas.setAttribute('aria-label', "Mike's bedroom, October 2004");
+    root.append(canvas);
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    thriftyLights();
+    renderer.setClearColor(0, 1);
+    renderer.shadowMap.enabled = !opts.low;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    await breather();
+    const mum = new Mum();
+    await breather();
+    const physical = Object.values(spec.slots).map((c) => c.id);
+    const room = await inTurns(buildRoom({ night: spec.night, phone: true, curtainsClosed: physical.includes('curtains'), bedUnmade: physical.includes('bed'), ...(opts.saturday ? { day: 5 } : opts.sunday ? { day: 6 } : {}) }));
+    const heads = new ChatHeads(renderer, opts.saturday ? 224 : undefined);
+    await breather();
+    return new Game(root, opts, onRestart, { career, spec, canvas, renderer, mum, room, heads });
+  }
+
+  private constructor(readonly root: HTMLElement, private readonly opts: GameOptions, private readonly onRestart: (day?: Day) => void, heavy: Heavy) {
+    this.career = heavy.career;
     this.practice = opts.night !== undefined;
-    this.spec = nightSpec(opts.saturday || opts.sunday ? 0 : opts.night ?? this.career.week.night);
+    this.spec = heavy.spec;
     this.seed = opts.seed ?? createSessionSeed();
     const { character, week } = this.career;
 
@@ -193,20 +229,12 @@ export class Game {
     this.client.loginSubtitle = this.spec.beats.doubleXp ? 'DOUBLE XP TONIGHT ONLY' : `World 1. ${NIGHTS[this.spec.night]!.day}.`;
 
     // ----- the bedroom
-    this.canvas = document.createElement('canvas');
-    this.canvas.id = 'room-canvas';
-    this.canvas.tabIndex = -1;
-    this.canvas.setAttribute('aria-label', "Mike's bedroom, October 2004");
-    root.append(this.canvas);
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance' });
-    thriftyLights();
+    this.canvas = heavy.canvas;
+    this.renderer = heavy.renderer;
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
-    this.renderer.setClearColor(0, 1);
-    this.renderer.shadowMap.enabled = !opts.low;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    const physical = Object.values(this.spec.slots).map((c) => c.id);
-    this.room = buildRoom({ night: this.spec.night, phone: true, curtainsClosed: physical.includes('curtains'), bedUnmade: physical.includes('bed'), ...(opts.saturday ? { day: 5 } : opts.sunday ? { day: 6 } : {}) });
+    this.mum = heavy.mum;
+    this.room = heavy.room;
     this.crt = buildCrt(this.client.canvas);
     this.crt.root.position.set(...CRT_AT);
     this.crt.root.rotation.x = -0.045;
@@ -221,7 +249,7 @@ export class Game {
     this.rig = new Rig(window.innerWidth / window.innerHeight, this.crt, () => this.room.colliders);
     this.scene.add(this.room.root, this.rig.camera);
     this.post = new PostChain(this.renderer, opts.low ? 0 : 4);
-    this.heads = new ChatHeads(this.renderer, opts.saturday ? 224 : undefined);
+    this.heads = heavy.heads;
     this.overlay = new Overlay(root);
     this.photographer = new Photographer(this.renderer, this.post, this.scene, this.room, this.mirror.self, this.mum, this.crt.root, () => this.resize());
 
@@ -248,6 +276,7 @@ export class Game {
     this.hands = new Hands(this);
     this.controls = new Controls(this);
     this.wire();
+    this.lost = this.renderer.getContext().isContextLost();
     MENU_ROW.h = 12;
     if (fingersOnly()) this.controls.useHand(true);
     this.scene.updateMatrixWorld(true);

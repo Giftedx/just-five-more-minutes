@@ -39,18 +39,29 @@ let blocked: DeviceBlockReason | null = null;
 /** "Coming!" */
 const boot = document.getElementById('boot');
 
+const coming = (): void => {
+  if (boot && !boot.isConnected && blocked === null) document.body.append(boot);
+};
+let opening = false;
+
 const start = async (): Promise<void> => {
-  if (game || blocked !== null) return;
+  if (game || opening || blocked !== null) return;
+  opening = true;
+  coming();
   let next: Game;
   try {
-    next = game = new Game(app, { ...options, ...extra }, (day) => void restart(day));
+    next = game = await Game.open(app, { ...options, ...extra }, (day) => void restart(day));
   } catch (error) {
     boot?.remove();
     app.replaceChildren();
     if (explainNoWebGL(app)) return;
     throw error;
+  } finally {
+    opening = false;
   }
-  if (boot && !boot.isConnected) document.body.append(boot);
+  // The window can shrink while the room is being built.
+  if (blocked !== null) next.shelve(true);
+  coming();
   if (!(await next.learn())) return;
   debug['__game'] = next;
   boot?.remove();

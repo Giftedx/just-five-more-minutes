@@ -29,6 +29,8 @@ page.on('pageerror', (error) => runtimeErrors.push(`page: ${error.message}`));
 try {
   const response = await page.goto(targetUrl.href, { waitUntil: 'domcontentloaded' });
   await page.waitForLoadState('networkidle');
+  // The room is built after the page has loaded.
+  await page.locator('#boot').waitFor({ state: 'detached', timeout: 60_000 });
 
   assert.equal(
     response?.status(),

@@ -56,7 +56,8 @@ export function proxyBox(w: number, h: number, d: number, at: Vec3): THREE.Mesh 
   return m;
 }
 
-export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed: boolean; bedUnmade: boolean; day?: number }): RoomWorld {
+/** Stops to breathe before each piece of furniture. */
+export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed: boolean; bedUnmade: boolean; day?: number }): Generator<void, RoomWorld> {
   const root = new THREE.Group();
   const colliders: Collider[] = [];
   const hotspots: Hotspot[] = [];
@@ -92,6 +93,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
     wicker: mat('#b08850', { roughness: 0.95 }),
   };
 
+  yield;
   // ----- shell. Walls have thickness, so the sun can only come in the window.
   // Everything nailed down is one piece of furniture, as far as the graphics
   // card is concerned. Anything that ever moves gets its own kit.
@@ -158,6 +160,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   trim.add(box(0.2, 0.035, win.w + 0.16, 0.01), M.gloss, { at: [X - 0.06, win.y0 - 0.017, win.z] });
   still.join(trim);
 
+  yield;
   // ----- outside
   const weather = WEEK_WEATHER[opts.day ?? opts.night]!;
   const outside = buildOutside(weather, { w: win.w, h: win.y1 - win.y0 });
@@ -185,6 +188,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   for (const [x, y, w, h] of gallery) hallKit.add(box(w + 0.05, h + 0.05, 0.02, 0.004), M.pineDark, { at: [x, y, HALL_Z - 0.02] });
   still.join(hallKit);
 
+  yield;
   // ----- the door itself, hinged on the right
   const door = new THREE.Group();
   door.position.set(dx1 - 0.005, 0, Z + 0.075);
@@ -220,6 +224,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   spot('door', 'Door', 'door', [DOOR.w, DOOR.h, 0.1], [DOOR.x, DOOR.h / 2, Z + 0.05]);
   solid(DOOR.x, Z + 0.2, 1.2, 0.4);
 
+  yield;
   // ----- desk
   const desk = new Kit();
   desk.add(box(1.66, 0.035, 0.74, 0.008), M.pine, { at: [0.9, DESK_TOP - 0.018, -1.6] });
@@ -326,6 +331,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   lampG.add(bulb);
   spot('lamp', 'Desk Lamp', 'lamp', [0.18, 0.44, 0.22], [0.29, DESK_TOP + 0.2, -1.56]);
 
+  yield;
   // ----- north wall: shelf, corkboard, calendar, band
   const shelf = new Kit();
   shelf.add(box(1.3, 0.025, 0.21, 0.004), M.pine, { at: [0.95, 1.66, -1.89] });
@@ -379,6 +385,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   pin(tex.goblinPoster(), 0.68, 0.99, [-2.49, 1.52, -0.25], Math.PI / 2, -0.012);
   spot('poster', 'Mudwick Poster', 'poster', [0.05, 1, 0.7], [-2.48, 1.52, -0.25]);
 
+  yield;
   // ----- bed along the west wall, head to the north
   const bed = new Kit();
   const bedX = -1.96;
@@ -443,6 +450,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   still.join(slip);
   spot('slippers', 'Slippers', 'slippers', [0.36, 0.12, 0.38], [-1.16, 0.05, 0.47]);
 
+  yield;
   // ----- rug, beanbag, football
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.16), mat('#fff', { map: tex.rug(), roughness: 1 }));
   rug.rotation.set(-Math.PI / 2, 0, 0.08);
@@ -463,6 +471,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   still.join(football);
   spot('football', 'Football', 'football', [0.24, 0.24, 0.24], [2.2, 0.12, 0.62]);
 
+  yield;
   // ----- radiator under the window, socks upon it
   const rad = new Kit();
   rad.add(box(0.05, 0.56, 1.1, 0.01), M.gloss, { at: [2.43, 0.45, 0.4] });
@@ -517,6 +526,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   still.join(rail);
   curtains.set(opts.curtainsClosed ? 0 : 1, opts.curtainsClosed ? 0 : 1);
 
+  yield;
   // ----- south-east: chest of drawers, tray and bin and basket live elsewhere
   const chest = new Kit();
   chest.add(box(0.86, 0.72, 0.4, 0.01), M.pine, { at: [0.28, 0.38, 1.77] });
@@ -560,6 +570,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
     spot('phone', 'Landline', 'phone', [0.18, 0.24, 0.1], [-0.14, 1.35, 1.95]);
   }
 
+  yield;
   // ----- chair
   const chair = new THREE.Group();
   const ck = new Kit();
@@ -626,6 +637,7 @@ export function buildRoom(opts: { night: number; phone: boolean; curtainsClosed:
   floor.renderOrder = lid.renderOrder = 2;
   sky.renderOrder = 3;
 
+  yield;
   // ----- light
   const hemi = new THREE.HemisphereLight('#ffe2c4', '#8a7f86', 0.55);
   root.add(hemi);
