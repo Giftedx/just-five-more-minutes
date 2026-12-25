@@ -30,6 +30,8 @@ export async function open(browser, params = {}, { context: options = {}, contex
   }
   const response = await page.goto(url.href);
   assert.equal(response?.status(), 200, `expected 200 from ${url.href}`);
+  // The room is built after the page has loaded. "Coming!" goes when it is there, or when there will be none.
+  await page.locator('#boot').waitFor({ state: 'detached', timeout: 60_000 });
   return { page, context, problems };
 }
 
