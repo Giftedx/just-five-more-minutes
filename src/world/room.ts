@@ -403,12 +403,15 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   }
   for (let i = -2; i <= 2; i++) shelf.add(box(0.03, 0.03, 0.008, 0), M.red, { at: [1.14 + 0.029 * i, 1.807 - 0.006 * i * i, -1.86], rot: [0, 0, 0.78] });
   for (let i = 0; i < 7; i++) shelf.add(box(0.13, 0.0105, 0.12, 0.001), mat(['#e8e4da', '#2f4a8a', '#c02818', '#e8c33f', '#1c1c22'][i % 5]!, { roughness: 0.3 }), { at: [1.44 + ((i % 3) - 1) * 0.004, 1.679 + i * 0.0115, -1.88], rot: [0, ((i * 5) % 7) * 0.03 - 0.08, 0] });
+  // Amber bulbs share a single batch, with no extra light passes.
+  const amber = mat('#fdd69a', { emissive: new THREE.Color(4, 1.65, .43) });
   // A small string of home-made pennants tacked to the shelf. The scallops
   // rise clear of the screen and the whole string shares the room batches.
   for (const x of [0.32, 0.95]) {
     shelf.add(tube([[x, 1.66, -1.78], [x + 0.315, 1.57, -1.78], [x + 0.63, 1.66, -1.78]], 0.003, 12), M.cream);
     for (let i = 0; i < 5; i++) {
       const t = (i + 1) / 6;
+      shelf.add(ball(.012, 8, 6), amber, { at: [x + .63 * t, 1.577 + .09 * (2 * t - 1) ** 2, -1.766] });
       const pennant = new THREE.CylinderGeometry(0.055, 0, 0.116, 4, 1, false, 0);
       shelf.add(pennant, [M.red, M.fabricBlue, M.cream, M.leaf, M.terracotta][i]!, {
         at: [x + 0.63 * t, 1.517 + 0.09 * (2 * t - 1) ** 2, -1.78],
@@ -433,6 +436,15 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
       m.add(k.build());
     }
   };
+  // Folded map pinned behind the monitor. Leave the wall bare until it loads.
+  const map = new Image();
+  map.onload = () => {
+    const texture = new THREE.Texture(map);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    pin(texture, 1.34, .586, [.9, 1.245, -1.991], 0, -.014);
+  };
+  map.src = new URL('./mudwick.svg', import.meta.url).href;
   gallery.forEach(([x, y, w, h], i) => {
     pin(tex.family(i as 0 | 1 | 2), w, h, [x, y, HALL_Z - 0.032], Math.PI);
     spot(`photo-${i}`, 'Photograph', (['photoBeach', 'photoTelly', 'photoSchool'] as const)[i]!, [w, h, 0.04], [x, y, HALL_Z - 0.03]);
@@ -790,11 +802,11 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
       sun.intensity = 5.6 * Math.max(0, day) ** 0.9 * shine * curtainOpen;
       cloth.emissiveIntensity = day * shine * (0.12 + (1 - curtainOpen) * 0.57);
       sun.position.y = 3.05 - dusk * 0.75;
-      hemi.intensity = (1.25 - 0.75 * dusk) * (0.5 + 0.5 * curtainOpen);
+      hemi.intensity = (1.04 - 0.54 * dusk) * (0.5 + 0.5 * curtainOpen);
       if (dull) hemi.color.setRGB(0.8 - dusk * 0.1, 0.86 - dusk * 0.12, 0.95);
       else hemi.color.setRGB(0.87 - dusk * 0.25, 0.84 - dusk * 0.16, 0.94 + dusk * 0.06);
-      bounce.intensity = 1.9 * day * through * shine;
-      windowFill.intensity = (2.2 * day + 0.25) * through * (1 + dull * 0.3);
+      bounce.intensity = 2.25 * day * through * shine;
+      windowFill.intensity = (3.5 * day + 0.25) * through * (1 + dull * 0.3);
       if (dull) windowFill.color.setRGB(0.68, 0.8, 1);
       else windowFill.color.setRGB(1, 0.66 + dusk * 0.05 - weather.red * 0.14, 0.48 + dusk * 0.5 - weather.red * 0.12);
       moteMat.opacity = 0.6 * day * through * (1 - bigOn * 0.6) * shine;
