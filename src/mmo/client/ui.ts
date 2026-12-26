@@ -6,6 +6,14 @@ type Ctx = CanvasRenderingContext2D;
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
+/** Keep the whole marker inside the clickable map, even a village away. */
+export function mapArrow(dx: number, dy: number, radius: number) {
+  const distance = Math.hypot(dx, dy);
+  if (distance < 7) return null;
+  const k = Math.min(1, (radius - 7) / distance);
+  return { x: dx * k, y: dy * k, angle: Math.atan2(dy, dx) };
+}
+
 export const inside = (r: Rect, x: number, y: number): boolean => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 
 /** The same thing, for anybody approaching it with a thumb. */

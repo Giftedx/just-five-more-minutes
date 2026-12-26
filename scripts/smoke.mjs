@@ -523,6 +523,15 @@ try {
         await read(page, (g) => g.rig.lookAt(g.spots.find((s) => s.id === 'mike').proxy.getWorldPosition(g.door.clone())));
         await skip(page, 'him', (g) => (g.hands.look(), g.hands.choices()[0]?.label === 'Talk-to Mike'));
         assert.ok(await does('Talk-to Mike'));
+        if (n === 2) {
+          await skip(page, 'a choice of replies to Mike', (g) => g.talk.options.length === 4);
+          await page.mouse.down({ button: 'right' });
+          await page.mouse.up({ button: 'right' });
+          await until(page, 'both the room menu and the replies', g => g.overlay.rows && g.overlay.papered > 0);
+          assert.ok(await read(page, g => g.overlay.rows.y + g.overlay.rows.h <= g.overlay.paper), 'Cancel stays above the replies');
+          await page.mouse.down({ button: 'right' });
+          await page.mouse.up({ button: 'right' });
+        }
         await answers(n);
       }
       await skip(page, 'his face', (g) => g.saturday.ready);
@@ -578,6 +587,11 @@ try {
       await phase('trees');
       await phase('six');
       assert.equal(await read(page, (g) => g.client.dinnerIn), 0);
+      assert.ok(await read(page, g => g.sunday.mum.wanted), 'the map points to Mum when it is time to fetch her');
+      assert.ok(await read(page, g => {
+        const { x, y } = g.sunday.mum.pos;
+        return g.client.sim.walkable(x, y + 1);
+      }), 'the tile in front of Mum is clear of the house roof at dinner');
       await page.keyboard.press('e');
       await skip(page, 'his feet', (g) => !g.rig.seated);
       for (let i = 0; i < 3; i++) {

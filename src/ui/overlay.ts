@@ -174,13 +174,6 @@ export class Overlay {
       if (view.dinnerIn !== null) this.drawList(view.overtime ? 'Extra' : 'Dinner', view.dinnerIn, view.quests, from(glass?.clock, right, 8));
       ctx.globalAlpha = 1;
     }
-    if (view.menu) {
-      const { at } = view.menu;
-      const title = this.hers ? 'What to do' : 'Choose Option';
-      const r = optionMenuRect(view.menu.labels, title, at ? at.x / scale : cx, at ? at.y / scale : cy + 6, w, h);
-      this.rows = r;
-      drawOptionMenu(ctx, r, title, view.menu.labels, view.menu.hover);
-    }
     this.drawDrops(cx, cy);
     this.paper = view.dialogue && view.lift > 0.5 ? h - Sheet.height(view.dialogue) - 6 : Infinity;
     this.sheet.draw(view.dialogue, view.lift, view.lift < 1 ? glass?.chat ?? null : null, view.glass !== null, scale, w, h);
@@ -202,6 +195,14 @@ export class Overlay {
       drawText(ctx, text, cx, 9, { align: 'center' });
     }
     this.drawHint(dt, view.dialogue ? null : view.hint, cx, h - 3);
+    // The conversation sheet is a separate layer above this canvas.
+    if (view.menu) {
+      const { at } = view.menu;
+      const title = this.hers ? 'What to do' : 'Choose Option';
+      const bottom = Math.min(h, this.paper);
+      this.rows = optionMenuRect(view.menu.labels, title, at ? at.x / scale : cx, at ? at.y / scale : cy + 6, w, bottom);
+      drawOptionMenu(ctx, this.rows, title, view.menu.labels, view.menu.hover);
+    } else this.rows = null;
   }
 
   /** The line of the menu under a point on the window. */
