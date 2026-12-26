@@ -4,7 +4,7 @@
  * 2D game from the chair, with no moment in between where it becomes either.
  */
 import * as THREE from 'three';
-import { box, cylinder, Kit, mat } from './kit';
+import { box, cylinder, Kit, lathe, mat } from './kit';
 import { plate } from './textures';
 import { SCREEN_H, SCREEN_W } from '../mmo/client/screens';
 
@@ -65,7 +65,7 @@ const fragmentShader = /* glsl */ `
     vec2 q = abs(c) - vec2(0.955, 0.94);
     float corner = length(max(q, 0.0) * vec2(1.0, 0.9));
     float aa = fwidth(corner) + 0.004;
-    float face = 1.0 - smoothstep(0.045 - aa, 0.045, corner);
+    float face = 1.0 - smoothstep(0.047 - aa, 0.047, corner);
 
     // Switching off: the picture folds to a line, then to a dot.
     float open = smoothstep(0.0, 0.62, uPower);
@@ -110,7 +110,11 @@ const fragmentShader = /* glsl */ `
     vec3 glass = room * (uSilver + 0.3 * graze);
     vec3 off = vec3(0.012, 0.015, 0.014);
 
+    // The lip shades the very edge. A thin highlight catches on the curved tube.
+    float rim = min(1.0 - abs(c.x), 0.75 * (1.0 - abs(c.y)));
     vec3 outc = off + col + glass;
+    outc *= 0.62 + 0.38 * smoothstep(0.0, 0.032, rim);
+    outc += vec3(0.065, 0.08, 0.1) * (1.0 - smoothstep(0.0, 0.006 + aa, abs(rim - 0.008))) * max(0.0, c.y);
     outc *= face;
     // Alpha 0 marks "already the right colour": the film grade leaves it be.
     gl_FragColor = vec4(outc, 1.0 - face);
@@ -138,9 +142,9 @@ export interface Crt {
 
 export function buildCrt(canvas: HTMLCanvasElement): Crt {
   const root = new THREE.Group();
-  const shell = mat('#cfc5ae', { roughness: 0.62 });
+  const shell = mat('#dbd3c1', { roughness: 0.47 });
   const shellDark = mat('#a99f88', { roughness: 0.7 });
-  const bezel = mat('#bdb39c', { roughness: 0.55 });
+  const bezel = mat('#55524d', { roughness: 0.48 });
   const black = mat('#15140f', { roughness: 0.5 });
   const kit = new Kit();
   const outW = GLASS_W + 0.075;
@@ -153,6 +157,7 @@ export function buildCrt(canvas: HTMLCanvasElement): Crt {
   kit.add(box(bar, outH, 0.07, 0.012), shell, { at: [-outW / 2 + bar / 2, cy, -0.028] });
   kit.add(box(bar, outH, 0.07, 0.012), shell, { at: [outW / 2 - bar / 2, cy, -0.028] });
   // Inner bezel, sloping in towards the glass.
+  kit.add(box(0.407, 0.313, 0.02), black, { at: [0, 0, -0.023] });
   for (const [w, h, x, y, rx, ry] of [
     [GLASS_W + 0.012, 0.014, 0, GLASS_H / 2 + 0.004, 0.75, 0], [GLASS_W + 0.012, 0.014, 0, -GLASS_H / 2 - 0.004, -0.75, 0],
     [0.014, GLASS_H + 0.012, -GLASS_W / 2 - 0.004, 0, 0, 0.75], [0.014, GLASS_H + 0.012, GLASS_W / 2 + 0.004, 0, 0, -0.75],
@@ -160,18 +165,31 @@ export function buildCrt(canvas: HTMLCanvasElement): Crt {
   // The back end, where they kept the 1990s.
   kit.add(box(outW - 0.03, outH - 0.03, 0.12, 0.02), shell, { at: [0, cy, -0.12] });
   kit.add(box(outW - 0.12, outH - 0.09, 0.2, 0.035), shellDark, { at: [0, cy + 0.01, -0.25] });
-  for (let i = 0; i < 7; i++) kit.add(box(outW - 0.18, 0.004, 0.13, 0.001), black, { at: [0, cy + outH / 2 - 0.03, -0.18 + i * 0.0001 - i * 0.018], scale: [1, 1, 0.06] });
-  // Swivel foot.
-  kit.add(cylinder(0.075, 0.09, 0.03), shellDark, { at: [0, cy - outH / 2 - 0.02, -0.12] });
-  kit.add(cylinder(0.14, 0.15, 0.016), shell, { at: [0, cy - outH / 2 - 0.04, -0.12] });
-  for (let i = 0; i < 4; i++) kit.add(box(0.017, 0.007, 0.006, 0.002), shellDark, { at: [0.06 + i * 0.024, cy - outH / 2 + 0.013, 0.009] });
+  // The vent slots sit flush on the two different heights of the casing.
+  for (let i = 0; i < 7; i++) {
+    for (const x of [-0.066, 0.066]) kit.add(box(0.11, 0.002, 0.006, 0), bezel, { at: [x, 0.1395, -0.193 - i * 0.018] });
+    for (const side of [-1, 1]) {
+      kit.add(box(0.002, 0.145, 0.006, 0), bezel, { at: [side * 0.2125, 0.045, -0.084 - i * 0.012] });
+      kit.add(box(0.018, 0.0025, 0.002, 0), bezel, { at: [side * 0.207, -0.114 + i * 0.008, 0.007] });
+    }
+  }
+  // The swivel stays level under the leaning tube. Its rubber sole rests on the desk.
+  const foot = { at: [0, -0.28, -0.12], rot: [0.045, 0, 0] } as const;
+  kit.add(cylinder(0.082, 0.092, 0.075), shellDark, { at: [0, -0.22, -0.12] });
+  kit.add(cylinder(0.148, 0.148, 0.005).translate(0, 0.0025, 0), bezel, foot);
+  kit.add(lathe([[0.148, 0.005], [0.15, 0.008], [0.149, 0.017], [0.142, 0.023], [0.1, 0.028], [0.08, 0.04], [0, 0.04]], 40), shell, foot);
+  kit.add(box(0.14, 0.024, 0.004, 0.002), bezel, { at: [0.112, -0.18, 0.006] });
+  for (let i = 0; i < 4; i++) kit.add(box(0.017, 0.009, 0.006, 0.002), shellDark, { at: [0.059 + i * 0.022, -0.18, 0.009] });
+  kit.add(cylinder(0.009, 0.009, 0.006), shell, { at: [0.148, -0.18, 0.009], rot: [Math.PI / 2, 0, 0] });
+  ['#ae3d35', '#d38632', '#e6bb43', '#389594', '#375885'].forEach((c, i) =>
+    kit.add(box(0.006, 0.012, 0.002, 0), mat(c), { at: [-0.18 + i * 0.006, -0.18, 0.0075], rot: [0, 0, -0.24] }));
   root.add(kit.build());
 
-  const badge = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.0125), mat('#ffffff', { map: plate('VISIONMASTER 17', '#bdb39c', '#5b5444', 256, 32, 2), roughness: 0.6 }));
-  badge.position.set(-0.11, cy - outH / 2 + 0.014, 0.0085);
+  const badge = new THREE.Mesh(new THREE.PlaneGeometry(0.115, 0.014), mat('#ffffff', { map: plate('VISIONMASTER 17', '#494741', '#ffefd4', 256, 32, 2), roughness: 0.6 }));
+  badge.position.set(-0.09, -0.18, 0.0085);
   root.add(badge);
   const led = new THREE.Mesh(new THREE.CircleGeometry(0.0032, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.3, 2.6, 0.6) }));
-  led.position.set(0.168, cy - outH / 2 + 0.013, 0.0086);
+  led.position.set(0.168, -0.18, 0.0086);
   root.add(led);
 
   const geometry = new THREE.PlaneGeometry(GLASS_W, GLASS_H, 40, 30);
@@ -272,8 +290,8 @@ export function buildCrt(canvas: HTMLCanvasElement): Crt {
         for (let i = 0; i < data.length; i++) if (i % 4 < 3) sum[i % 4]! += data[i]! / 48 / 255;
         const [r = 0, g = 0, b = 0] = sum;
         const top = Math.max(r, g, b, 0.02);
-        glow.setRGB(0.3 + (0.7 * r) / top, 0.3 + (0.7 * g) / top, 0.3 + (0.7 * b) / top, THREE.SRGBColorSpace);
-        level = 0.06 + 0.62 * top * top;
+        glow.setRGB(0.23 + (0.51 * r) / top, 0.32 + (0.62 * g) / top, 0.68 + (0.45 * b) / top, THREE.SRGBColorSpace);
+        level = 0.1 + 0.78 * top * top;
       }
       const k = first ? 1 : 1 - Math.exp(-dt * 7);
       first = false;
