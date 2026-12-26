@@ -311,10 +311,11 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   clockFace.position.set(0, 0.006, 0.0415);
   clockFace.rotation.x = -0.15;
   clockG.add(clockFace);
-  clockG.position.set(1.5, DESK_TOP + 0.036, -1.52);
+  const clockAt: Vec3 = [1.46, DESK_TOP + 0.036, -1.68];
+  clockG.position.set(...clockAt);
   clockG.rotation.y = -0.5;
   root.add(clockG);
-  spot('clock', 'Alarm Clock', 'clock', [0.19, 0.09, 0.12], [1.42, DESK_TOP + 0.04, -1.66]);
+  spot('clock', 'Alarm Clock', 'clock', [0.19, 0.09, 0.12], clockAt).proxy.rotation.y = clockG.rotation.y;
 
   // desk lamp
   const lampKit = new Kit();
@@ -612,22 +613,31 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   cord.add(cylinder(0.04, 0.045, 0.03, 16), M.white, { at: [-0.2, H - 0.015, 0.1] });
   root.add(cord.build({ cast: false }));
 
-  // contact shadows, for the things that ought to feel heavy
-  const blobMat = new THREE.MeshBasicMaterial({ map: tex.blobShadow(), transparent: true, depthWrite: false, opacity: 0.55, color: '#000' });
-  const contact = (x: number, z: number, w: number, d: number, y = 0.009): void => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), blobMat);
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(x, y, z);
-    m.renderOrder = 1;
-    root.add(m);
+  // The things that never move can share one draw, even with shadows turned off.
+  const shadows = new Kit();
+  const blobMat = new THREE.MeshBasicMaterial({ map: tex.blobShadow(), transparent: true, depthWrite: false, opacity: 0.8, color: '#120d20' });
+  const contact = (x: number, z: number, w: number, d: number, y = 0.002): void => {
+    shadows.add(new THREE.PlaneGeometry(w, d), blobMat, { at: [x, y, z], rot: [-Math.PI / 2, 0, 0] });
   };
-  contact(bedX + 0.05, -0.78, 1.45, 2.5);
-  contact(0.9, -1.62, 1.95, 1.05);
+  contact(bedX + 0.05, -0.78, 1.75, 2.95);
+  contact(-1.17, -1.76, 0.76, 0.74);
+  contact(-1.16, 0.46, 0.54, 0.56);
+  contact(0.9, -1.62, 2.3, 1.36);
+  contact(0.26, -1.6, 0.54, 0.84);
   contact(0.9, -0.85, 0.85, 0.85);
-  contact(1.72, 1.18, 1.05, 1.05);
-  contact(0.28, 1.74, 1.15, 0.72);
-  contact(1.95, 1.72, 1.3, 0.9);
-  contact(0.9, -1.63, 0.62, 0.52, DESK_TOP + 0.002);
+  contact(1.72, 1.18, 1.32, 1.32);
+  contact(2.2, 0.62, 0.38, 0.38);
+  contact(2.4, 0.4, 0.52, 1.68);
+  contact(0.28, 1.74, 1.55, 1);
+  contact(1.95, 1.72, 1.72, 1.12);
+  contact(2.42, 0, 0.15, 0.17, win.y0 + 0.001);
+  const top = DESK_TOP + 0.001;
+  contact(0.9, -1.63, 0.68, 0.58, top);
+  for (const x of [0.52, 1.28]) contact(x, -1.63, 0.23, 0.24, top);
+  contact(0.24, -1.62, 0.29, 0.29, top);
+  contact(clockAt[0], clockAt[2], 0.34, 0.25, top);
+  contact(0.86, -1.34, 0.66, 0.22, top);
+  root.add(shadows.build({ cast: false, receive: false }));
 
   // Nearest things first, walls last: no use painting what is about to be
   // stood in front of.
@@ -639,7 +649,7 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
 
   yield;
   // ----- light
-  const hemi = new THREE.HemisphereLight('#ffe2c4', '#8a7f86', 0.55);
+  const hemi = new THREE.HemisphereLight('#ffe2c4', '#777699', 0.55);
   root.add(hemi);
   const sun = new THREE.DirectionalLight('#ff9a4a', 4.6);
   sun.position.set(6.4, 3.05, 2.0);
@@ -718,9 +728,9 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
       sun.position.y = 3.05 - dusk * 0.75;
       hemi.intensity = (1.25 - 0.75 * dusk) * (0.5 + 0.5 * curtainOpen);
       if (dull) hemi.color.setRGB(0.8 - dusk * 0.1, 0.86 - dusk * 0.12, 0.95);
-      else hemi.color.setRGB(1 - dusk * 0.25, 0.86 - dusk * 0.16, 0.72 + dusk * 0.18);
+      else hemi.color.setRGB(0.87 - dusk * 0.25, 0.84 - dusk * 0.16, 0.94 + dusk * 0.06);
       bounce.intensity = 1.9 * day * through * shine;
-      windowFill.intensity = (1.7 * day + 0.25) * through * (1 + dull * 0.3);
+      windowFill.intensity = (2.2 * day + 0.25) * through * (1 + dull * 0.3);
       if (dull) windowFill.color.setRGB(0.68, 0.8, 1);
       else windowFill.color.setRGB(1, 0.66 + dusk * 0.05 - weather.red * 0.14, 0.48 + dusk * 0.5 - weather.red * 0.12);
       moteMat.opacity = 0.6 * day * through * (1 - bigOn * 0.6) * shine;

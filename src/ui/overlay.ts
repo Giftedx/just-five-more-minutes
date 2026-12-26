@@ -37,6 +37,9 @@ export interface OverlayView {
 
 interface Drop { icon: IconId | null; text: string; at: number; color: string }
 
+// Ink behind the text when the edge of the picture could be a sunlit window.
+const BACKING = 'rgba(13,9,17,0.85)';
+
 export class Overlay {
   readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -166,7 +169,7 @@ export class Overlay {
       ctx.globalAlpha = Math.min(1, k * 1.6);
       if (this.lastAction && !view.menu) {
         const at = from(glass?.label, left + (this.hand ? Math.ceil(50 / scale) : 0), 8);
-        drawActionLabel(ctx, this.lastAction, this.lastAction.more, at.x, at.y);
+        drawActionLabel(ctx, this.lastAction, this.lastAction.more, at.x, at.y, BACKING);
       }
       if (view.dinnerIn !== null) this.drawList(view.overtime ? 'Extra' : 'Dinner', view.dinnerIn, view.quests, from(glass?.clock, right, 8));
       ctx.globalAlpha = 1;
@@ -220,8 +223,14 @@ export class Overlay {
   private drawList(label: string, dinnerIn: number, quests: readonly MumQuest[], { x, y }: Corner): void {
     const { ctx } = this;
     const s = Math.max(0, Math.ceil(dinnerIn));
-    drawText(ctx, `${label} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, x, y, { align: 'right', color: s <= 60 ? (Math.floor(this.now * 2) % 2 ? C.red : C.orange) : C.orange });
-    quests.forEach((q, i) => drawText(ctx, `${q.label} ${q.done}/${q.total}`, x, y + 13 + i * (this.hers ? 14 : 11), { align: 'right', color: q.done > 0 ? C.yellow : C.red }));
+    const clock = `${label} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const lines = quests.map((q) => `${q.label} ${q.done}/${q.total}`);
+    const w = Math.ceil(Math.max(textWidth(clock), ...lines.map(textWidth)));
+    const gap = this.hers ? 14 : 11;
+    ctx.fillStyle = BACKING;
+    ctx.fillRect(x - w - 4, y - 4, w + 9, 8 + (lines.length + 1) * gap);
+    drawText(ctx, clock, x, y, { align: 'right', color: s <= 60 && Math.floor(this.now * 2) % 2 ? C.red : C.orange });
+    quests.forEach((q, i) => drawText(ctx, lines[i]!, x, y + 13 + i * gap, { align: 'right', color: q.done > 0 ? C.yellow : '#ff8070' }));
   }
 
   private drawDrops(cx: number, cy: number): void {

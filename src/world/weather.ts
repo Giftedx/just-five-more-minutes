@@ -46,16 +46,23 @@ const skyFragment = /* glsl */ `
     vec3 c=mix(a,b,smoothstep(0.0,1.0,uDusk));
     // long flat clouds, lit from underneath
     float cl=sin(vUv.x*9.0+sin(y*30.0)*0.8+uTime*0.01*uWind)*sin(y*46.0+vUv.x*5.0);
-    c+=mix(vec3(0.9,0.3,0.18),vec3(0.05,0.02,0.05),uDusk)*smoothstep(0.35,0.95,cl)*smoothstep(0.75,0.35,y)*(0.7+uRed*0.6);
+    c+=mix(vec3(0.9,0.3,0.18),vec3(0.05,0.02,0.05),uDusk)*smoothstep(0.35,0.95,cl)*(1.0-smoothstep(0.35,0.75,y))*(0.7+uRed*0.6);
     // and the other kind
     vec2 q=vec2(vUv.x*5.0+uTime*0.016*uWind,y*11.0);
     float lump=0.5+0.25*(sin(q.x+sin(q.y*1.3)*1.4)+sin(q.x*2.3-q.y*1.7+sin(q.x*1.1)*1.2)*0.6+sin(q.x*5.1+q.y*3.1)*0.25);
     vec3 lid=mix(vec3(0.3,0.35,0.46),vec3(0.74,0.79,0.88),lump)*mix(1.0,0.045,smoothstep(0.0,1.0,uDusk));
     lid*=mix(vec3(1.3,0.82,0.74),vec3(1.0),uGrey);
-    float over=smoothstep(1.05-uGrey*1.05,1.35-uGrey*1.35,lump);
+    float over=smoothstep(1.05-uGrey*1.05,1.35-uGrey*1.34,lump);
     c=mix(c,lid,over*step(0.01,uGrey));
-    vec2 sun=(vUv-vec2(0.56,0.255-uDusk*0.12))*vec2(1.6,1.0);
-    c+=vec3(5.0,2.6,0.9)*smoothstep(0.045,0.036,length(sun))*(1.0-uDusk)*(1.0-over);
+    vec2 sun=(vUv-vec2(0.56,0.36-uDusk*0.2))*vec2(1.5,1.0);
+    c+=vec3(5.0,2.6,0.9)*(1.0-smoothstep(0.036,0.04,length(sun)))*(1.0-uDusk)*(1.0-over);
+    // Two ridges behind the chimneys, the far one lost in the evening haze.
+    float x=vUv.x;
+    float farHill=0.31+0.033*sin(19.0*x)+0.013*sin(44.0*x)+0.005*sin(106.0*x);
+    float nearHill=0.27+0.02*sin(27.0*x)+0.009*sin(77.0*x)+0.003*sin(263.0*x);
+    vec3 hill=mix(vec3(0.22,0.1,0.19),vec3(0.11,0.15,0.22),uGrey)*(1.0-0.92*uDusk);
+    c=mix(c,hill,0.59*(1.0-smoothstep(farHill-0.002,farHill,y)));
+    c=mix(c,hill*0.65,0.86*(1.0-smoothstep(nearHill-0.002,nearHill,y)));
     float star=step(0.9975,h(floor(vUv.x*150.0)+floor(y*150.0)*311.0));
     c+=vec3(0.8)*star*smoothstep(0.55,1.0,uDusk)*step(0.45,y)*(1.0-over);
     // number forty-one, who cannot wait until the fifth of November
@@ -70,7 +77,9 @@ const skyFragment = /* glsl */ `
     }
     // the houses behind, one of which contains a boy who is also not tidying
     float id=floor(vUv.x*9.0); float fx=fract(vUv.x*9.0);
-    float roof=0.17+0.035*h(id)+0.055*(1.0-abs(fx-0.5)*2.0);
+    float eave=0.19+0.035*h(id);
+    float roof=eave+0.055*(1.0-abs(fx-0.5)*2.0);
+    if(abs(fx-0.73)<0.056) roof=eave+0.072;
     if(y<roof){
       c=mix(mix(vec3(0.16,0.075,0.07),vec3(0.1,0.105,0.125),uGrey),vec3(0.012,0.01,0.018),uDusk);
       vec2 w=fract(vec2(vUv.x*36.0,y*26.0)); float wid=floor(vUv.x*36.0)+floor(y*26.0)*17.0;

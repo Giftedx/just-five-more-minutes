@@ -457,7 +457,8 @@ export const star = (): THREE.CanvasTexture => paint(64, 64, (ctx) => {
 export const blobShadow = (): THREE.CanvasTexture => paint(64, 64, (ctx) => {
   const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
   g.addColorStop(0, 'rgba(0,0,0,0.75)');
-  g.addColorStop(0.5, 'rgba(0,0,0,0.32)');
+  g.addColorStop(0.45, 'rgba(0,0,0,0.6)');
+  g.addColorStop(0.75, 'rgba(0,0,0,0.17)');
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 64, 64);
