@@ -22,6 +22,8 @@ const UNUSED = [
   'meshlambert', 'meshmatcap', 'meshnormal', 'meshphong', 'meshtoon', 'linedashed', 'sprite', 'shadow', 'cube', 'backgroundCube', 'equirect',
 ].flatMap((name) => [`${name}_vert`, `${name}_frag`]);
 const UNUSED_CHUNKS = [
+  // PostChain grades the room and the glass separately. The renderer stays on NoToneMapping.
+  'tonemapping_pars_fragment',
   'cube_uv_reflection_fragment', 'lights_lambert_fragment', 'lights_lambert_pars_fragment', 'lights_phong_fragment', 'lights_phong_pars_fragment',
   'lights_toon_fragment', 'lights_toon_pars_fragment', 'gradientmap_pars_fragment',
 ];

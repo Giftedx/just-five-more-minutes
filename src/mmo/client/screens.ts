@@ -47,8 +47,16 @@ function paintDusk(ctx: Ctx): void {
   };
   ridge(1, 176, 16, '#3a2450', 60);
   ctx.fillStyle = '#2a1a3e';
+  // A rise under the keep. The far ridge dips below the foot of both towers.
+  for (let x = 280; x < SCREEN_W; x += 2) {
+    const y = 171 + Math.floor(Math.abs(x - 398) ** 2 / 205);
+    ctx.fillRect(x, y, 2, SCREEN_H);
+  }
   for (const [x, y, w, h] of [[352, 120, 18, 60], [384, 134, 30, 50], [426, 112, 16, 70], [366, 144, 64, 40]] as const) ctx.fillRect(x, y, w, h);
   for (const [x, y] of [[352, 116], [360, 116], [426, 108], [434, 108]] as const) ctx.fillRect(x, y, 5, 5);
+  for (let x = 372; x < 426; x += 8) ctx.fillRect(x, 140, 4, 4);
+  ctx.fillStyle = '#523055';
+  for (const [x, y] of [[352, 120], [384, 134], [426, 112]] as const) ctx.fillRect(x, y, 4, 42);
   ctx.fillStyle = '#f4b860';
   for (const [x, y] of [[358, 134], [398, 148], [432, 126]] as const) ctx.fillRect(x, y, 3, 5);
   ridge(4, 214, 12, '#20301e', 90);

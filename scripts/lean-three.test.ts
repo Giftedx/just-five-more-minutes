@@ -26,6 +26,7 @@ describe('leanThree', () => {
     const lean = leanThree(three);
     expect(lean.length).toBeLessThan(three.length * 0.85);
     expect(lean).not.toContain('XRWebGLLayer');
+    expect(lean).not.toContain('vec3 AgXToneMapping(');
     expect(lean).toContain('RE_Direct_Physical');
   });
 

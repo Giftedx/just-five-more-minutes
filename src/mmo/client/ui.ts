@@ -153,9 +153,14 @@ export function drawLabel(ctx: Ctx, l: Label, x: number, y: number, hot = false)
 }
 
 /** "Attack Goblin (level-2) / 3 more options". The most important sentence in the world. */
-export function drawActionLabel(ctx: Ctx, l: Label, more: number, x: number, y: number): void {
+export function drawActionLabel(ctx: Ctx, l: Label, more: number, x: number, y: number, backing?: string): void {
+  const options = more > 0 ? ` / ${more} more option${more === 1 ? '' : 's'}` : '';
+  if (backing) {
+    ctx.fillStyle = backing;
+    ctx.fillRect(x - 4, y - 4, Math.ceil(labelWidth(l) + textWidth(options)) + 8, handwritten() ? 20 : 16);
+  }
   x = drawLabel(ctx, l, x, y);
-  if (more > 0) drawText(ctx, ` / ${more} more option${more === 1 ? '' : 's'}`, x, y);
+  if (options) drawText(ctx, options, x, y);
 }
 
 /** Black on cream, wherever the mouse has stopped. */
