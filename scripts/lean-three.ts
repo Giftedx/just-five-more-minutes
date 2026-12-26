@@ -24,12 +24,16 @@ const UNUSED = [
 const UNUSED_CHUNKS = [
   // PostChain grades the room and the glass separately. The renderer stays on NoToneMapping.
   'tonemapping_pars_fragment',
+  // No material uses a normal map or clipping plane. Shadow maps are still used by the lights.
+  'normal_fragment_maps', 'normalmap_pars_fragment', 'shadowmask_pars_fragment',
+  'clipping_planes_vertex', 'clipping_planes_pars_vertex', 'clipping_planes_fragment', 'clipping_planes_pars_fragment',
   'cube_uv_reflection_fragment', 'lights_lambert_fragment', 'lights_lambert_pars_fragment', 'lights_phong_fragment', 'lights_phong_pars_fragment',
   'lights_toon_fragment', 'lights_toon_pars_fragment', 'gradientmap_pars_fragment',
 ];
 
 /** What `X` means in `#ifdef X`, `#ifndef X` and `#if defined( X )`; null if it depends. */
 function verdict(line: string): boolean | null {
+  if (line === '#if NUM_RECT_AREA_LIGHTS > 0') return false;
   const [, how, name] = /^#(ifdef|ifndef)\s+(\w+)$/.exec(line) ?? /^#(if)\s+defined\s*\(\s*(\w+)\s*\)$/.exec(line) ?? [];
   if (!name || !NEVER.has(name)) return null;
   return how === 'ifndef';
@@ -62,7 +66,8 @@ export function prune(glsl: string): string {
     } else if (keep && line) out.push(line);
   }
   if (open.length) throw new Error('lean-three: an #if in three.js never ends');
-  return out.join('\n');
+  // The four LTC helpers sit outside the area-light conditional. Keep the neighbouring BRDFs.
+  return out.join('\n').replace(/^vec2 LTC_Uv\([\s\S]*?(?=^float IBLSheenBRDF\()/m, '');
 }
 
 function hasElif(lines: readonly string[], from: number): boolean {

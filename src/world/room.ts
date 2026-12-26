@@ -31,7 +31,7 @@ export interface RoomWorld {
   chair: THREE.Group;
   mouse: THREE.Group;
   /** Each side 0 = burrow, 1 = daylight. */
-  curtains: { set(left: number, right: number): void };
+  curtains: { set(left: number, right: number): void; target(side: 0 | 1): THREE.Mesh };
   /** 0 = made, 1 = lost an argument. */
   setBedMess(m: number): void;
   sun: THREE.DirectionalLight;
@@ -54,6 +54,43 @@ export function proxyBox(w: number, h: number, d: number, at: Vec3): THREE.Mesh 
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), invisible);
   m.position.set(...at);
   return m;
+}
+
+export function buildCurtains(root: THREE.Group, centre: number, fabric: THREE.Material): RoomWorld['curtains'] {
+  const drop = 1.31, width = 0.81;
+  const curtain = (side: -1 | 1): THREE.Group => {
+    const g = new THREE.Group();
+    const geo = new THREE.PlaneGeometry(1, drop, 56, 8);
+    const p = geo.attributes['position'] as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) + 0.5;
+      const fold = Math.sin(u * Math.PI * 12);
+      p.setZ(i, fold * (0.023 - p.getY(i) * 0.009));
+      p.setX(i, side * u);
+      p.setY(i, p.getY(i) - 0.014 * fold * fold * (0.67 - p.getY(i)));
+    }
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, fabric);
+    m.rotation.y = -Math.PI / 2;
+    m.castShadow = m.receiveShadow = true;
+    g.add(m);
+    // Each panel runs inwards from the end of the rail, in front of the plant and the mug.
+    g.position.set(2.296 + side * 0.004, 1.52, centre - side * 0.8);
+    root.add(g);
+    return g;
+  };
+  const leftCurtain = curtain(1);
+  const rightCurtain = curtain(-1);
+  return {
+    set: (left: number, right: number): void => {
+      leftCurtain.scale.z = width - 0.59 * left;
+      rightCurtain.scale.z = width - 0.59 * right;
+    },
+    target(side) {
+      const { x, y, z } = (side ? rightCurtain : leftCurtain).position;
+      return proxyBox(0.08, drop, width, [x, y, (z + centre) / 2]);
+    },
+  };
 }
 
 /** Stops to breathe before each piece of furniture. */
@@ -83,7 +120,6 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
     black: mat('#1b1b1e', { roughness: 0.5 }),
     chrome: mat('#c8c8c8', { roughness: 0.28, metalness: 0.9 }),
     cream: mat('#cfc5ae', { roughness: 0.6 }),
-    purple: mat('#5b3f86', { roughness: 0.95, side: THREE.DoubleSide }),
     fabricBlue: mat('#34486e', { roughness: 1 }),
     white: mat('#f3efe6', { roughness: 0.9 }),
     red: mat('#b03a30', { roughness: 0.7 }),
@@ -344,12 +380,22 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
     const h = 0.18 + ((i * 5) % 4) * 0.016;
     const lean = i === spines.length - 1 ? 0.3 : 0;
     shelf.add(box(w, h, 0.14, 0.003), mat(c, { roughness: 0.75 }), { at: [bx + w / 2 + (lean ? 0.035 : 0), 1.674 + h / 2 - (lean ? 0.004 : 0), -1.9], rot: [0, 0, lean] });
+    if (!lean) for (const y of [0.02, h - 0.03]) shelf.add(box(w * 0.82, 0.006, 0.002, 0), M.cream, { at: [bx + w / 2, 1.674 + y, -1.83] });
     bx += w + 0.003;
   });
   // trophy, dinosaur-shaped something, football
   shelf.add(cylinder(0.03, 0.036, 0.03), M.black, { at: [0.86, 1.69, -1.88] });
   shelf.add(lathe([[0.006, 0], [0.006, 0.03], [0.03, 0.05], [0.036, 0.09], [0.03, 0.09], [0.022, 0.055]], 20), M.brass, { at: [0.86, 1.705, -1.88] });
   for (const s of [-1, 1]) shelf.add(new THREE.TorusGeometry(0.016, 0.0035, 6, 12), M.brass, { at: [0.86 + s * 0.043, 1.775, -1.88] });
+  // A plastic stegosaurus, minus the spike that came off in the bath.
+  shelf.add(ball(0.055, 12, 8), M.leaf, { at: [1.14, 1.745, -1.86], scale: [1.55, 1, 0.7] });
+  shelf.add(ball(0.033, 10, 7), M.leaf, { at: [1.053, 1.726, -1.86], scale: [1.35, 0.8, 1] });
+  shelf.add(cylinder(0.003, 0.022, 0.13, 8), M.leaf, { at: [1.26, 1.74, -1.86], rot: [0, 0, -1.42] });
+  for (const z of [-1.84, -1.88]) {
+    shelf.add(ball(0.005, 6, 4), M.black, { at: [1.04, 1.735, z === -1.84 ? -1.831 : -1.889] });
+    for (const x of [1.1, 1.18]) shelf.add(cylinder(0.015, 0.018, 0.055, 8), M.leaf, { at: [x, 1.7, z] });
+  }
+  for (let i = -2; i <= 2; i++) shelf.add(box(0.03, 0.03, 0.008, 0), M.red, { at: [1.14 + 0.029 * i, 1.807 - 0.006 * i * i, -1.86], rot: [0, 0, 0.78] });
   for (let i = 0; i < 7; i++) shelf.add(box(0.13, 0.0105, 0.12, 0.001), mat(['#e8e4da', '#2f4a8a', '#c02818', '#e8c33f', '#1c1c22'][i % 5]!, { roughness: 0.3 }), { at: [1.44 + ((i * 3) % 3) * 0.004, 1.679 + i * 0.0115, -1.88], rot: [0, ((i * 5) % 7) * 0.03 - 0.08, 0] });
   still.join(shelf);
   spot('shelf', 'Bookshelf', 'shelf', [0.45, 0.28, 0.22], [0.56, 1.76, -1.89]);
@@ -492,38 +538,15 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   }
   still.join(plant);
   spot('window', 'Window', 'window', [0.1, 1.1, 1.3], [2.52, 1.55, 0.4]);
-  const curtain = (side: -1 | 1): THREE.Group => {
-    const g = new THREE.Group();
-    const geo = new THREE.PlaneGeometry(1, 1.34, 40, 8);
-    const p = geo.attributes['position'] as THREE.BufferAttribute;
-    for (let i = 0; i < p.count; i++) {
-      const u = p.getX(i) + 0.5;
-      p.setZ(i, Math.sin(u * Math.PI * 11) * 0.028 * (0.75 + 0.25 * (0.67 - p.getY(i))));
-      p.setX(i, side * u);
-    }
-    geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, M.purple);
-    m.rotation.y = -Math.PI / 2;
-    m.castShadow = m.receiveShadow = true;
-    g.add(m);
-    g.position.set(2.385, 1.52, win.z - side * 0.76);
-    root.add(g);
-    return g;
-  };
-  const leftCurtain = curtain(1);
-  const rightCurtain = curtain(-1);
-  leftCurtain.position.z = win.z - 0.8;
-  rightCurtain.position.z = win.z + 0.8;
-  for (const c of [leftCurtain, rightCurtain]) c.children[0]!.scale.x = -1;
-  const curtains = {
-    set: (left: number, right: number): void => {
-      leftCurtain.scale.z = 0.81 - 0.59 * left;
-      rightCurtain.scale.z = 0.81 - 0.59 * right;
-    },
-  };
+  // The curtains were bought to match the duvet. He was six.
+  const cloth = mat('#de9dff', { map: duvetMat.map, emissiveMap: duvetMat.map, emissive: '#ff7559', roughness: 1, side: THREE.DoubleSide });
+  const curtains = buildCurtains(root, win.z, cloth);
   const rail = new Kit();
-  rail.add(cylinder(0.011, 0.011, 1.72, 12), M.brass, { at: [2.4, 2.2, win.z], rot: [Math.PI / 2, 0, 0] });
-  for (const z of [-0.87, 0.87]) rail.add(ball(0.024), M.brass, { at: [2.4, 2.2, win.z + z] });
+  rail.add(cylinder(0.011, 0.011, 1.72, 12), M.brass, { at: [2.296, 2.18, win.z], rot: [Math.PI / 2, 0, 0] });
+  for (const z of [-0.87, 0.87]) {
+    rail.add(ball(0.024, 10, 8), M.brass, { at: [2.296, 2.18, win.z + z] });
+    rail.add(box(0.22, 0.025, 0.024, 0), M.pineDark, { at: [2.39, 2.18, win.z + z] });
+  }
   still.join(rail);
   curtains.set(opts.curtainsClosed ? 0 : 1, opts.curtainsClosed ? 0 : 1);
 
@@ -603,12 +626,28 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   const starMat = new THREE.PointsMaterial({ color: new THREE.Color(0.75, 1.1, 0.62), map: tex.star(), size: 0.055, transparent: true, opacity: 0.4, depthWrite: false });
   root.add(new THREE.Points(stars, starMat));
 
+  // The science project is still up. Its fishing line hangs straight as the cradle turns.
+  const model = new Kit();
+  model.add(cylinder(0.003, 0.003, 0.18, 6), M.chrome, { at: [0, 0.09, 0] });
+  model.add(cylinder(0.006, 0.006, 0.95, 6), M.brass, { rot: [0, 0, Math.PI / 2] });
+  for (const [x, h, r, colour] of [[-0.46, 0.2, 0.05, '#64b9ba'], [-0.23, 0.34, 0.062, '#cf5c43'], [0.11, 0.19, 0.115, '#e9a148'], [0.46, 0.31, 0.075, '#578ed6']] as const) {
+    model.add(cylinder(0.002, 0.002, h, 5), M.black, { at: [x, -h / 2, 0] });
+    model.add(ball(r, 18, 12), mat(colour), { at: [x, -h, 0] });
+    if (r > 0.1) for (const scale of [1.4, 1.65]) {
+      model.add(new THREE.TorusGeometry(r * scale, 0.008, 5, 36), M.cream, { at: [x, -h, 0], rot: [1.17, 0.35, 0] });
+    }
+  }
+  const planets = model.build({ cast: false });
+  planets.position.set(1.53, H - 0.18, -1.14);
+  root.add(planets);
+
   // ceiling lampshade
   const shadeMat = mat('#e8dcc0', { roughness: 1, side: THREE.DoubleSide, emissive: new THREE.Color('#ffb868'), emissiveIntensity: 0 });
   const shade = new THREE.Mesh(cylinder(0.12, 0.2, 0.2, 28, true), shadeMat);
   shade.position.set(-0.2, 2.06, 0.1);
   root.add(shade);
   const cord = new Kit();
+  for (const [r, y] of [[0.2, 1.962], [0.12, 2.158]] as const) cord.add(new THREE.TorusGeometry(r, 0.006, 6, 36), M.pineDark, { at: [-0.2, y, 0.1], rot: [Math.PI / 2, 0, 0] });
   cord.add(cylinder(0.005, 0.005, 0.3, 6), M.white, { at: [-0.2, 2.27, 0.1] });
   cord.add(cylinder(0.04, 0.045, 0.03, 16), M.white, { at: [-0.2, H - 0.015, 0.1] });
   root.add(cord.build({ cast: false }));
@@ -637,6 +676,10 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   contact(0.24, -1.62, 0.29, 0.29, top);
   contact(clockAt[0], clockAt[2], 0.34, 0.25, top);
   contact(0.86, -1.34, 0.66, 0.22, top);
+  // Soft shadows on the plaster sit behind the shelf, the monitor and the bed.
+  for (const [x, y, w, h] of [[0.95, 1.61, 1.94, 0.38], [0.9, 1, 1.16, 1.16], [bedX, 0.57, 1.65, 1.44], [-0.42, 1.48, 1.53, 1.12]] as const) {
+    shadows.add(new THREE.PlaneGeometry(w, h), blobMat, { at: [x, y, -Z + 0.004] });
+  }
   root.add(shadows.build({ cast: false, receive: false }));
 
   // Nearest things first, walls last: no use painting what is about to be
@@ -724,7 +767,8 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
       outside.setDusk(dusk);
       sun.color.lerpColors(sunHot, sunLow, dusk);
       const shine = weather.sun * (1 - Math.min(0.75, weather.grey * 1.9) * gust(seconds));
-      sun.intensity = 5.6 * Math.max(0, day) ** 0.9 * shine;
+      sun.intensity = 5.6 * Math.max(0, day) ** 0.9 * shine * curtainOpen;
+      cloth.emissiveIntensity = day * shine * (0.12 + (1 - curtainOpen) * 0.57);
       sun.position.y = 3.05 - dusk * 0.75;
       hemi.intensity = (1.25 - 0.75 * dusk) * (0.5 + 0.5 * curtainOpen);
       if (dull) hemi.color.setRGB(0.8 - dusk * 0.1, 0.86 - dusk * 0.12, 0.95);
@@ -778,6 +822,7 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
     },
     tick(timeS, dt) {
       seconds = timeS;
+      planets.rotation.y = -0.54 + 0.19 * Math.sin(timeS * 0.43);
       windowFill.intensity += outside.tick(timeS, dt) * 1.6;
       moteCloud.position.set(Math.sin(timeS * 0.11) * 0.08, Math.sin(timeS * 0.07) * 0.09, Math.cos(timeS * 0.09) * 0.08);
       hdd.visible = Math.sin(timeS * 23) + Math.sin(timeS * 7.3) > 0.9;
