@@ -127,7 +127,8 @@ function coat(g: THREE.BufferGeometry, { color, roughness, metalness }: THREE.Me
   const all = new Float32Array(count * 4);
   // Never quite on the line between one metal and the next.
   const finish = Math.round(metalness * 10) * 2 + Math.min(Math.max(roughness, 0.01), 1);
-  for (let i = 0; i < count; i++) all.set([color.r, color.g, color.b, finish], i * 4);
+  const rgba = [color.r, color.g, color.b, finish];
+  for (let i = 0; i < count; i++) all.set(rgba, i * 4);
   g.setAttribute('color', new THREE.BufferAttribute(all, 4));
 }
 

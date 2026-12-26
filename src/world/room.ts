@@ -267,7 +267,13 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   for (const x of [0.09, 1.71]) desk.add(box(0.03, DESK_TOP - 0.03, 0.68, 0.004), M.pine, { at: [x, (DESK_TOP - 0.03) / 2, -1.6] });
   desk.add(box(1.6, 0.3, 0.02, 0.003), M.pineDark, { at: [0.9, DESK_TOP - 0.19, -1.9] });
   desk.add(box(0.42, 0.62, 0.62, 0.006), M.pine, { at: [1.47, 0.36, -1.62] });
+  desk.add(box(1.64, .008, .006, 0), M.brass, { at: [.9, .741, -1.23] });
   for (const y of [0.55, 0.36, 0.17]) {
+    for (const side of [-1, 1]) {
+      desk.add(box(.329, .008, .006, 0), M.pine, { at: [1.47, y + side * .062, -1.294] });
+      desk.add(box(.008, .122, .006, 0), M.pine, { at: [1.47 + side * .16, y, -1.294] });
+    }
+    desk.add(cylinder(.023, .023, .004, 14), M.brass, { at: [1.47, y, -1.294], rot: [Math.PI / 2, 0, 0] });
     desk.add(box(0.37, 0.165, 0.02, 0.006), M.pineDark, { at: [1.47, y, -1.305] });
     desk.add(ball(0.014), M.brass, { at: [1.47, y, -1.285] });
   }
@@ -300,7 +306,7 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
 
   // keyboard, mouse, mat, modem, speakers
   const bits = new Kit();
-  bits.add(box(0.43, 0.02, 0.15, 0.006), M.cream, { at: [0.86, DESK_TOP + 0.012, -1.32], rot: [0.06, 0, 0] });
+  bits.add(box(0.43, 0.02, 0.15, 0.006), M.cream, { at: [0.86, DESK_TOP + 0.0145, -1.32], rot: [0.06, 0, 0] });
   bits.add(box(0.21, 0.004, 0.18, 0.002), M.fabricBlue, { at: [1.26, DESK_TOP + 0.002, -1.33] });
   bits.add(new THREE.PlaneGeometry(0.209, 0.179), mat('#fff', { map: tex.matPrint() }), { at: [1.26, DESK_TOP + 0.0044, -1.33], rot: [-Math.PI / 2, 0, 0] });
   bits.add(box(0.15, 0.035, 0.12, 0.008), M.black, { at: [0.3, DESK_TOP + 0.018, -1.8] });
@@ -312,7 +318,9 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   bits.add(box(0.21, 0.004, 0.29, 0.001), M.white, { at: [1.52, DESK_TOP + 0.003, -1.45], rot: [0, 0.3, 0] });
   bits.add(new THREE.PlaneGeometry(0.209, 0.289), mat('#fff', { map: tex.homework() }), { at: [1.52, DESK_TOP + 0.0054, -1.45], rot: [-Math.PI / 2, 0, 0.3] });
   bits.add(cylinder(0.004, 0.004, 0.14, 8), mat('#2f4a8a', { roughness: 0.4 }), { at: [1.49, DESK_TOP + 0.01, -1.42], rot: [Math.PI / 2, 0, 0.9] });
-  bits.add(cylinder(0.04, 0.036, 0.1, 18), mat('#3a5fa8', { roughness: 0.5 }), { at: [1.63, DESK_TOP + 0.05, -1.76] });
+  // Open top, rolled lip, and recessed base behind the pencils.
+  bits.add(lathe([[0, -.05], [.036, -.05], [.04, .05], [.037, .05], [.033, -.045], [0, -.045]], 18), mat('#3a5fa8', { roughness: 0.5 }), { at: [1.63, DESK_TOP + 0.05, -1.76] });
+  for (const y of [.018, .089]) bits.add(cylinder(.041, .041, .006, 18, true), M.cream, { at: [1.63, DESK_TOP + y, -1.76] });
   for (const [i, c] of ['#c02818', '#e8c33f', '#2f8a4a', '#1c1c22'].entries()) {
     bits.add(cylinder(0.004, 0.004, 0.16, 6), mat(c), { at: [1.615 + (i % 2) * 0.03, DESK_TOP + 0.11, -1.77 + (i >> 1) * 0.02], rot: [0.12 * (i - 1.5), 0, 0.15 * (i % 2 ? 1 : -1)] });
   }
@@ -330,7 +338,7 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   // The caps and the well share one print and one draw. Map the labels
   // onto the raised faces in keyboard space before tilting the whole board.
   const keyboard = mat('#fff', { roughness: 0.65 });
-  const keyPose = { at: [0.86, DESK_TOP + 0.023, -1.32], rot: [-Math.PI / 2 + 0.06, 0, 0] } as const;
+  const keyPose = { at: [0.86, DESK_TOP + 0.0255, -1.32], rot: [-Math.PI / 2 + 0.06, 0, 0] } as const;
   bits.add(new THREE.PlaneGeometry(0.42, 0.142), keyboard, keyPose);
   keyboard.map = tex.keyboard((x, y, w) => {
     const cap = box(0.42 * w / 512, 0.142 * 26 / 176, 0.007, 0);
@@ -380,9 +388,13 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   root.add(clockG);
   spot('clock', 'Alarm Clock', 'clock', [0.19, 0.09, 0.12], clockAt).proxy.rotation.y = clockG.rotation.y;
 
-  // desk lamp
+  // The desk light has a spring-balanced arm and a brass collar on its base.
   const lampKit = new Kit();
   lampKit.add(cylinder(0.065, 0.072, 0.018), M.red, { at: [0, 0.009, 0] });
+  lampKit.add(cylinder(.021, .023, .027, 14), M.brass, { at: [0, .03, -.004] });
+  lampKit.add(cylinder(.006, .006, .258, 8), M.red, { at: [0, .14, -.006], rot: [-.24, 0, 0] });
+  lampKit.add(cylinder(.005, .005, .194, 8), M.red, { at: [0, .345, .018], rot: [.95, 0, 0] });
+  for (let i = 0; i < 11; i++) lampKit.add(cylinder(.011, .011, .004, 10), M.chrome, { at: [0, .067 + i * .007, .012 - i * .0017], rot: [-.24, 0, 0] });
   lampKit.add(cylinder(0.007, 0.007, 0.27, 10), M.chrome, { at: [0, 0.14, -0.03], rot: [-0.24, 0, 0] });
   lampKit.add(cylinder(0.007, 0.007, 0.22, 10), M.chrome, { at: [0, 0.32, 0.02], rot: [0.95, 0, 0] });
   lampKit.add(cylinder(0.016, 0.016, 0.028, 16), M.red, { at: [0, 0.264, -0.066], rot: [0, 0, Math.PI / 2] });
@@ -446,6 +458,37 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
         scale: [0.87, 1, 0.11], rot: [0.12, 0, (t - 0.5) * 0.94],
       });
     }
+  }
+  // A model brig under the castle print. Bow the sails between the spars.
+  // Every piece shares a material batch with the furniture.
+  const keelX = 2.38;
+  shelf.add(box(.22, .024, .89, .004), M.pine, { at: [2.39, .682, -1.22] });
+  for (const z of [-1.54, -.9]) {
+    shelf.add(box(.15, .018, .024, 0), M.brass, { at: [2.41, .67, z] });
+    shelf.add(box(.018, .176, .024, 0), M.pineDark, { at: [2.43, .595, z], rot: [0, 0, .7] });
+  }
+  shelf.add(box(.118, .02, .48, .004), M.black, { at: [keelX, .704, -1.22] });
+  for (const z of [-1.39, -1.05]) shelf.add(box(.083, .04, .016, 0), M.brass, { at: [keelX, .73, z] });
+  for (const [y, r, h, colour] of [[.755, .23, .04, M.red], [.787, .308, .052, M.fabricBlue], [.815, .317, .009, M.brass]] as const)
+    shelf.add(cylinder(r, r * .8, h, 14), colour, { at: [keelX, y, -1.22], scale: [.19, 1, 1] });
+  for (let i = -4; i <= 4; i++) shelf.add(ball(.007, 6, 4), amber, { at: [keelX - .055 * Math.sqrt(1 - (i / 5) ** 2), .792, -1.22 + i * .055] });
+  const sailcloth = mat('#fff2cb', { side: THREE.DoubleSide });
+  for (const [z, mast] of [[-1.35, .234], [-1.111, .193]] as const) {
+    shelf.add(cylinder(.004, .008, mast, 8), M.pineDark, { at: [keelX, .813 + mast / 2, z] });
+    shelf.add(box(.007, .026, .085, 0), M.red, { at: [keelX, .803 + mast, z - .042] });
+    for (let i = 0; i < 2; i++) {
+      const w = .205 - i * .051, h = mast * .34, y = .843 + (i + .5) * (h + .012);
+      const sail = new THREE.PlaneGeometry(w, h, 6, 5);
+      const p = sail.attributes.position!;
+      for (let v = 0; v < p.count; v++) {
+        const u = p.getX(v) / w, t = p.getY(v) / h;
+        p.setXYZ(v, u * w * (1 - t * .24), t * h + .009 * (1 - 4 * u * u), .037 * (1 - 4 * t * t));
+      }
+      sail.computeVertexNormals();
+      shelf.add(sail, sailcloth, { at: [keelX - .006, y, z], rot: [0, -1.35, 0] });
+      shelf.add(box(.009, .008, w, 0), M.pineDark, { at: [keelX - .006, y + h / 2 + .004, z], rot: [0, .22, 0] });
+    }
+    shelf.add(tube([[keelX, .805 + mast, z], [keelX, .817, z + (z < -1.22 ? -.179 : .196)]], .0018, 2), M.black);
   }
   still.join(shelf);
   spot('shelf', 'Bookshelf', 'shelf', [0.45, 0.28, 0.22], [0.56, 1.76, -1.89]);
@@ -721,6 +764,8 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   contact(bedX + 0.05, -0.78, 1.75, 2.95);
   contact(-1.17, -1.76, 0.76, 0.74);
   contact(-1.16, 0.46, 0.54, 0.56);
+  contact(2.14, -1.22, .57, .55);
+  shadows.add(new THREE.PlaneGeometry(1.32, .46), blobMat, { at: [2.486, .64, -1.22], rot: [0, -Math.PI / 2, 0] });
   contact(0.9, -1.62, 2.3, 1.36);
   contact(0.26, -1.6, 0.54, 0.84);
   contact(0.9, -0.85, 0.85, 0.85);
