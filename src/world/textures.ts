@@ -415,16 +415,36 @@ export const keep = (): THREE.CanvasTexture => paint(384, 256, (c) => {
   }
 });
 
-export const keyboard = (): THREE.CanvasTexture => paint(512, 176, (ctx) => {
-  ctx.fillStyle = '#b8ae9a';
+export const homework = (): THREE.CanvasTexture => paint(256, 352, (ctx) => {
+  ctx.fillStyle = '#fffae8';
+  ctx.fillRect(0, 0, 256, 352);
+  ctx.fillStyle = '#9fb6cc';
+  for (let i = 0; i < 15; i++) ctx.fillRect(0, 48 + i * 20, 256, 1);
+  ctx.fillStyle = '#cf756a';
+  ctx.fillRect(24, 0, 1, 352);
+  ctx.fillStyle = '#284780';
+  ctx.font = '17px cursive';
+  ctx.fillText('The Romans', 31, 44);
+  ctx.fillText('The Romans came to', 31, 84);
+  ctx.fillText('Britain in AD 43.', 31, 104);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(person(GOBLIN_OUTFITS.goblin, 'down', 0, 'sword', 0), 128, 179, 102, 108);
+});
+
+export const keyboard = (cap: (x: number, y: number, w: number) => void): THREE.CanvasTexture => paint(512, 176, (ctx) => {
+  ctx.fillStyle = '#625b50';
   ctx.fillRect(0, 0, 512, 176);
-  const key = (x: number, y: number, w: number, dark: boolean): void => {
+  ctx.font = 'bold 12px monospace';
+  const key = (x: number, y: number, w: number, dark: boolean, letter = ''): void => {
+    cap(x, y, w);
     ctx.fillStyle = '#6e6656';
     ctx.fillRect(x + 1, y + 2, w, 25);
     ctx.fillStyle = dark ? '#a89e8a' : '#e6dfcf';
     ctx.fillRect(x + 1, y, w - 2, 23);
     ctx.fillStyle = 'rgba(255,255,255,0.4)';
     ctx.fillRect(x + 3, y + 1, w - 6, 3);
+    ctx.fillStyle = '#352e29';
+    ctx.fillText(letter, x + 5, y + 14);
   };
   for (let row = 0; row < 5; row++) {
     let x = 10 + row * 6;
@@ -436,15 +456,36 @@ export const keyboard = (): THREE.CanvasTexture => paint(512, 176, (ctx) => {
       continue;
     }
     for (let i = 0; i < 12; i++) {
-      key(x, 12 + row * 31, 25, i === 0 || i === 11);
+      key(x, 12 + row * 31, 25, i === 0 || i === 11, [' 1234567890-', ' QWERTYUIOP[', ' ASDFGHJKL; ', ' ZXCVBNM,./ '][row]![i]);
       x += 28;
     }
   }
-  for (let row = 0; row < 5; row++) for (let i = 0; i < 4; i++) key(388 + i * 28, 12 + row * 31, 25, false);
-  for (const [x, y] of [[42, 60], [28, 90], [56, 90], [84, 90]] as const) {
-    ctx.fillStyle = 'rgba(120,100,70,0.35)';
-    ctx.fillRect(x + 6, y - 14, 14, 12);
+  for (let row = 0; row < 5; row++) for (let i = 0; i < 4; i++) key(388 + i * 28, 12 + row * 31, 25, row === 0 || i === 3, ' /*-789+456 123 0 . '[row * 4 + i]);
+});
+
+export const matPrint = (): THREE.CanvasTexture => paint(252, 216, (ctx) => {
+  const sky = ctx.createLinearGradient(0, 0, 252, 216);
+  sky.addColorStop(0, '#1a244c');
+  sky.addColorStop(1, '#47728e');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, 252, 216);
+  ctx.strokeStyle = '#eab65f';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(6, 6, 240, 204);
+  ctx.fillStyle = '#ffdfa7';
+  for (let i = 0; i < 45; i++) ctx.fillRect(hash(i, 5) * 252, hash(i, 6) * 216, 2, 2);
+  ctx.beginPath();
+  ctx.arc(63, 59, 36, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0e1731';
+  for (let i = 0; i < 10; i++) {
+    const h = 30 + hash(i, 7) * 52;
+    ctx.fillRect(14 + 9 * i, 129 - h, 10, h);
+    ctx.fillRect(18 + 9 * i, 114 - h, 2, 16);
   }
+  ctx.fillStyle = '#ffdfa7';
+  ctx.font = 'bold 32px serif';
+  ctx.fillText('MUDWICK', 25, 185);
 });
 
 export function cdSpine(i: number): THREE.CanvasTexture {

@@ -1,6 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { leanThree, prune } from './lean-three';
+import { leanCore, leanThree, prune } from './lean-three';
+
+it('omits unused scene serialization only on the expected Three build', () => {
+  const core = readFileSync('node_modules/three/build/three.core.js', 'utf8');
+  const lean = leanCore(core);
+  expect(lean).not.toContain('Object3D.toJSON');
+  expect(lean).toContain('this.userData = JSON.parse( JSON.stringify( source.userData ) )');
+  expect(() => leanCore(core.replace('toJSON() {', 'newName() {'))).toThrow(/JSON methods/);
+});
 
 describe('prune', () => {
   it('drops the branches nobody takes and keeps the ones somebody might', () => {

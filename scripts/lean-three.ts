@@ -89,6 +89,15 @@ function replaceClass(code: string, name: string, body: string): string {
   return `${code.slice(0, start)}class ${name} ${body}${code.slice(end + 2)}`;
 }
 
+/** Saves are plain game data. No scene, geometry or material is loaded from
+ * or exported to Three's JSON format. Like replaceClass, rely on the pinned
+ * build's indentation and stop when its layout changes. */
+export function leanCore(code: string): string {
+  const method = /^\t(?:static )?(?:to|from)JSON\([^\n]*\) \{\n[\s\S]*?^\t\}$/gm;
+  if (code.match(method)?.length !== 88) throw new Error('lean-three: unexpected three.core.js JSON methods');
+  return code.replace(method, '');
+}
+
 /** three.module.js in, a smaller one out. */
 export function leanThree(code: string): string {
   const drop = new Set<string>(UNUSED_CHUNKS);

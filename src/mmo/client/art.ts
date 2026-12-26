@@ -40,8 +40,10 @@ function smooth(x: number, y: number, cell: number, seed: number): number {
   const fy = y / cell - gy;
   const sx = fx * fx * (3 - 2 * fx);
   const sy = fy * fy * (3 - 2 * fy);
-  const a = hash(gx, gy, seed) + (hash(gx + 1, gy, seed) - hash(gx, gy, seed)) * sx;
-  const b = hash(gx, gy + 1, seed) + (hash(gx + 1, gy + 1, seed) - hash(gx, gy + 1, seed)) * sx;
+  const ul = hash(gx, gy, seed);
+  const ll = hash(gx, gy + 1, seed);
+  const a = ul + (hash(gx + 1, gy, seed) - ul) * sx;
+  const b = ll + (hash(gx + 1, gy + 1, seed) - ll) * sx;
   return a + (b - a) * sy;
 }
 
@@ -60,9 +62,9 @@ const px = (ctx: Ctx, color: string, x: number, y: number, w = 1, h = 1): void =
 
 // ----- terrain ---------------------------------------------------------------
 
-const GRASS = ['#3f7a2c', '#47852f', '#4f9034', '#58993a'].map(hex);
-const DIRT = ['#8a6a3c', '#967545', '#a3814e', '#ad8c58'].map(hex);
-const WATER = ['#24507e', '#2a5b8c', '#30669a', '#3a74a8'].map(hex);
+const GRASS = ['#32683a', '#427f3c', '#5d963f', '#82aa48'].map(hex);
+const DIRT = ['#916335', '#a77542', '#bb9157', '#c99f65'].map(hex);
+const WATER = ['#16456c', '#1a5b7b', '#24718d', '#38889b'].map(hex);
 const SAND = ['#a8925a', '#b39d64', '#bda870', '#c6b27a'].map(hex);
 
 /** One canvas for the whole world: organic edges, no visible grid. */
@@ -78,27 +80,33 @@ export function paintTerrain(): HTMLCanvasElement {
     // The pen is bare earth: goblins are hard on a lawn.
     return tx >= 13 && tx <= 16 && ty >= 8 && ty <= 11;
   };
-  const coverage = (test: (x: number, y: number) => boolean, x: number, y: number): number => {
+  // Classify a tile once, including the one-tile border used by interpolation.
+  const stride = MAP_W + 2;
+  const layer = (test: (x: number, y: number) => boolean) => Uint8Array.from(
+    { length: stride * (MAP_H + 2) }, (_, i) => Number(test(i % stride - 1, Math.floor(i / stride) - 1)));
+  const river = layer(isWater);
+  const paths = layer(isDirt);
+  const coverage = (mask: Uint8Array, x: number, y: number): number => {
     const fx = x / TILE_PX - 0.5;
     const fy = y / TILE_PX - 0.5;
     const ix = Math.floor(fx);
     const iy = Math.floor(fy);
     const ux = fx - ix;
     const uy = fy - iy;
-    const s = (a: number, b: number): number => (test(ix + a, iy + b) ? 1 : 0);
-    return (s(0, 0) * (1 - ux) + s(1, 0) * ux) * (1 - uy) + (s(0, 1) * (1 - ux) + s(1, 1) * ux) * uy;
+    const i = (iy + 1) * stride + ix + 1;
+    return (mask[i]! * (1 - ux) + mask[i + 1]! * ux) * (1 - uy) + (mask[i + stride]! * (1 - ux) + mask[i + stride + 1]! * ux) * uy;
   };
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const wobble = (smooth(x, y, 7, 3) - 0.5) * 0.5;
-      const water = coverage(isWater, x, y) + wobble;
-      const dirt = coverage(isDirt, x, y) + wobble;
-      const n = smooth(x, y, 26, 1) * 0.55 + smooth(x, y, 6, 2) * 0.3 + hash(x, y, 5) * 0.22;
+      const water = coverage(river, x, y) + wobble;
+      const dirt = coverage(paths, x, y) + wobble;
+      const n = smooth(x, y, 33, 1) * 0.61 + smooth(x, y, 7, 2) * 0.3 + hash(x, y, 5) * 0.14;
       let ramp = GRASS;
       let k = 1;
       if (water > 0.52) {
         ramp = WATER;
-        if (water < 0.62) k = 0.82;
+        if (water < 0.58) k = 1.55;
       } else if (water > 0.34) {
         ramp = SAND;
       } else if (dirt > 0.5) {
@@ -116,6 +124,23 @@ export function paintTerrain(): HTMLCanvasElement {
     }
   }
   ctx.putImageData(image, 0, 0);
+  // Long late-afternoon shadows. Only permanent scenery belongs in the ground layer.
+  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+    const c = tileChar(x, y);
+    const X = x * TILE_PX + 12;
+    const Y = y * TILE_PX + 18;
+    if ('#HFsY'.includes(c)) {
+      const tall = c === '#' || c === 'H';
+      blob(ctx, '#14253e42', X + (tall ? 13 : 6), Y + (tall ? 6 : 3), tall ? 19 : 10, tall ? 9 : 4);
+    }
+    if (c === 'c') {
+      const glow = ctx.createRadialGradient(X, Y, 2, X, Y, 42);
+      glow.addColorStop(0, '#ffb22bd0');
+      glow.addColorStop(1, '#ff852000');
+      ctx.fillStyle = glow;
+      ctx.fillRect(X - 42, Y - 42, 84, 84);
+    }
+  }
   // Tufts, pebbles, and the occasional daisy with no respect for the economy.
   for (let i = 0; i < 1500; i++) {
     const x = Math.floor(hash(i, 1, 9) * W);
@@ -134,8 +159,8 @@ export function paintTerrain(): HTMLCanvasElement {
     if (c !== '.' && c !== 'T' && c !== 'h' && c !== 'O') continue;
     if (isDirt(tx, ty)) continue;
     if (pick < 0.72) {
-      px(ctx, '#33681f', x, y, 1, 3);
-      px(ctx, '#6cb044', x + 1, y - 1, 1, 3);
+      px(ctx, '#2e532e', x, y, 1, 3);
+      px(ctx, '#aaca50', x + 1, y - 1, 1, 3);
       px(ctx, '#33681f', x + 2, y + 1, 1, 2);
     } else if (pick < 0.86) {
       const petal = pick < 0.78 ? '#f4f0e0' : pick < 0.82 ? '#e9c84a' : '#c98ad0';
@@ -200,10 +225,11 @@ export function scenery(id: SceneryId, variant = 0): Scenery {
         for (const [x, y, rx, ry] of crowns) blob(ctx, shade(base, -0.42), x, y + 2, rx + 1, ry + 1);
         for (const [x, y, rx, ry] of crowns) blob(ctx, base, x, y, rx, ry);
         for (const [x, y, rx, ry] of crowns) blob(ctx, shade(base, 0.14), x - 2, y - 2, Math.max(2, rx - 4), Math.max(2, ry - 3));
+        const foliage = ctx.getImageData(0, 0, 44, 52).data;
         for (let i = 0; i < 90; i++) {
           const x = 4 + Math.floor(hash(i, variant, 41) * 36);
           const y = 3 + Math.floor(hash(i, variant, 42) * 30);
-          if (ctx.getImageData(x, y, 1, 1).data[1]! < 60) continue;
+          if (foliage[(y * 44 + x) * 4 + 1]! < 60) continue;
           px(ctx, hash(i, variant, 43) > 0.5 ? shade(base, 0.32) : shade(base, -0.25), x, y, 2, 1);
         }
         if (oak) for (let i = 0; i < 6; i++) px(ctx, '#c08a3a', 8 + Math.floor(hash(i, 5, 44) * 28), 12 + Math.floor(hash(i, 6, 44) * 16), 2, 2);
@@ -216,13 +242,20 @@ export function scenery(id: SceneryId, variant = 0): Scenery {
         blob(ctx, '#0a1a06', 17, 43, 12, 3);
         ctx.globalAlpha = 1;
         px(ctx, '#4a3018', 15, 34, 5, 9);
-        const base = variant % 2 ? '#1f4d2a' : '#245528';
+        const base = ['#275236', '#2d633b', '#1d4933', '#346438'][variant % 4]!;
+        const shadow = shade(base, -0.43);
+        const sun = shade(base, 0.23);
+        px(ctx, '#94683a', 15, 34, 2, 9);
         for (let tier = 0; tier < 4; tier++) {
-          const top = 1 + tier * 8;
+          const top = 1 + tier * 8 + variant * (3 - tier);
           for (let r = 0; r < 13; r++) {
-            const w = Math.round(1 + r * (0.55 + tier * 0.17));
-            px(ctx, r > 10 ? shade(base, -0.4) : base, 17 - w, top + r, w * 2, 1);
-            px(ctx, shade(base, 0.18), 17 - w + 1, top + r, Math.max(1, Math.round(w * 0.5)), 1);
+            const w = Math.round(1 + r * (0.55 + tier * 0.17) + hash(r, tier, variant) * 1.7);
+            px(ctx, shadow, 17 - w, top + r, w * 2, 1);
+            if (r > 10) continue;
+            px(ctx, base, 17 - w, top + r, Math.round(w * 1.46), 1);
+            px(ctx, sun, 17 - w, top + r, Math.max(1, Math.round(w * 0.48)), 1);
+            if (r > 5) px(ctx, '#96b959', 16 - w, top + r, 2, 1);
+            px(ctx, '#47783c', 18 + Math.floor(w / 3), top + r, 2, 1);
           }
         }
       });
@@ -260,10 +293,14 @@ export function scenery(id: SceneryId, variant = 0): Scenery {
       return { ox: 0, oy: -6, image: cached(`flax${variant}`, 24, 30, (ctx) => {
         for (let i = 0; i < 9; i++) {
           const x = 2 + i * 2.3 + hash(i, variant, 61) * 2;
-          const h = 14 + Math.floor(hash(i, variant, 62) * 8);
-          px(ctx, i % 2 ? '#4f8f3a' : '#3d7a2e', Math.round(x), 28 - h, 1, h);
-          px(ctx, '#7fa6e8', Math.round(x) - 1, 26 - h, 3, 3);
-          px(ctx, '#c4d8ff', Math.round(x), 26 - h, 1, 1);
+          const h = 11 + Math.floor(hash(i, variant, 62) * 11);
+          const stem = Math.round(x);
+          px(ctx, i % 2 ? '#376329' : '#254d31', stem, 28 - h, 1, h);
+          px(ctx, '#94b04a', stem - 1, 32 - h, 2, 2);
+          px(ctx, '#475eae', stem - 1, 26 - h, 3, 4);
+          px(ctx, '#9fbfff', stem - 2, 26 - h, 5, 2);
+          px(ctx, '#d4e6ff', stem - 1, 25 - h, 2, 3);
+          px(ctx, '#ffdd78', stem, 27 - h);
         }
       }) };
     case 'stall':
@@ -285,7 +322,9 @@ export function scenery(id: SceneryId, variant = 0): Scenery {
         px(ctx, '#e09a5a', 34, 27, 4, 3);
       }) };
     case 'campfire':
-      return { ox: 0, oy: -6, image: cached(`fire${variant}`, 24, 30, (ctx) => {
+      return { ox: 0, oy: -18, image: cached(`fire${variant}`, 24, 42, (ctx) => {
+        ctx.translate(0, 12);
+        blob(ctx, '#573f27', 12, 23, 11, 5);
         for (let i = 0; i < 8; i++) {
           const a = (i / 8) * Math.PI * 2;
           px(ctx, i % 2 ? '#6b665e' : '#837d74', Math.round(12 + Math.cos(a) * 9) - 2, Math.round(23 + Math.sin(a) * 5) - 1, 4, 3);
@@ -298,6 +337,10 @@ export function scenery(id: SceneryId, variant = 0): Scenery {
         blob(ctx, '#ffe88a', 12 + lean, 18, 2, 3);
         px(ctx, '#e2571d', 11 + lean * 2, 5 + (variant % 2), 2, 4);
         px(ctx, '#f7a02c', 15 + lean, 8 - (variant % 3), 1, 2);
+        for (let i = 0; i < 5; i++) {
+          const age = (variant + i * 3) % 4;
+          px(ctx, age < 3 ? '#fff7a4' : '#f69035', 6 + i * 2 + Math.round(Math.sin(age + i) * 3), 6 - age * 4 - i, 1, 2);
+        }
       }) };
     case 'well':
       return { ox: -4, oy: -20, image: cached('well', 32, 44, (ctx) => {
@@ -315,8 +358,8 @@ export function scenery(id: SceneryId, variant = 0): Scenery {
         px(ctx, '#5a3a1c', 11, 12, 3, 14);
         px(ctx, '#3e2710', 2, 3, 20, 11);
         px(ctx, '#a57a44', 3, 4, 18, 9);
-        px(ctx, '#5f3e1c', 5, 6, 13, 1);
-        px(ctx, '#5f3e1c', 5, 9, 10, 1);
+        px(ctx, '#f8e1ab', 7, 7, 9, 2);
+        for (let i = 0; i < 3; i++) px(ctx, '#f8e1ab', 15 + i, 5 + i, 1, 6 - 2 * i);
       }) };
     case 'grave':
       return { ox: 0, oy: -4, image: cached('grave', 24, 28, (ctx) => {
@@ -392,7 +435,29 @@ export function house(w: number, h: number, variant: number): HTMLCanvasElement 
       px(ctx, '#f2cf74', x + 1, wallTop + 17, 9, 7);
       px(ctx, '#3e2710', x + 5, wallTop + 17, 1, 7);
     }
-    px(ctx, '#6e6960', W - 12, -2 + 6, 8, 12);
+    // Timber dormers with amber windowpanes and a shadow under the eaves.
+    px(ctx, '#3e2710', 3, wallTop + 6, W + 2, 2);
+    px(ctx, '#3e271059', 5, wallTop + 8, W - 2, 3);
+    for (const x of [Math.round(W * 0.3), Math.round(W * 0.7)]) {
+      px(ctx, '#27182766', x - 7, 23, 22, 14);
+      px(ctx, '#4d3025', x - 8, 20, 17, 14);
+      px(ctx, '#f4d8a0', x - 6, 20, 13, 12);
+      px(ctx, '#5a392b', x - 5, 21, 11, 10);
+      for (const u of [-4, 1]) {
+        px(ctx, '#ffc45b', x + u, 22, 4, 8);
+        px(ctx, '#ffe6ac', x + u, 26, 4, 4);
+      }
+      for (let i = 0; i <= 10; i++) {
+        px(ctx, '#482c23', x - i, 10 + i, 2 * i + 1, 3);
+        px(ctx, '#e1b372', x - i, 10 + i, 2, 2);
+        if (i >= 3) px(ctx, '#d7bd8d', x - i + 3, 12 + i, 2 * i - 5, 1);
+      }
+      px(ctx, '#8c4a30', x, 16, 1, 7);
+    }
+    px(ctx, '#38251d66', W - 10, 9, 13, 8);
+    px(ctx, '#69534a', W - 12, 4, 8, 12);
+    px(ctx, '#ad8370', W - 12, 4, 5, 11);
+    px(ctx, '#dac19c', W - 13, 2, 10, 1);
     px(ctx, '#57534c', W - 13, 3, 10, 3);
   });
 }
@@ -461,6 +526,14 @@ export function person(outfit: Outfit, facing: Facing, frame: number, tool: Tool
     px(ctx, shade(outfit.top, -0.35), 12, bodyTop, 11, bodyH);
     px(ctx, outfit.top, 12, bodyTop, side ? 8 : 9, bodyH - 1);
     px(ctx, shade(outfit.top, 0.2), 13, bodyTop, 3, 2);
+    if (!small) {
+      px(ctx, shade(outfit.top, -0.22), 12, bodyTop, 10, 2);
+      px(ctx, shade(outfit.top, 0.28), 13, bodyTop + 2, 2, 5);
+      if (!back) {
+        px(ctx, '#e9dfbc', side ? 19 : 16, bodyTop, 3, 2);
+        px(ctx, '#f4b439', side ? 19 : 17, bodyTop + 2, 1, 2);
+      }
+    }
     px(ctx, '#4a3018', 12, legY - 2, 11, 2);
     px(ctx, '#e8c33f', 16, legY - 2, 2, 2);
     // arms
@@ -519,6 +592,7 @@ export function person(outfit: Outfit, facing: Facing, frame: number, tool: Tool
     const hx0 = 17 - Math.floor(hw / 2);
     px(ctx, shade(outfit.skin, -0.28), hx0, top + 1, hw, 10);
     px(ctx, outfit.skin, hx0, top, hw - 1, 10);
+    px(ctx, shade(outfit.skin, -0.15), hx0 + 1, top + 9, hw - 2, 1);
     if (outfit.goblin) {
       px(ctx, outfit.skin, hx0 - 4, top + 3, 4, 3);
       px(ctx, shade(outfit.skin, -0.28), hx0 - 5, top + 2, 2, 2);
@@ -550,6 +624,9 @@ export function person(outfit: Outfit, facing: Facing, frame: number, tool: Tool
     } else {
       px(ctx, outfit.hair, hx0, top - 1, hw, back ? 10 : 3);
       px(ctx, shade(outfit.hair, 0.22), hx0 + 2, top - 1, 4, 1);
+      px(ctx, outfit.hair, hx0 + 2, top - 2, 6, 1);
+      px(ctx, outfit.hair, hx0 + 1, top - 3, 3, 1);
+      px(ctx, outfit.hair, hx0 + 2, top + 2, 3, 1);
       if (!back) {
         px(ctx, outfit.hair, hx0, top + 2, 1, side ? 5 : 3);
         if (side) {
@@ -560,6 +637,8 @@ export function person(outfit: Outfit, facing: Facing, frame: number, tool: Tool
           px(ctx, outfit.hair, hx0 + hw - 1, top + 2, 1, 3);
           px(ctx, '#201408', hx0 + 3, top + 4, 1, 2);
           px(ctx, '#201408', hx0 + 7, top + 4, 1, 2);
+          px(ctx, shade(outfit.skin, -0.15), hx0 + 1, top + 6, 2);
+          px(ctx, shade(outfit.skin, -0.15), hx0 + 8, top + 6, 2);
           px(ctx, shade(outfit.skin, -0.3), hx0 + 4, top + 8, 3, 1);
         }
       }
