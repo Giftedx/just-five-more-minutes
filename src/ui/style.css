@@ -284,6 +284,9 @@ button.print:is(:hover, :focus-visible) { z-index: 1; scale: 1.05; rotate: 0deg;
 @media (max-height: 760px) {
   .paper { padding: 22px 38px 18px; }
   .report { padding: 12px; }
+  .nightly .exhibit { width: 182px; }
+  .nightly .subjects { margin-top: 8px; }
+  .nightly .week { margin-top: 8px; }
   .subjects th, .subjects td { padding-block: 4px 3px; }
   .report h2 { margin-top: 10px; }
   .report footer { margin-top: 10px; }

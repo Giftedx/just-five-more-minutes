@@ -109,6 +109,7 @@ try {
       assert.deepEqual(await read(page, (g) => [g.mine, g.paused, g.evening.t]), [true, true, t]);
       assert.equal(await page.evaluate(() => document.pointerLockElement), null, 'and the mouse is handed back, to make the window bigger with');
       await page.setViewportSize({ width: 1000, height: 640 });
+      await page.locator('.pause button.go:focus').waitFor();
       await page.getByRole('button', { name: 'Carry on' }).click();
       await until(page, 'the same evening to carry on', (g, t) => g.mine && !g.paused && g.evening.t > t, t);
     }),

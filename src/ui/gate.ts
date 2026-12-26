@@ -15,7 +15,7 @@ export const fingersOnly = (): boolean => coarse.matches;
 const COPY: Readonly<Record<Trouble, { title: string; text: string }>> = {
   pointer: { title: "You'll need a mouse.", text: 'Or a finger. And a chair you refuse to leave.' },
   turn: { title: 'Turn it on its side.', text: 'It is 2004. The monitor is wider than it is tall, and it weighs more than you do.' },
-  viewport: { title: 'Bit cramped in here.', text: 'Mudwick needs more desk space. Make this window at least 900 pixels wide and the evening will start by itself.' },
+  viewport: { title: 'Bit cramped in here.', text: 'Mudwick needs more desk space. Make this window at least 900 pixels wide. If you were playing, choose Carry on.' },
   webgl: { title: 'The graphics card has gone.', text: 'This browser will not do 3D at the moment. Turn hardware acceleration back on, or try another one. Mum says try reading.' },
 };
 
