@@ -34,4 +34,10 @@ describe('leanThree', () => {
     expect(() => leanThree(three.replace('class WebXRManager', 'class Goggles'))).toThrow(/WebXRManager/);
     expect(() => leanThree(three.replace('sprite_vert:', 'pixie_vert:'))).toThrow(/sprite_vert/);
   });
+
+  it('drops unused clipping, normal maps and area lights while retaining spot lights', () => {
+    const lean = leanThree(three);
+    expect(/LTC_Evaluate\(|void RE_Direct_RectArea_Physical\(|vec3 getTangentFrame\(|UNION_CLIPPING_PLANES < NUM_CLIPPING_PLANES/.test(lean)).toBe(false);
+    expect(lean).toContain('void getSpotLightInfo(');
+  });
 });

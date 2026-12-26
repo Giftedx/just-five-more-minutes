@@ -162,6 +162,8 @@ export class Clutter {
   readonly items: ItemProp[] = [];
   readonly targets: Target[] = [];
   readonly tugs: TugPoint[] = [];
+  private readonly curtainTugs: TugPoint[];
+  private readonly bedTugs: TugPoint[];
   /** A thrown thing has landed: in the bin, or in the way. */
   onLanded: ((item: ItemProp, inTarget: Target | null) => void) | null = null;
 
@@ -170,8 +172,9 @@ export class Clutter {
       const c = spec.slots[slot];
       if (c.id === 'bed' || c.id === 'curtains') {
         for (const side of [0, 1] as const) {
-          const at: Vec3 = c.id === 'bed' ? [-1.42, 0.45, side ? 0.0 : -1.15] : [2.36, 1.5, side ? 0.85 : -0.05];
-          const proxy = c.id === 'bed' ? proxyBox(0.22, 0.42, 0.7, at) : proxyBox(0.16, 1.3, 0.62, at);
+          const proxy = c.id === 'bed'
+            ? proxyBox(0.22, 0.42, 0.7, [-1.42, 0.45, side ? 0.0 : -1.15])
+            : room.curtains.target(side);
           room.root.add(proxy);
           this.tugs.push({
             id: `${c.id}-${side}`, chore: slot, physical: c.id, side, done: false, k: 0, proxy,
@@ -196,6 +199,8 @@ export class Clutter {
         });
       }
     }
+    this.curtainTugs = this.tugs.filter((t) => t.physical === 'curtains');
+    this.bedTugs = this.tugs.filter((t) => t.physical === 'bed');
     this.buildTargets();
   }
 
@@ -270,12 +275,14 @@ export class Clutter {
   }
 
   update(dt: number): void {
+    let moved = false;
     for (const tug of this.tugs) {
       const want = tug.done ? 1 : 0;
       if (Math.abs(tug.k - want) < 0.001) continue;
       tug.k += (want - tug.k) * (1 - Math.exp(-dt * 6));
-      this.applyTugs();
+      moved = true;
     }
+    if (moved) this.applyTugs();
     for (const item of this.items) {
       if (item.flight) this.fly(item, item.flight, dt);
       const s = item.slide;
@@ -293,15 +300,15 @@ export class Clutter {
   }
 
   applyTugs(): void {
-    const bed = this.tugs.filter((t) => t.physical === 'bed');
+    const bed = this.bedTugs;
     if (bed.length) this.room.setBedMess(1 - 0.94 * ((bed[0]!.k + bed[1]!.k) / 2));
-    const curtain = this.tugs.filter((t) => t.physical === 'curtains');
+    const curtain = this.curtainTugs;
     if (curtain.length) this.room.curtains.set(curtain[0]!.k, curtain[1]!.k);
   }
 
   /** How much daylight is getting in. */
   get daylight(): number {
-    const c = this.tugs.filter((t) => t.physical === 'curtains');
+    const c = this.curtainTugs;
     return c.length ? (c[0]!.k + c[1]!.k) / 2 : 1;
   }
 
