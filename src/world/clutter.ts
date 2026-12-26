@@ -167,13 +167,14 @@ export class Clutter {
   /** A thrown thing has landed: in the bin, or in the way. */
   onLanded: ((item: ItemProp, inTarget: Target | null) => void) | null = null;
 
-  constructor(private readonly room: RoomWorld, spec: NightSpec, tidied = false) {
+  constructor(private readonly room: Pick<RoomWorld, 'root' | 'colliders' | 'curtains' | 'setBedMess'>, spec: NightSpec, tidied = false) {
     for (const slot of ['mugs', 'wrappers', 'laundry'] as const) {
       const c = spec.slots[slot];
       if (c.id === 'bed' || c.id === 'curtains') {
         for (const side of [0, 1] as const) {
           const proxy = c.id === 'bed'
-            ? proxyBox(0.22, 0.42, 0.7, [-1.42, 0.45, side ? 0.0 : -1.15])
+            // Meet at the centre fold. The pillow and bed frame keep their own actions.
+            ? proxyBox(1.1, 0.42, 0.75, [-1.88, 0.45, side ? -0.125 : -0.875])
             : room.curtains.target(side);
           room.root.add(proxy);
           this.tugs.push({
@@ -211,6 +212,8 @@ export class Clutter {
       root.position.set(...at);
       room.root.add(root);
       const p = proxyBox(...proxy, [at[0], at[1] + proxy[1] / 2, at[2]]);
+      // Catch the top lip of the chest below the tray as well as the mugs above it.
+      if (id === 'tray') p.position.y -= 0.08;
       room.root.add(p);
       this.targets.push({ id, name, accepts, examine: id, proxy: p, root, used: 0, slots: slots.map((s) => new THREE.Vector3(at[0] + s[0], at[1] + s[1], at[2] + s[2])) });
     };
@@ -218,7 +221,7 @@ export class Clutter {
     const tin = mat('#7a3a34', { roughness: 0.35, metalness: 0.1 });
     tray.add(box(0.4, 0.008, 0.27, 0.004), tin, { at: [0, 0.006, 0] });
     for (const [w, d, x, z] of [[0.4, 0.012, 0, 0.13], [0.4, 0.012, 0, -0.13], [0.012, 0.27, 0.195, 0], [0.012, 0.27, -0.195, 0]] as const) tray.add(box(w, 0.026, d, 0.004), tin, { at: [x, 0.016, z] });
-    add('tray', 'Tray', 'mugs', [0.44, 0.758, 1.76], [0.46, 0.18, 0.34], tray, [[-0.12, 0.01, 0.02], [0, 0.01, -0.04], [0.12, 0.01, 0.03]]);
+    add('tray', 'Tray', 'mugs', [0.44, 0.758, 1.76], [0.53, 0.26, 0.45], tray, [[-0.12, 0.01, 0.02], [0, 0.01, -0.04], [0.12, 0.01, 0.03]]);
 
     const bin = new Kit();
     const plastic = mat('#3a6a8a', { roughness: 0.55, side: THREE.DoubleSide });

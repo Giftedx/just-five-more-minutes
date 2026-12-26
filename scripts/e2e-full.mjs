@@ -10,7 +10,7 @@ try {
   await until(page, 'the game', (g) => g?.state === 'playing' && g.rig.onScreen);
   // Kept from the inside, because lines go by quickly at ten times speed.
   await read(page, (g) => {
-    const log = { said: [], cues: [], answered: 0 };
+    const log = { said: [], cues: [], answered: 0, distantDialogue: false };
     window.__log = log;
     const { talk } = g.evening;
     const onLine = talk.onLine;
@@ -21,6 +21,7 @@ try {
     const update = g.evening.update.bind(g.evening);
     g.evening.update = (dt, seen) => {
       const cues = update(dt, seen);
+      if (g.rig.leanLimit < 1 && talk.current && g.onGlass) log.distantDialogue = true;
       log.cues.push(...cues);
       if (g.evening.ended) window.__facts = g.evening.sessionData(g.client.sim);
       return cues;
@@ -73,6 +74,7 @@ try {
   const facts = await page.evaluate(() => window.__facts);
   const cues = (type) => log.cues.filter((c) => c.type === type);
   assert.ok(answers >= 3, `Mum should have asked things: ${answers}`);
+  assert.equal(log.distantDialogue, false, 'inspection dialogue follows the pulled-back camera');
   assert.ok(log.said.length > 12, `an evening of conversation: ${log.said.length} lines`);
   const sentences = log.said.filter((l) => l.startsWith('mum:') && l.length > 30);
   assert.deepEqual(sentences.filter((l, i) => sentences.indexOf(l) !== i), [], 'she never repeats herself in one evening');

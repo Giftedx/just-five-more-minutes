@@ -62,6 +62,11 @@ try {
   const title = await page.locator('#verdict-title').innerText();
   assert.ok(title.length > 3);
   assert.equal(await page.locator('.report .print').count(), 6, 'five of him, and one of them');
+  await page.setViewportSize({ width: 1120, height: 720 });
+  await page.waitForFunction(() => {
+    const button = document.querySelector('.weekly .go.hers');
+    return button && button.getBoundingClientRect().bottom <= innerHeight;
+  }, null, { timeout: 5000 });
 
   // Unread mail stays unread.
   await page.reload();

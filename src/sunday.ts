@@ -44,7 +44,8 @@ const WELL: Point = { x: 7, y: 22 };
 /** Mum on the end of the well, Mike next to her, and everybody else where they are put. */
 const LINE_UP: readonly Point[] = [{ x: 9, y: 22 }, { x: 6, y: 22 }, { x: 10, y: 22 }, { x: 5, y: 22 }, { x: 11, y: 22 }, { x: 12, y: 22 }];
 const HIS_MARK: Point = { x: 8, y: 22 };
-const HER_TREE: Point = { x: 12, y: 16 };
+// A clear approach from the well. The house below the northern tree hides her.
+const HER_TREE: Point = { x: 16, y: 19 };
 const HP = 10;
 const GOOD_LOOK = 3;
 /** Seconds she will watch him do something else before she goes for a look on her own. */
@@ -273,6 +274,7 @@ export class Sunday {
       return;
     }
     this.go('last');
+    this.mum.wanted = false;
     talk.start(lines, {
       options: LAST.map((l) => l.say),
       onAnswer: (n) => {
@@ -564,6 +566,7 @@ export class Sunday {
         }
         if (!next && this.t >= FIVE && talk.idle) {
           this.go('six');
+          mum.wanted = true;
           client.say(SIX, '#8a1408');
           overlay.say(SIX, undefined, 5);
         }

@@ -6,6 +6,14 @@ type Ctx = CanvasRenderingContext2D;
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
+/** Keep the whole marker inside the clickable map, even a village away. */
+export function mapArrow(dx: number, dy: number, radius: number) {
+  const distance = Math.hypot(dx, dy);
+  if (distance < 7) return null;
+  const k = Math.min(1, (radius - 7) / distance);
+  return { x: dx * k, y: dy * k, angle: Math.atan2(dy, dx) };
+}
+
 export const inside = (r: Rect, x: number, y: number): boolean => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 
 /** The same thing, for anybody approaching it with a thumb. */
@@ -232,12 +240,21 @@ export interface DialogueView {
 export const DIALOGUE_H = 108;
 const HEAD = 56;
 
+/** The clock needs its own column even when Mum calls from downstairs. */
+export function dialogueRows(r: Rect, view: DialogueView): { rows: Rect; timer: Rect } {
+  const gutter = view.head || view.timeLeft !== null ? HEAD : 0;
+  const h = view.options.length * 12;
+  return {
+    rows: { x: r.x + 10 + (view.headRight ? 0 : gutter), y: r.y + r.h - 7 - h, w: r.w - 20 - gutter, h },
+    timer: { x: view.headRight ? r.x + r.w - 58 : r.x + 8, y: r.y + 70, w: 50, h: 5 },
+  };
+}
+
 /** Which reply row a point is over (0-3), or -1. */
 export function dialogueOptionAt(r: Rect, view: DialogueView, x: number, y: number): number {
   if (view.options.length === 0 || !inside(r, x, y)) return -1;
-  const top = r.y + r.h - 7 - view.options.length * 12;
-  const i = Math.floor((y - top) / 12);
-  return x > r.x + HEAD + 8 && i >= 0 && i < view.options.length ? i : -1;
+  const { rows } = dialogueRows(r, view);
+  return inside(rows, x, y) ? Math.floor((y - rows.y) / 12) : -1;
 }
 
 /**
@@ -269,18 +286,19 @@ export function drawDialogue(ctx: Ctx, r: Rect, view: DialogueView): void {
     y += LINE_HEIGHT;
   }
   if (asking) {
-    const first = r.y + r.h - 7 - view.options.length * 12;
+    const { rows, timer } = dialogueRows(r, view);
     view.options.forEach((o, i) => {
+      const rowY = rows.y + i * 12;
       const hot = view.hover === i;
       if (hot) {
         ctx.fillStyle = 'rgba(120,30,10,0.14)';
-        ctx.fillRect(tx - 2, first + i * 12 - 2, tw + 4, 12);
+        ctx.fillRect(rows.x, rowY, rows.w, 12);
       }
-      drawText(ctx, `${i + 1}`, tx + 2, first + i * 12, { color: '#8a1408', shadow: null });
-      drawText(ctx, o, tx + 13, first + i * 12, { color: hot ? '#a01808' : C.blue, shadow: null });
+      drawText(ctx, `${i + 1}`, rows.x + 4, rowY, { color: '#8a1408', shadow: null });
+      drawText(ctx, o, rows.x + 15, rowY, { color: hot ? '#a01808' : C.blue, shadow: null });
     });
     if (view.timeLeft !== null) {
-      progressBar(ctx, { x: r.x + 8, y: r.y + 70, w: 50, h: 5 }, view.timeLeft, view.timeLeft < 0.3 ? '#c03a20' : '#7a9a3a');
+      progressBar(ctx, timer, view.timeLeft, view.timeLeft < 0.3 ? '#c03a20' : '#7a9a3a');
     }
   }
 }

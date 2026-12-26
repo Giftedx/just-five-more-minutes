@@ -20,7 +20,7 @@ import { Crowd, type Ghost, type Gossip } from './people';
 import { drawDisconnected, drawHomework, drawLogin, LOGIN_BUTTON, SCREEN_H, SCREEN_W } from './screens';
 import {
   bevel, button, C, CROSS_MS, dialogueOptionAt, drawActionLabel, drawCross, drawDialogue, drawOptionMenu, drawTip, grown, inside, menuRowAt, optionMenuRect, parchmentPanel,
-  progressBar, stonePanel, type DialogueView, type Label, type Rect,
+  mapArrow, progressBar, stonePanel, type DialogueView, type Label, type Rect,
 } from './ui';
 
 export { SCREEN_H, SCREEN_W };
@@ -1344,6 +1344,27 @@ export class MudwickClient {
     const flash = Math.floor(this.now / 250) % 2 === 0;
     const ev = sim.worldEvent?.kind;
     if (ev && flash) dot(ev === 'foreman' ? { x: 14, y: 10 } : ev === 'happyHour' ? TRADER_TILE : quarry, C.red, 2);
+    for (const g of this.crowd.ghosts) {
+      if (!g.wanted) continue;
+      const arrow = mapArrow(ox + (g.pos.x + 0.5) * k - MAP_C.x, oy + (g.pos.y + 0.5) * k - MAP_C.y, MAP_R);
+      if (!arrow) continue;
+      ctx.save();
+      ctx.translate(MAP_C.x + arrow.x, MAP_C.y + arrow.y);
+      ctx.rotate(arrow.angle);
+      ctx.beginPath();
+      ctx.moveTo(5, 0);
+      ctx.lineTo(-4, -4);
+      ctx.lineTo(-2, 0);
+      ctx.lineTo(-4, 4);
+      ctx.closePath();
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#17110a';
+      ctx.stroke();
+      ctx.fillStyle = '#ffd92a';
+      ctx.fill();
+      ctx.restore();
+    }
     ctx.restore();
     if (ev) {
       // Point round the rim at whatever is currently unmissable.

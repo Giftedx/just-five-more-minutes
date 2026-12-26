@@ -908,7 +908,11 @@ export class Game {
   shelve(on: boolean): void {
     this.shelved = on;
     if (on && this.playable) this.pause(true);
-    if (!on) this.last = 0;
+    if (!on) {
+      this.last = 0;
+      // The pause button couldn't take focus while the window-size message made the game inert.
+      this.pauseCard?.querySelector<HTMLButtonElement>('button.go')?.focus({ preventScroll: true });
+    }
   }
 
   pause(on: boolean): void {
@@ -1125,9 +1129,10 @@ export class Game {
     return this.rig.onScreen && this.rig.sit > 0.75 && this.client.screen === 'game' && this.client.homework === null && this.power > 0.5 && this.legible;
   }
 
-  /** On a telephone the glass is a couple of inches across, and what she says matters. */
+  /** During an inspection he sits back even with the cursor still on the glass.
+   * Use the room sheet then, just as on a small telephone. */
   private get legible(): boolean {
-    return !this.controls.touch || window.innerHeight >= 600;
+    return this.rig.leanLimit === 1 && (!this.controls.touch || window.innerHeight >= 600);
   }
 
   private lights(dt: number): void {

@@ -284,9 +284,26 @@ button.print:is(:hover, :focus-visible) { z-index: 1; scale: 1.05; rotate: 0deg;
 @media (max-height: 760px) {
   .paper { padding: 22px 38px 18px; }
   .report { padding: 12px; }
+  .nightly .exhibit { width: 182px; }
+  .nightly .subjects { margin-top: 8px; }
+  .nightly .week { margin-top: 8px; }
   .subjects th, .subjects td { padding-block: 4px 3px; }
   .report h2 { margin-top: 10px; }
   .report footer { margin-top: 10px; }
+}
+/* Keep Saturday in sight on a laptop. Put the last photo beside the strip. */
+@media (min-width: 900px) and (max-height: 900px) {
+  .weekly .paper:has(.last) {
+    display: grid;
+    width: min(824px, 100%);
+    grid-template-columns: minmax(0, 1fr) 232px;
+    column-gap: 26px;
+    padding: 24px 36px;
+  }
+  .weekly .paper > * { grid-column: 1; }
+  .weekly .paper .last { grid-column: 2; grid-row: 3 / 7; width: 100%; align-self: center; margin: 10px 0; }
+  .weekly .paper :is(h1, .stamps, footer) { grid-column: 1 / -1; }
+  .weekly .paper .week { max-width: none; }
 }
 @media (max-height: 700px) {
   .title-screen .note { zoom: 0.84; }
