@@ -313,6 +313,12 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   for (const [i, c] of ['#c02818', '#e8c33f', '#2f8a4a', '#1c1c22'].entries()) {
     bits.add(cylinder(0.004, 0.004, 0.16, 6), mat(c), { at: [1.615 + (i % 2) * 0.03, DESK_TOP + 0.11, -1.77 + (i >> 1) * 0.02], rot: [0.12 * (i - 1.5), 0, 0.15 * (i % 2 ? 1 : -1)] });
   }
+  // Recessed paper cones with a silver cap and a brass volume knob.
+  for (const x of [0.52, 1.28]) {
+    bits.add(new THREE.TorusGeometry(0.024, 0.003, 5, 16), M.chrome, { at: [x, DESK_TOP + 0.075, -1.574] });
+    bits.add(ball(0.011, 10, 6), M.chrome, { at: [x, DESK_TOP + 0.075, -1.575], scale: [1, 1, 0.5] });
+    bits.add(cylinder(0.008, 0.008, 0.008, 10), M.brass, { at: [x, DESK_TOP + 0.023, -1.577], rot: [Math.PI / 2, 0, 0] });
+  }
   still.join(bits);
   const keys = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.142), mat('#fff', { map: tex.keyboard(), roughness: 0.7 }));
   keys.rotation.x = -Math.PI / 2 + 0.06;
@@ -396,7 +402,20 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
     for (const x of [1.1, 1.18]) shelf.add(cylinder(0.015, 0.018, 0.055, 8), M.leaf, { at: [x, 1.7, z] });
   }
   for (let i = -2; i <= 2; i++) shelf.add(box(0.03, 0.03, 0.008, 0), M.red, { at: [1.14 + 0.029 * i, 1.807 - 0.006 * i * i, -1.86], rot: [0, 0, 0.78] });
-  for (let i = 0; i < 7; i++) shelf.add(box(0.13, 0.0105, 0.12, 0.001), mat(['#e8e4da', '#2f4a8a', '#c02818', '#e8c33f', '#1c1c22'][i % 5]!, { roughness: 0.3 }), { at: [1.44 + ((i * 3) % 3) * 0.004, 1.679 + i * 0.0115, -1.88], rot: [0, ((i * 5) % 7) * 0.03 - 0.08, 0] });
+  for (let i = 0; i < 7; i++) shelf.add(box(0.13, 0.0105, 0.12, 0.001), mat(['#e8e4da', '#2f4a8a', '#c02818', '#e8c33f', '#1c1c22'][i % 5]!, { roughness: 0.3 }), { at: [1.44 + ((i % 3) - 1) * 0.004, 1.679 + i * 0.0115, -1.88], rot: [0, ((i * 5) % 7) * 0.03 - 0.08, 0] });
+  // A small string of home-made pennants tacked to the shelf. The scallops
+  // rise clear of the screen and the whole string shares the room batches.
+  for (const x of [0.32, 0.95]) {
+    shelf.add(tube([[x, 1.66, -1.78], [x + 0.315, 1.57, -1.78], [x + 0.63, 1.66, -1.78]], 0.003, 12), M.cream);
+    for (let i = 0; i < 5; i++) {
+      const t = (i + 1) / 6;
+      const pennant = new THREE.CylinderGeometry(0.055, 0, 0.116, 4, 1, false, 0);
+      shelf.add(pennant, [M.red, M.fabricBlue, M.cream, M.leaf, M.terracotta][i]!, {
+        at: [x + 0.63 * t, 1.517 + 0.09 * (2 * t - 1) ** 2, -1.78],
+        scale: [0.87, 1, 0.11], rot: [0.12, 0, (t - 0.5) * 0.94],
+      });
+    }
+  }
   still.join(shelf);
   spot('shelf', 'Bookshelf', 'shelf', [0.45, 0.28, 0.22], [0.56, 1.76, -1.89]);
   spot('trophy', 'Trophy', 'trophy', [0.12, 0.16, 0.14], [0.86, 1.75, -1.88]);
@@ -423,6 +442,7 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   chart.rotation.y = Math.PI;
   root.add(chart);
   spot('heights', 'Height Chart', 'heights', [0.3, 0.86, 0.04], [-1.42, 1.2, 1.98]);
+  pin(tex.keep(), 1.02, 0.68, [2.48, 1.41, -1.21], -Math.PI / 2, 0, M.pineDark);
   pin(tex.corkboard(), 0.84, 0.63, [-0.42, 1.52, -1.985], 0, 0, M.pine);
   spot('corkboard', 'Corkboard', 'corkboard', [0.88, 0.66, 0.05], [-0.42, 1.52, -1.98]);
   pin(tex.calendar(opts.day ?? opts.night), 0.235, 0.303, [1.86, 1.42, -1.99], 0, -0.02);

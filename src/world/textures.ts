@@ -65,6 +65,11 @@ export const carpet = (): THREE.CanvasTexture => paint(256, 256, (ctx) => {
 export const wall = (): THREE.CanvasTexture => paint(256, 256, (ctx) => {
   ctx.fillStyle = '#e9dcc0';
   ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = '#97785115';
+  for (let x = 0; x < 256; x += 32) {
+    ctx.fillRect(x, 0, 8, 256);
+    ctx.fillRect(x + 10, 0, 1, 256);
+  }
   noise(ctx, 256, 256, 7, 2, 2, 5);
   noise(ctx, 256, 256, 6, 5, 7, 6);
 }, [4, 2]);
@@ -371,6 +376,43 @@ export const keepOut = (): THREE.CanvasTexture => paint(256, 170, (ctx) => {
   ctx.rotate(-0.05);
   drawText(ctx, 'no. love Mum x', 0, 0, { align: 'center', scale: 3, color: '#b02a24', shadow: null });
   ctx.restore();
+});
+
+/** A fantasy print in three inks, with a sunset behind the keep. */
+export const keep = (): THREE.CanvasTexture => paint(384, 256, (c) => {
+  const ink = '#17243e', gold = '#ffda80';
+  c.fillStyle = '#f7dfb8';
+  c.fillRect(0, 0, 384, 256);
+  c.beginPath();
+  c.rect(10, 10, 364, 236);
+  c.clip();
+  const sky = c.createLinearGradient(0, 10, 0, 180);
+  sky.addColorStop(0, '#164568');
+  sky.addColorStop(0.6, '#c66368');
+  sky.addColorStop(1, gold);
+  c.fillStyle = sky;
+  c.fillRect(0, 0, 384, 256);
+  c.fillStyle = gold;
+  c.beginPath();
+  c.arc(238, 122, 66, 0, 7);
+  c.fill();
+  for (let i = 0; i < 80; i++) c.fillRect(hash(i, 3) * 384, hash(i, 4) * 85, 2, 2);
+  for (let i = 0; i < 3; i++) {
+    c.fillStyle = ['#964860', '#4d3857', ink][i]!;
+    for (let x = 0; x < 384; x++) {
+      c.fillRect(x, 130 + i * 36 + Math.sin(x / 38 + i) * 26 + Math.sin(x / 11) * 5 + hash(x, i) * 4, 1, 200);
+    }
+  }
+  for (const [x, y] of [[151, 127], [179, 98], [204, 67], [233, 111], [260, 131]] as const) {
+    c.fillStyle = ink;
+    c.fillRect(x, y, 29, 160);
+    for (let j = 0; j < 4; j++) c.fillRect(x + j * 8, y - 6, 5, 7);
+    c.fillRect(x + 13, y - 32, 2, 33);
+    c.fillStyle = '#da4434';
+    c.fillRect(x + 15, y - 32, 21, 9);
+    c.fillStyle = gold;
+    for (let j = 0; j < 3; j++) c.fillRect(x + 5 + j * 8, y + 14, 3, 9);
+  }
 });
 
 export const keyboard = (): THREE.CanvasTexture => paint(512, 176, (ctx) => {
