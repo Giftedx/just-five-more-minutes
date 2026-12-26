@@ -1,0 +1,45 @@
+<svg width="1024" height="448" viewBox="0 0 1024 448" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <linearGradient id="paper" x2=".13" y2="1">
+    <stop stop-color="#ffe8aa"/><stop offset=".74" stop-color="#d7af72"/><stop offset="1" stop-color="#bc854f"/>
+  </linearGradient>
+  <linearGradient id="hill" x2=".85" y2=".35">
+    <stop stop-color="#d7b373"/><stop offset="1" stop-color="#8a583b"/>
+  </linearGradient>
+  <pattern id="waves" width="44" height="18" patternUnits="userSpaceOnUse">
+    <path fill="none" stroke="#a5c1ae" stroke-width="2" d="M4 3q8 4 14 0m7 9q8 4 14 0"/>
+  </pattern>
+  <pattern id="fold" width="256" height="448" patternUnits="userSpaceOnUse">
+    <path fill="#fff" opacity=".12" d="M0 0h18L2 448H0z"/><path fill="#291931" opacity=".18" d="M256 0v448h-12z"/>
+  </pattern>
+  <g id="peak" stroke="#674732" stroke-width="3" stroke-linejoin="round">
+    <path fill="url(#hill)" d="M-40 0L0-60 38 0"/>
+    <path fill="#fff1b4" d="M-16-36L0-60 14-38 3-41 0-30-5-41z"/>
+    <path fill="none" d="M6-30L24-7M4-22L14-8M0-14L6-7"/>
+  </g>
+  <g id="fir" stroke="#453e2e" stroke-width="2.6"><path d="M0-6v10"/><path fill="#68824c" d="M0-35l-10 19h4l-9 12h30l-9-12h4z"/></g>
+  <g id="town" stroke="#583227" stroke-width="3">
+    <path fill="#ffe4a0" d="M-30 1v-40h18V-1H12v-40h18V0M-17 0v-22h34V0"/>
+    <path fill="#b04732" d="M-35-39l14-23 14 23zM7-39l14-23 14 23z"/>
+    <path fill="#673729" d="M-6 0v-9q6-10 12 0V0M-21-31v9m42-9v9"/>
+  </g>
+</defs>
+<path fill="#3c777b" d="M0 0h1024v448H0z"/><path fill="url(#waves)" d="M0 0h1024v448H0z"/>
+<path stroke="#253d39" stroke-width="9" fill="url(#paper)" d="M58 72l65-56h676l-32 48 97 43 18 64-53 17 43 52-54 35 78 31-19 53-80-4-85 85H193l61-49-157-33 49-71-99-54 82-81z"/>
+<path fill="none" stroke="#5e998f" stroke-width="14" d="M338 3q-88 81 22 132t98 93q-6 30 46 93t-12 120"/>
+<path fill="none" stroke="#ac5239" stroke-width="6" stroke-dasharray="12 7" d="M197 288Q254 159 431 207T724 146L750 302"/>
+<g fill="#385638" opacity=".28"><ellipse cx="584" cy="116" rx="105" ry="36"/><ellipse cx="271" cy="322" rx="115" ry="33"/></g>
+<use href="#peak" x="163" y="127"/><use href="#peak" x="200" y="111"/><use href="#peak" x="241" y="141"/><use href="#peak" x="141" y="156"/><use href="#peak" x="189" y="166"/><use href="#peak" x="638" y="291"/><use href="#peak" x="677" y="265"/><use href="#peak" x="706" y="305"/><use href="#peak" x="616" y="316"/>
+<use href="#fir" x="502" y="95"/><use href="#fir" x="543" y="112"/><use href="#fir" x="584" y="129"/><use href="#fir" x="625" y="146"/><use href="#fir" x="666" y="103"/><use href="#fir" x="537" y="120"/><use href="#fir" x="578" y="137"/><use href="#fir" x="619" y="154"/><use href="#fir" x="660" y="111"/><use href="#fir" x="531" y="128"/><use href="#fir" x="572" y="145"/><use href="#fir" x="613" y="102"/><use href="#fir" x="654" y="119"/><use href="#fir" x="525" y="136"/><use href="#fir" x="566" y="153"/><use href="#fir" x="607" y="110"/><use href="#fir" x="648" y="127"/><use href="#fir" x="199" y="343"/><use href="#fir" x="240" y="300"/><use href="#fir" x="281" y="317"/><use href="#fir" x="322" y="334"/><use href="#fir" x="193" y="351"/><use href="#fir" x="234" y="308"/><use href="#fir" x="275" y="325"/><use href="#fir" x="316" y="342"/><use href="#fir" x="187" y="299"/><use href="#fir" x="228" y="316"/><use href="#fir" x="269" y="333"/><use href="#fir" x="310" y="350"/><use href="#fir" x="351" y="307"/><use href="#fir" x="222" y="324"/><use href="#fir" x="263" y="341"/><use href="#fir" x="304" y="298"/><use href="#fir" x="345" y="315"/>
+<use href="#town" x="201" y="285"/><use href="#town" x="730" y="143"/><use href="#town" x="387" y="199"/>
+<g transform="translate(928 214)" stroke="#432626" stroke-width="3">
+<circle r="62" fill="#eed294"/><circle r="49" fill="none"/>
+<g transform="rotate(0)"><path fill="#8e3525" d="M-16-16L0-80 16-16 0 0z"/><path fill="#ffe399" d="M0 0v-80l16 64z"/></g><g transform="rotate(90)"><path fill="#8e3525" d="M-16-16L0-80 16-16 0 0z"/><path fill="#ffe399" d="M0 0v-80l16 64z"/></g><g transform="rotate(180)"><path fill="#8e3525" d="M-16-16L0-80 16-16 0 0z"/><path fill="#ffe399" d="M0 0v-80l16 64z"/></g><g transform="rotate(270)"><path fill="#8e3525" d="M-16-16L0-80 16-16 0 0z"/><path fill="#ffe399" d="M0 0v-80l16 64z"/></g>
+</g>
+<g fill="#572f29" font-family="serif" font-weight="bold" font-size="24"><text x="115" y="228">WEST</text><text x="692" y="186">KEEP</text><text x="915" y="122" fill="#f9e4a9">N</text></g>
+<path fill="#823c28" stroke="#633c27" stroke-width="5" d="M359 30H669L648 57 669 79H359L378 57Z"/>
+<text x="514" y="65" text-anchor="middle" font-family="serif" font-size="34" font-weight="bold" letter-spacing="6" fill="#fff1b4">MUDWICK</text>
+<path fill="url(#fold)" d="M0 0h1024v448H0z"/>
+<rect x="6" y="6" width="1012" height="436" stroke="#633820" stroke-width="12" fill="none"/>
+<rect x="14" y="14" width="996" height="420" stroke="#ffda8d" stroke-width="4" fill="none"/>
+</svg>

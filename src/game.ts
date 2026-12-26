@@ -950,10 +950,10 @@ export class Game {
     const dt = Math.min(0.1, raw / 1000);
     if (!this.paused) {
       this.step(dt);
-      this.linger = 1.5;
+      this.linger = 0.1;
     } else if ((this.linger -= dt) < 0) return; // A paused bedroom is a photograph.
     // Before painting: a canvas that changes size goes blank.
-    if (!this.opts.low && !document.hidden && this.pacer.frame(raw)) this.resize();
+    if (!this.paused && !this.opts.low && !document.hidden && this.pacer.frame(raw)) this.resize();
     this.paint(this.paused ? 0 : dt);
   };
 
