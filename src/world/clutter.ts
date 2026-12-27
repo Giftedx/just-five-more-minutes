@@ -225,6 +225,9 @@ export class Clutter {
 
     const bin = new Kit();
     const plastic = mat('#3a6a8a', { roughness: 0.55, side: THREE.DoubleSide });
+    for (const y of [.028, .249, .29]) {
+      bin.add(cylinder(.11 + y * .114, .109 + y * .114, .009, 30, true), mat('#74a8ae'), { at: [0, y, 0] });
+    }
     bin.add(lathe([[0, 0.004], [0.1, 0.004], [0.108, 0.01], [0.142, BIN_HEIGHT], [0.15, BIN_HEIGHT + 0.005], [0.15, BIN_HEIGHT - 0.012], [0.144, BIN_HEIGHT - 0.012]], 30), plastic);
     add('bin', 'Bin', 'wrappers', BIN_AT, [0.36, 0.44, 0.36], bin, [[-0.03, 0.05, 0.02], [0.04, 0.09, -0.02], [-0.02, 0.13, -0.04], [0.03, 0.17, 0.03], [0, 0.2, 0]]);
 

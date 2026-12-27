@@ -121,7 +121,8 @@ async function runCheck(label, script, smokeUrl, scriptArgs = []) {
   return code;
 }
 
-/** Run every check, a few at a time. Each is a software-rendered browser, so leave it two cores. */
+/** Each software renderer uses several threads. Leave room for Web Audio even
+ * on hosts reporting lots of logical cores. The queue still runs every night. */
 async function runTogether(checks) {
   const queue = [...checks];
   let worst = 0;
@@ -130,7 +131,7 @@ async function runTogether(checks) {
       worst = (await next()) || worst;
     }
   };
-  const lanes = Math.max(1, Math.floor(availableParallelism() / 2));
+  const lanes = Math.min(2, Math.max(1, Math.floor(availableParallelism() / 2)));
   await Promise.all(Array.from({ length: lanes }, lane));
   return worst;
 }
