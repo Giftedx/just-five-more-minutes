@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { paperHat } from './keepsakes';
 import { football } from './kitbag';
-import { buildCurtains } from './room';
+import { buildCurtains, ROOM } from './room';
+import { buildOutside, WEEK_WEATHER } from './weather';
 
 describe('Thursday curtains', () => {
   it('offers a tug across both panels, including the seam over the middle of the window', () => {
@@ -82,4 +83,28 @@ it('keeps the blue cracker hat open with six pointed folds', () => {
     if (position!.getY(i) > 0.05) tips.add([x, z].map(n => Math.round(n * 1000)).join());
   }
   expect(tips.size).toBe(6);
+});
+
+describe('outside sky dome', () => {
+  it('covers every steep viewing ray through the bedroom window without clipping into the room', () => {
+    const { sky } = buildOutside(WEEK_WEATHER[0]!, { w: 1.34, h: 1.12 });
+    sky.position.set(ROOM.x + 0.06, (0.98 + 2.1) / 2, 0.4);
+    sky.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(sky);
+    expect(bounds.min.x).toBeGreaterThanOrEqual(ROOM.x + 0.05);
+    const vantages: [number, number, number][] = [
+      [1.85, 1.5, 0.95], [1.85, 1.5, -0.15], [2.25, 1.5, 1.05], [2.25, 1.5, -0.25], [-0.62, 1.5, 1.42],
+    ];
+    const corners: [number, number, number][] = [
+      [ROOM.x, 0.98, -0.27], [ROOM.x, 2.1, -0.27], [ROOM.x, 0.98, 1.07], [ROOM.x, 2.1, 1.07],
+    ];
+    for (const from of vantages) {
+      const origin = new THREE.Vector3(...from);
+      for (const to of corners) {
+        const dir = new THREE.Vector3(...to).sub(origin).normalize();
+        const hits = new THREE.Raycaster(origin, dir).intersectObject(sky, false);
+        expect(hits.length).toBeGreaterThan(0);
+      }
+    }
+  });
 });

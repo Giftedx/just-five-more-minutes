@@ -197,7 +197,11 @@ export const goblinPoster = (): THREE.CanvasTexture => paint(384, 560, (ctx) => 
 
 /** Four angry young men in matching jumpers. */
 export const bandPoster = (): THREE.CanvasTexture => paint(420, 420, (ctx) => {
-  ctx.fillStyle = '#16161a';
+  const g = ctx.createRadialGradient(210, 165, 24, 210, 180, 260);
+  g.addColorStop(0, '#44202c');
+  g.addColorStop(0.55, '#251a22');
+  g.addColorStop(1, '#141318');
+  ctx.fillStyle = g;
   ctx.fillRect(0, 0, 420, 420);
   ctx.fillStyle = '#b02a24';
   ctx.fillRect(0, 290, 420, 60);

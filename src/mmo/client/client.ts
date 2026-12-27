@@ -1141,15 +1141,16 @@ export class MudwickClient {
   }
 
   private drawActionText(): void {
+    const shade = 'rgba(18,12,6,0.45)';
     if (this.paper) {
-      drawActionLabel(this.ctx, { label: this.paper }, 1, VIEW.x + 6, VIEW.y + 6);
+      drawActionLabel(this.ctx, { label: this.paper }, 1, VIEW.x + 6, VIEW.y + 6, shade);
       return;
     }
     const p = this.pointer;
     if (!p || !inside(VIEW, p.x, p.y) || this.shopOpen || this.menu || !this.sim.connected) return;
     const t = this.tileAt(p.x, p.y);
     const deeds = this.deedsAt(t);
-    if (deeds[0]) drawActionLabel(this.ctx, deeds[0], deeds.length - 2, VIEW.x + 6, VIEW.y + 6);
+    if (deeds[0]) drawActionLabel(this.ctx, deeds[0], deeds.length - 2, VIEW.x + 6, VIEW.y + 6, shade);
   }
 
   private drawChat(): void {
@@ -1195,7 +1196,7 @@ export class MudwickClient {
     drawText(ctx, 'MikeTheMan91:', x, y, { color: C.ink, shadow: null });
     const at = x + textWidth('MikeTheMan91: ') + 1;
     if (this.typing) drawText(ctx, `${this.draft}${Math.floor(this.now / 300) % 2 ? '*' : ''}`, at, y, { color: C.blue, shadow: null });
-    else drawText(ctx, `${this.fat ? 'Tap here' : 'Press Enter'} to say something`, at, y, { color: '#8a744a', shadow: null });
+    else drawText(ctx, `${this.fat ? 'Tap here' : 'Press Enter'} to say something`, at, y, { color: '#675432', shadow: null });
   }
 
   private drawSide(): void {
@@ -1207,14 +1208,26 @@ export class MudwickClient {
       const cx = SIDE.x + 19;
       ctx.fillStyle = '#17110a';
       ctx.beginPath();
-      ctx.arc(cx, y, 13, 0, Math.PI * 2);
+      ctx.arc(cx, y, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#8a7d68';
+      ctx.beginPath();
+      ctx.arc(cx, y, 12.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#17110a';
+      ctx.beginPath();
+      ctx.arc(cx, y, 11.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.save();
       ctx.beginPath();
-      ctx.arc(cx, y, 11, 0, Math.PI * 2);
+      ctx.arc(cx, y, 10.5, 0, Math.PI * 2);
       ctx.clip();
       ctx.fillStyle = color;
       ctx.fillRect(cx - 11, y + 11 - Math.round(22 * fill), 22, 22);
+      ctx.fillStyle = 'rgba(255,250,235,0.22)';
+      ctx.beginPath();
+      ctx.ellipse(cx - 3, y - 5, 6, 3.5, -0.45, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
       if (art === 'coins') ctx.drawImage(icon('coins'), cx - 9, y - 9);
       else {
@@ -1373,6 +1386,17 @@ export class MudwickClient {
       ctx.arc(MAP_C.x + Math.cos(a) * MAP_R, MAP_C.y + Math.sin(a) * MAP_R, 4, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Always points north, like every compass in 2004.
+    const nx = MAP_C.x + 38, ny = MAP_C.y - 38;
+    for (const [r, c] of [[9.5, '#17110a'], [8, '#8a7d68'], [7, '#342c22']] as const) {
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.arc(nx, ny, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#c83424';
+    ctx.fillRect(nx - 1, ny - 7, 2, 2);
+    drawText(ctx, 'N', nx, ny - 3, { align: 'center', color: '#f4e8c4' });
   }
 
   private packStacks(): { kind: ItemKind; count: number }[] {
@@ -1399,6 +1423,7 @@ export class MudwickClient {
       const y = PANEL.y + 8 + Math.floor(i / 4) * 30;
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
       ctx.fillRect(x, y, 28, 27);
+      bevel(ctx, { x, y, w: 28, h: 27 }, '#1c1710', '#5a4e3d');
       const s = stacks[i];
       if (!s) continue;
       ctx.drawImage(icon(s.kind), x + 5, y + 6);
@@ -1410,6 +1435,7 @@ export class MudwickClient {
     for (const g of GEAR) {
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
       ctx.fillRect(x, PANEL.y + 127, 22, 22);
+      bevel(ctx, { x, y: PANEL.y + 127, w: 22, h: 22 }, '#1c1710', '#5a4e3d');
       if (sim.gear.has(g.id)) ctx.drawImage(icon(g.id), x + 2, PANEL.y + 129);
       x += 25;
     }

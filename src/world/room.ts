@@ -115,8 +115,8 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
     wall: mat('#ffffff', { map: tex.wall(), roughness: 0.95 }),
     ceiling: mat('#efe8d8', { roughness: 1 }),
     carpet: mat('#ffffff', { map: tex.carpet(), roughness: 1 }),
-    gloss: mat('#efeadd', { roughness: 0.38 }),
-    pine: mat('#ffffff', { map: tex.wood('#c89059', '#754127', [1, 1]), roughness: 0.39 }),
+    gloss: mat('#efeadd', { roughness: 0.48 }),
+    pine: mat('#ffffff', { map: tex.wood('#c89059', '#754127', [1, 1]), roughness: 0.48 }),
     pineDark: mat('#ffffff', { map: tex.wood('#a86e38', '#5f3818', [1, 1]), roughness: 0.55 }),
     black: mat('#1b1b1e', { roughness: 0.5 }),
     chrome: mat('#c8d0dc', { roughness: 0.27, metalness: 0.54 }),
@@ -181,7 +181,7 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   skirt(dx0 + X - 0.06, 0.02, (dx0 - 0.06 - X) / 2, Z - 0.01);
   skirt(X - dx1 - 0.06, 0.02, (dx1 + 0.06 + X) / 2, Z - 0.01);
   for (const [w, d, x, z] of [[X * 2, 0.05, 0, -Z + 0.025], [X * 2, 0.05, 0, Z - 0.025], [0.05, Z * 2, -X + 0.025, 0], [0.05, Z * 2, X - 0.025, 0]] as const) {
-    trim.add(box(w, 0.05, d, 0.02), M.gloss, { at: [x, H - 0.025, z] });
+    trim.add(box(w, 0.05, d, 0.02), M.gloss, { at: [x, H - 0.021, z] });
   }
   // door frame
   trim.add(box(0.07, DOOR.h + 0.07, 0.17, 0.008), M.gloss, { at: [dx0 - 0.03, DOOR.h / 2 + 0.03, Z + 0.05] });
@@ -204,8 +204,7 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   const weather = WEEK_WEATHER[opts.day ?? opts.night]!;
   const outside = buildOutside(weather, { w: win.w, h: win.y1 - win.y0 });
   const { sky, pane } = outside;
-  sky.position.set(X + 4, 2.1, 0.5);
-  sky.rotation.y = -Math.PI / 2;
+  sky.position.set(X + 0.06, (win.y0 + win.y1) / 2, win.z);
   root.add(sky);
   if (pane) {
     pane.position.set(X + 0.045, (win.y0 + win.y1) / 2, win.z);
@@ -409,8 +408,8 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   lampG.position.set(0.24, DESK_TOP, -1.62);
   lampG.rotation.y = 0.6;
   root.add(lampG);
-  const bulb = new THREE.Mesh(ball(0.02, 12, 8), new THREE.MeshBasicMaterial({ color: '#000' }));
-  bulb.position.set(0, 0.358, 0.131);
+  const bulb = new THREE.Mesh(ball(0.024, 12, 8), new THREE.MeshBasicMaterial({ color: '#000' }));
+  bulb.position.set(0, 0.354, 0.132);
   lampG.add(bulb);
   spot('lamp', 'Desk Lamp', 'lamp', [0.18, 0.44, 0.22], [0.29, DESK_TOP + 0.2, -1.56]);
 
@@ -679,7 +678,7 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   still.join(scope);
   spot('window', 'Window', 'window', [0.1, 1.1, 1.3], [2.52, 1.55, 0.4]);
   // The curtains were bought to match the duvet. He was six.
-  const cloth = mat('#de9dff', { map: duvetMat.map, emissiveMap: duvetMat.map, emissive: '#ff7559', roughness: 1, side: THREE.DoubleSide });
+  const cloth = mat('#cbc6dc', { map: duvetMat.map, emissiveMap: duvetMat.map, emissive: '#ff784a', roughness: 1, side: THREE.DoubleSide });
   const curtains = buildCurtains(root, win.z, cloth);
   const rail = new Kit();
   rail.add(cylinder(0.011, 0.011, 1.72, 12), M.brass, { at: [2.296, 2.18, win.z], rot: [Math.PI / 2, 0, 0] });
@@ -825,6 +824,7 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   for (const [x, y, w, h] of [[0.95, 1.61, 1.94, 0.38], [0.9, 1, 1.16, 1.16], [bedX, 0.57, 1.65, 1.44], [-0.42, 1.48, 1.53, 1.12]] as const) {
     shadows.add(new THREE.PlaneGeometry(w, h), blobMat, { at: [x, y, -Z + 0.012] });
   }
+  if (opts.phone) shadows.add(new THREE.PlaneGeometry(0.32, 0.36), blobMat, { at: [-0.14, 1.34, Z - 0.012], rot: [0, Math.PI, 0] });
   root.add(shadows.build({ cast: false, receive: false }));
 
   // Nearest things first, walls last: no use painting what is about to be
@@ -854,8 +854,8 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   const bounce = new THREE.PointLight('#ff9a58', 1.2, 5, 1.6);
   bounce.position.set(-1.4, 1.1, 0.1);
   root.add(bounce);
-  const windowFill = new THREE.PointLight('#ffb890', 1.4, 5, 1.7);
-  windowFill.position.set(2.05, 1.6, 0.4);
+  const windowFill = new THREE.PointLight('#ffb890', 1.4, 5.4, 1.6);
+  windowFill.position.set(1.72, 1.68, 0.4);
   root.add(windowFill);
   const hall = new THREE.SpotLight('#ffcf90', 0, 7, 0.72, 0.6, 1.3);
   hall.position.set(DOOR.x - 0.12, 2.25, 3.35);
@@ -867,17 +867,17 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   hall.shadow.normalBias = 0.02;
   hall.shadow.radius = 4;
   root.add(hall, hall.target);
-  const hallGlow = new THREE.PointLight('#ffc880', 0, 3.2, 1.6);
+  const hallGlow = new THREE.PointLight('#ffc880', 0, 3.5, 1.5);
   hallGlow.position.set(DOOR.x - 0.1, 2.05, 2.75);
   root.add(hallGlow);
   // The bit of evening that lands on whoever is standing in the doorway.
-  const doorway = new THREE.PointLight('#ffe0c0', 0, 2.4, 1.3);
-  doorway.position.set(DOOR.x + 0.25, 1.75, 0.95);
+  const doorway = new THREE.PointLight('#ffe4c4', 0, 2.8, 1.25);
+  doorway.position.set(DOOR.x + 0.22, 1.55, 1.25);
   root.add(doorway);
   const bigLight = new THREE.PointLight('#ffc98a', 0, 8, 1.35);
   bigLight.position.set(-0.2, 1.98, 0.1);
   root.add(bigLight);
-  const deskLamp = new THREE.SpotLight('#ffcf8a', 0, 2.6, 0.85, 0.7, 1.4);
+  const deskLamp = new THREE.SpotLight('#ffcb80', 0, 3.2, 0.96, 0.78, 1.35);
   deskLamp.position.set(0.31, DESK_TOP + 0.36, -1.51);
   deskLamp.target.position.set(0.72, DESK_TOP - 0.1, -1.2);
   root.add(deskLamp, deskLamp.target);
@@ -932,13 +932,13 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
       shadeMat.emissiveIntensity = 1.5 * bigOn;
     },
     setDeskLamp(on) {
-      deskLamp.intensity = on < 0.003 ? 0 : 3.4 * on;
-      (bulb.material as THREE.MeshBasicMaterial).color.setRGB(5 * on, 3.6 * on, 1.9 * on);
+      deskLamp.intensity = on < 0.003 ? 0 : 4.4 * on;
+      (bulb.material as THREE.MeshBasicMaterial).color.setRGB(5.8 * on, 4.0 * on, 2.0 * on);
     },
     setHall(on) {
       hall.intensity = 7.5 * on;
-      doorway.intensity = 1.15 * on;
-      hallGlow.intensity = 0.7 * on;
+      doorway.intensity = 1.45 * on;
+      hallGlow.intensity = 1.0 * on;
     },
     setClock(text) {
       if (text === lastClock) return;

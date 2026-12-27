@@ -80,17 +80,18 @@ const fragmentShader = /* glsl */ `
     vec3 glow = textureLod(uMap, uv, 3.4).rgb;
     col = col * 1.02 + glow * glow * 0.16;
 
-    // Scanlines, only when there are enough real pixels to draw them with.
+    // Scanlines and faint phosphor triads, only when there are enough real pixels to draw them with.
+    float close = 1.0 - smoothstep(0.32, 0.62, density);
     float lines = 0.5 + 0.5 * cos(uv.y * uSize.y * 6.2831853);
-    float amount = (1.0 - smoothstep(0.32, 0.62, density)) * 0.13;
-    col *= 1.0 - amount * (1.0 - lines);
+    col *= 1.0 - close * 0.13 * (1.0 - lines);
+    col *= 1.0 + close * 0.032 * cos(uv.x * uSize.x * 6.2831853 + vec3(0.0, 2.094, 4.189));
     // From across the room you can see it refreshing.
     float roll = fract(uv.y * 0.9 + uTime * 0.31);
     col *= 1.0 + 0.035 * smoothstep(0.35, 0.7, density) * smoothstep(0.86, 1.0, roll);
 
     col += vec3(1.0, 1.1, 1.0) * (1.0 - open) * uPower * 2.0;
     col *= inside * step(0.001, uPower);
-    col *= 1.0 - dot(c, c) * 0.055;
+    col *= 1.0 - dot(c, c) * 0.072;
 
     vec2 back = vec2(-c.x, c.y) * (0.9 + 0.1 * dot(c, c)) * 0.5 + 0.5;
     // Somebody behind him, seen the way you see anybody in a lit window.
@@ -222,7 +223,7 @@ export function buildCrt(canvas: HTMLCanvasElement): Crt {
   const glass = new THREE.Mesh(geometry, material);
   root.add(glass);
 
-  const light = new THREE.PointLight('#b8c8b0', 0.24, 2.8, 1.5);
+  const light = new THREE.PointLight('#b8c8b0', 0.34, 3.4, 1.4);
   light.position.set(0, 0.03, 0.34);
   root.add(light);
 
@@ -290,8 +291,8 @@ export function buildCrt(canvas: HTMLCanvasElement): Crt {
         for (let i = 0; i < data.length; i++) if (i % 4 < 3) sum[i % 4]! += data[i]! / 48 / 255;
         const [r = 0, g = 0, b = 0] = sum;
         const top = Math.max(r, g, b, 0.02);
-        glow.setRGB(0.23 + (0.51 * r) / top, 0.32 + (0.62 * g) / top, 0.68 + (0.45 * b) / top, THREE.SRGBColorSpace);
-        level = 0.1 + 0.78 * top * top;
+        glow.setRGB(0.26 + (0.64 * r) / top, 0.32 + (0.68 * g) / top, 0.56 + (0.54 * b) / top, THREE.SRGBColorSpace);
+        level = 0.22 + 1.15 * top * top;
       }
       const k = first ? 1 : 1 - Math.exp(-dt * 7);
       first = false;
