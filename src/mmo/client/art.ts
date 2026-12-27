@@ -481,6 +481,21 @@ export interface Outfit {
 
 export type Tool = 'none' | 'axe' | 'pick' | 'rod' | 'sword';
 
+// Three front points and a darker glimpse of the paper behind them.
+// The figure has five rows above its hair. Keep even the tips on canvas.
+function partyhat(ctx: Ctx, x: number, y: number, width: number, height: number): void {
+  const band = Math.floor(height / 2);
+  for (let i = 0; i < width; i++) {
+    const phase = ((i + 0.5) * 3) / width;
+    const fold = Math.abs(phase - Math.round(phase)) * 2;
+    const cut = Math.floor((height - band + 1) * (1 - fold));
+    const back = Math.floor((height - band - 1) * fold) + 2;
+    if (phase > 0.5 && phase < 2.5 && back < cut) px(ctx, '#111895', x + i, y + back, 1, cut - back);
+    const blue = phase % 1 < 0.5 ? '#426bff' : '#1c39ea';
+    px(ctx, blue, x + i, y + cut, 1, height - cut);
+  }
+}
+
 export const PERSON_W = 34;
 export const PERSON_H = 36;
 
@@ -653,11 +668,7 @@ export function person(outfit: Outfit, facing: Facing, frame: number, tool: Tool
         px(ctx, '#3a1a1c', hx0 + (side ? 6 : 2), top, side ? 5 : 7, 2);
         for (const x of side ? [8] : [2, 6]) px(ctx, '#cfe2ee', hx0 + x, top, side ? 2 : 3, 2);
       }
-      if (gear.includes('hat')) {
-        px(ctx, '#8a3fb0', hx0 - 1, top - 3, hw + 2, 4);
-        px(ctx, '#b468d8', hx0 - 1, top - 3, 5, 3);
-        for (let i = 0; i < 4; i++) px(ctx, '#8a3fb0', hx0 - 1 + i * 3.6, top - 6, 2, 3);
-      }
+      if (gear.includes('hat')) partyhat(ctx, hx0 - 1, top - 5, hw + 2, 6);
     }
     if (cape && back) drawCape();
     if (!back) drawTool();
@@ -759,9 +770,7 @@ export function icon(id: IconId): HTMLCanvasElement {
         px(ctx, '#e8c33f', 6, 2, 6, 2);
         break;
       case 'hat':
-        px(ctx, '#8a3fb0', 2, 8, 14, 7);
-        px(ctx, '#b468d8', 2, 8, 6, 6);
-        for (let i = 0; i < 4; i++) px(ctx, '#8a3fb0', 2 + i * 4, 4, 2, 4);
+        partyhat(ctx, 1, 4, 15, 10);
         break;
       case 'foraging':
         px(ctx, '#4f8f3a', 8, 7, 1, 9);

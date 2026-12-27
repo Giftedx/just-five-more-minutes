@@ -53,7 +53,7 @@ export const ROOM_EXAMINE = {
   axeProp: ['An Iron Hatchet. Nine lolly sticks and most of the tinfoil.', 'The houseplant has seen it. The houseplant is being very good.'],
   shieldProp: ['A Wooden Shield. Until very recently it was the bathroom cabinet.', 'Mum has asked the whole house where the cabinet door went. You are the whole house.'],
   capeProp: ['Cape of Mild Renown. It is a towel. It is a very good towel.', 'So THOSE are the good towels.'],
-  hatProp: ['A purple paper hat. Discontinued. Priceless. Slightly torn.', 'It is from a cracker. It is worth more than the house.'],
+  hatProp: ['A blue paper hat. Discontinued. Priceless. Slightly torn.', 'It is from a cracker. It is worth more than the house.'],
   cds: ["Fourteen CDs. Eleven say 'MIX'. None say what of.", 'A tower of CDs. Mudwick is disc one. There is no disc two.'],
 } as const satisfies Record<string, readonly string[]>;
 

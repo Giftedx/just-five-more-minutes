@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { paperHat } from './keepsakes';
+import { football } from './kitbag';
 import { buildCurtains } from './room';
 
 describe('Thursday curtains', () => {
@@ -41,4 +43,43 @@ describe('Thursday curtains', () => {
     expect(edges(1, 0)).toEqual([[-80, -58], [-1, 80]]);
     expect(edges(1, 1)).toEqual([[-80, -58], [58, 80]]);
   });
+});
+
+describe('football panels', () => {
+  it('keeps the leather and seams within a round shell resting on the carpet', () => {
+    const ball = football().build();
+    const centre = new THREE.Vector3(2.2, 0.11, 0.62);
+    const vertex = new THREE.Vector3();
+    const skin = new THREE.Box3().setFromObject(ball);
+    expect(skin.min.y).toBeCloseTo(0, 2);
+    expect(skin.max.y).toBeCloseTo(0.22, 2);
+    ball.traverse(part => {
+      if (!(part instanceof THREE.Mesh)) return;
+      const p = part.geometry.attributes.position;
+      let min = Infinity, max = 0;
+      for (let i = 0; i < p.count; i++) {
+        const r = vertex.fromBufferAttribute(p, i).distanceTo(centre);
+        min = Math.min(min, r);
+        max = Math.max(max, r);
+      }
+      expect(min).toBeGreaterThan(0.108);
+      expect(max).toBeLessThan(0.11001);
+    });
+  });
+});
+
+it('keeps the blue cracker hat open with six pointed folds', () => {
+  const hat = paperHat();
+  const material = hat.material as THREE.MeshStandardMaterial;
+  expect(material.color.b).toBeGreaterThan(material.color.r + material.color.g);
+  expect(material.metalness).toBe(0);
+  expect(material.side).toBe(THREE.DoubleSide);
+  const { position } = hat.geometry.attributes;
+  const tips = new Set<string>();
+  for (let i = 0; i < position!.count; i++) {
+    const x = position!.getX(i), z = position!.getZ(i);
+    expect(Math.hypot(x, z)).toBeGreaterThan(0.09);
+    if (position!.getY(i) > 0.05) tips.add([x, z].map(n => Math.round(n * 1000)).join());
+  }
+  expect(tips.size).toBe(6);
 });

@@ -9,18 +9,18 @@ import { proxyBox, type Hotspot, type RoomWorld } from './room';
 
 /** Tissue paper, one size, fits nobody. */
 export function paperHat(): THREE.Mesh {
-  const geo = new THREE.CylinderGeometry(0.112, 0.104, 0.085, 32, 1, true);
-  const p = geo.attributes['position'] as THREE.BufferAttribute;
+  // Six zigzag points on an open strip of cracker paper. A slight crease
+  // between points catches the light on Mum's head and on the monitor.
+  const geo = new THREE.CylinderGeometry(0.111, 0.108, 0.085, 12, 1, true);
+  const p = geo.attributes['position']!;
   for (let i = 0; i < p.count; i++) {
-    const a = Math.atan2(p.getX(i), p.getZ(i));
-    const crease = 1 + Math.sin(a * 5) * 0.012;
-    // Points, for authority.
-    if (p.getY(i) > 0) p.setY(i, p.getY(i) + (Math.round((a / Math.PI) * 16) % 2 ? 0.034 : -0.012));
-    p.setX(i, p.getX(i) * crease);
-    p.setZ(i, p.getZ(i) * crease);
+    const valley = (i % 13) % 2 === 1;
+    if (p.getY(i) > 0) p.setY(i, valley ? 0.009 : 0.069);
+    if (valley) p.setXYZ(i, p.getX(i) * 0.96, p.getY(i), p.getZ(i) * 0.96);
   }
-  geo.computeVertexNormals();
-  const hat = new THREE.Mesh(geo, mat('#7b3fae', { roughness: 0.85, side: THREE.DoubleSide }));
+  const hat = new THREE.Mesh(geo, mat('#2041fa', {
+    roughness: 1, flatShading: true, side: THREE.DoubleSide, emissive: 0x050b42,
+  }));
   hat.castShadow = true;
   return hat;
 }
@@ -116,9 +116,9 @@ export function buildKeepsakes(room: RoomWorld, crt: THREE.Group, gear: readonly
   if (gear.includes('hat')) {
     hat = paperHat();
     hat.position.set(0.085, 0.215, -0.13);
-    hat.rotation.set(0.06, 0.4, -0.12);
+    hat.rotation.y = 0.4;
     crt.add(hat);
-    spot('hat', 'Purple Paper Hat', [0.23, 0.12, 0.22], [0.085, 0.22, -0.13], crt);
+    spot('hat', 'Blue Partyhat', [0.23, 0.12, 0.22], [0.085, 0.22, -0.13], crt);
   }
   return { spots, hat };
 }
