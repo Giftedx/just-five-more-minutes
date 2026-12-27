@@ -1155,9 +1155,7 @@ export class MudwickClient {
   private drawChat(): void {
     const { ctx } = this;
     if (this.dialogue) {
-      const { options, shown, text } = this.dialogue;
       drawDialogue(ctx, CHAT, this.dialogue);
-      if (!options.length && !this.dialogue.waiting && shown >= text.length) drawText(ctx, 'Click here to continue', CHAT.x + CHAT.w / 2, CHAT.y + CHAT.h - 14, { color: C.blue, shadow: null, align: 'center' });
       // Whatever she is saying, he was halfway through saying something else.
       if (this.typing) {
         const strip: Rect = { x: CHAT.x, y: CHAT.y - 19, w: CHAT.w, h: 17 };
