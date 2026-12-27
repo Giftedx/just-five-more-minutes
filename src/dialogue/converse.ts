@@ -110,7 +110,7 @@ const FAVOURITE_BACK: readonly [string, string, string, string] = [
   "It's quite historical, this.",
 ];
 
-/** `hat`: there is a purple paper one in the bank, and one on her head. */
+/** `hat`: there is a blue paper one in the bank, and one on her head. */
 export function epilogueScript(favouriteOption: number, hat = false): readonly EpilogueBeat[] {
   const back = FAVOURITE_BACK[Math.max(0, Math.min(3, favouriteOption - 1))] ?? FAVOURITE_BACK[0];
   return [

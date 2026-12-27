@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { ball, box, capsule, cylinder, Kit, lathe, mat, tube, type Vec3 } from './kit';
 import { Head, hair, ramp } from './head';
+import { hold } from './grip';
 import { paperHat } from './keepsakes';
 import type { MumPose } from '../evening';
 import { makePicture, toTexture } from './textures';
@@ -91,7 +92,33 @@ function cardigan(): { kit: Kit; wool: THREE.Material } {
   return { kit, wool };
 }
 
-interface Arm { shoulder: THREE.Group; elbow: THREE.Group; hand: THREE.Group }
+interface Arm {
+  shoulder: THREE.Group;
+  elbow: THREE.Group;
+  hand: THREE.Group;
+  open: THREE.Group;
+  curled: THREE.Group;
+}
+
+// Fingers come round the front of the camera, thumb behind the case.
+// Turn this grip upwards for the basket, so the fingertips hook over the rim.
+function closedHand(side: number, skin: THREE.Material): THREE.Group {
+  const kit = new Kit();
+  kit.add(ball(0.031, 12, 9), skin, { scale: [0.54, 1.12, 0.87] });
+  for (let i = 0; i < 4; i++) {
+    const y = (i - 1.5) * 0.014;
+    const x = -side * [0.026, 0.035, 0.04, 0.037][i]!;
+    const end: Vec3 = [x, y, 0.02];
+    kit.add(tube([[0, y, 0.009], [-side * 0.009, y, 0.022], [x * 0.64, y, 0.024], end], 0.007, 8), skin);
+    kit.add(ball(0.007, 7, 5), skin, { at: end });
+  }
+  kit.add(tube([[0, 0.002, -0.007], [-side * 0.012, 0.009, -0.024], [-side * 0.036, 0.015, -0.024]], 0.01, 8), skin);
+  kit.add(ball(0.01, 8, 6), skin, { at: [-side * 0.036, 0.015, -0.024] });
+  return kit.build();
+}
+
+const basketTurn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+const phoneTurn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
 
 export class Mum {
   readonly root = new THREE.Group();
@@ -130,6 +157,9 @@ export class Mum {
   private readonly aim = new THREE.Vector3();
   private readonly eyeLine = new THREE.Vector3();
   private readonly facing = new THREE.Euler(0, 0, 0, 'YXZ');
+  private readonly gripAt = new THREE.Vector3();
+  private readonly gripFrame = new THREE.Matrix4();
+  private readonly gripTurn = new THREE.Quaternion();
   private readonly unbend = new THREE.Quaternion();
 
   constructor() {
@@ -185,21 +215,23 @@ export class Mum {
       const elbow = new THREE.Group();
       elbow.position.y = -0.245;
       const fore = new Kit();
+      const skin = mat(SKIN, { roughness: 0.75 });
       fore.add(capsule(0.041, 0.15), wool, { at: [0, -0.085, 0] });
       fore.add(cylinder(0.044, 0.044, 0.03, 16), mat('#b0802e', { roughness: 1 }), { at: [0, -0.185, 0] });
+      fore.add(capsule(0.019, 0.027), skin, { at: [0, -0.207, 0] });
       elbow.add(fore.build());
       shoulder.add(elbow);
       const hand = new THREE.Group();
       hand.position.y = -0.225;
       const palm = new Kit();
-      const skin = mat(SKIN, { roughness: 0.75 });
       palm.add(ball(0.034, 14, 10), skin, { scale: [0.8, 1.1, 0.55] });
       for (let i = 0; i < 4; i++) palm.add(capsule(0.0085, 0.032), skin, { at: [-0.02 + i * 0.0132, -0.044, 0.004], rot: [0.25, 0, 0] });
       palm.add(capsule(0.0095, 0.024), skin, { at: [s * -0.03, -0.012, 0.012], rot: [0.3, 0, s * -0.8] });
-      hand.add(palm.build());
+      const open = palm.build(), curled = closedHand(s, skin);
+      hand.add(open, curled);
       elbow.add(hand);
       this.torso.add(shoulder);
-      return { shoulder, elbow, hand };
+      return { shoulder, elbow, hand, open, curled };
     };
     this.arms = [arm(-1), arm(1)];
 
@@ -266,6 +298,32 @@ export class Mum {
     const now = this.head.root.getWorldPosition(new THREE.Vector3());
     this.root.position.x += at.x - now.x;
     this.root.position.z += at.z - now.z;
+  }
+
+  private grip(arm: Arm, side: number): void {
+    const { shoulder, elbow, hand, open, curled } = arm;
+    const prop = this.pose === 'snap' ? this.camera : this.pose === 'basket' ? this.basket
+      : this.pose === 'phone' && side === 1 ? this.receiver : null;
+    open.visible = !prop;
+    curled.visible = !!prop;
+    if (!prop) {
+      hand.quaternion.identity();
+      return;
+    }
+    // Resolve the handle after the head has turned, including the receiver tilt.
+    prop.updateWorldMatrix(true, false);
+    this.gripFrame.copy(this.torso.matrixWorld).invert().multiply(prop.matrixWorld);
+    const turn = this.gripTurn.setFromRotationMatrix(this.gripFrame);
+    if (prop === this.camera) {
+      this.gripAt.set(side * 0.065, 0, 0);
+    } else if (prop === this.basket) {
+      this.gripAt.set(side * 0.21, 0.074, 0);
+      turn.multiply(basketTurn);
+    } else {
+      this.gripAt.set(0, -0.006, -0.029);
+      turn.multiply(phoneTurn);
+    }
+    hold(shoulder, elbow, hand, this.gripAt.applyMatrix4(this.gripFrame), turn, side);
   }
 
   update(dt: number): void {
@@ -365,6 +423,8 @@ export class Mum {
     rotation.set(near(rotation.x, 3), near(rotation.y, 4), near(rotation.z, 5));
     scale.set(near(scale.x, 6), near(scale.y, 7), 1);
     this.head.update(dt);
+    this.grip(this.arms[0], -1);
+    this.grip(this.arms[1], 1);
   }
 }
 

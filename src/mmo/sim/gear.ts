@@ -35,7 +35,7 @@ export const GEAR: readonly Gear[] = [
     examine: 'Swooshes with the confidence of a much better player.',
   },
   {
-    id: 'hat', name: 'Purple Paper Hat', price: 900,
+    id: 'hat', name: 'Blue Partyhat', price: 900,
     pitch: 'Paper. Priceless. 900gp.',
     examine: 'From a cracker. Worth more than the house.',
   },

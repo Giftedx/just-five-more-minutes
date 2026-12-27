@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { ExamineId } from '../dialogue/examine';
 import { ball, box, capsule, cylinder, Kit, lathe, mat, tube, upright, type Vec3 } from './kit';
+import { drySocks, football } from './kitbag';
 import { FLOOR, type Collider } from './path';
 import * as tex from './textures';
 import { buildOutside, gust, WEEK_WEATHER, type Outside } from './weather';
@@ -124,7 +125,7 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
     white: mat('#f3efe6', { roughness: 0.9 }),
     red: mat('#c7412f', { roughness: 0.31 }),
     brass: mat('#c8a040', { roughness: 0.35, metalness: 0.7 }),
-    leaf: mat('#4a8f3c', { roughness: 0.9 }),
+    leaf: mat('#4a8f3c', { roughness: 0.9, side: THREE.DoubleSide }),
     terracotta: mat('#a8583a', { roughness: 0.9 }),
     wicker: mat('#b08850', { roughness: 0.95 }),
   };
@@ -613,12 +614,7 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   still.join(bag);
   solid(1.72, 1.18, 0.66, 0.66);
   spot('beanbag', 'Beanbag', 'beanbag', [0.76, 0.44, 0.76], [1.72, 0.22, 1.18]);
-  const football = new Kit();
-  football.add(new THREE.IcosahedronGeometry(0.11, 4), M.white, { at: [2.2, 0.11, 0.62] });
-  for (const [a, b] of [[0.2, 0.3], [1.5, -0.4], [2.7, 0.5], [4.1, -0.2], [5.2, 0.6]] as const) {
-    football.add(cylinder(0.03, 0.03, 0.006, 5), M.black, { at: [2.2 + Math.cos(a) * Math.cos(b) * 0.108, 0.11 + Math.sin(b) * 0.108, 0.62 + Math.sin(a) * Math.cos(b) * 0.108], rot: [0, -a, Math.PI / 2 - b] });
-  }
-  still.join(football);
+  still.join(football());
   spot('football', 'Football', 'football', [0.24, 0.24, 0.24], [2.2, 0.12, 0.62]);
 
   yield;
@@ -628,18 +624,57 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   for (let i = 0; i < 17; i++) rad.add(box(0.016, 0.5, 0.03, 0.006), M.gloss, { at: [2.4, 0.45, -0.1 + i * 0.0625] });
   rad.add(cylinder(0.01, 0.01, 0.17, 10), M.chrome, { at: [2.43, 0.09, -0.12] });
   rad.add(cylinder(0.02, 0.02, 0.05, 12), M.white, { at: [2.43, 0.2, -0.17], rot: [Math.PI / 2, 0, 0] });
-  for (const [z, c] of [[0.2, '#c02818'], [0.42, '#3a5fa8'], [0.68, '#d8d0c0']] as const) rad.add(box(0.075, 0.2, 0.075, 0.02), mat(c, { roughness: 1 }), { at: [2.425, 0.65, z], rot: [0, 0, 0.04] });
+  drySocks(rad);
   still.join(rad);
   spot('radiator', 'Radiator', 'radiator', [0.12, 0.6, 1.12], [2.42, 0.45, 0.4]);
 
   // window dressing
   const plant = new Kit();
   plant.add(lathe([[0, 0], [0.035, 0], [0.046, 0.075], [0.05, 0.075], [0.05, 0.088], [0.042, 0.088], [0.04, 0.07]], 18), M.terracotta, { at: [2.42, win.y0, 0.0] });
-  for (let i = 0; i < 9; i++) {
+  plant.add(cylinder(0.043, 0.043, 0.01, 16), M.pineDark, { at: [2.42, win.y0 + 0.072, 0] });
+  // A spider plant. Bow each leaf outwards, then down over the rim.
+  const lime = mat('#acbd4c', { roughness: 0.85, side: THREE.DoubleSide });
+  for (let i = 0; i < 16; i++) {
     const a = i * 2.4;
-    plant.add(ball(0.03, 8, 6), M.leaf, { at: [2.42 + Math.cos(a) * 0.03, win.y0 + 0.12 + (i % 4) * 0.024, Math.sin(a) * 0.03], scale: [1, 0.55, 1], rot: [Math.sin(a) * 0.6, 0, Math.cos(a) * 0.6] });
+    const reach = 0.038 + i * 0.006;
+    const arch = 0.16 + 0.023 * Math.sin(i * 7);
+    const leaf = new THREE.PlaneGeometry(1, 1, 2, 8);
+    const p = leaf.attributes['position']!;
+    for (let j = 0; j < p.count; j++) {
+      const t = p.getY(j) + 0.5;
+      const x = p.getX(j) * (0.004 + 0.022 * Math.sin(Math.PI * t));
+      p.setXYZ(j, x, t * (2 * arch - (0.13 + 0.012 * i) * t) + Math.abs(x) * 0.4, t * reach);
+    }
+    leaf.computeVertexNormals();
+    plant.add(leaf, i % 3 ? M.leaf : lime, { at: [2.42, win.y0 + 0.075, 0], rot: [0, a, 0] });
   }
   still.join(plant);
+
+  // The little refractor that came with the solar system. The tripod and
+  // eyepiece fit behind the innermost fold even with the curtains drawn.
+  const scope = new Kit();
+  const pivot: Vec3 = [2.424, win.y0 + 0.205, 0.69];
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2 * Math.PI / 3;
+    const foot: Vec3 = [pivot[0] + 0.072 * Math.cos(a), win.y0 + 0.006, pivot[2] + 0.115 * Math.sin(a)];
+    scope.add(tube([foot, pivot], 0.007, 2), M.chrome);
+    scope.add(cylinder(0.009, 0.012, 0.012, 8), M.black, { at: foot });
+  }
+  scope.add(ball(0.026, 12, 8), M.brass, { at: pivot });
+  const barrel = (r: number, length: number, along: number, finish: THREE.Material): void => {
+    const g = cylinder(r, r, length, 16).translate(0, along, 0).rotateX(-1.08).rotateY(-0.3);
+    scope.add(g, finish, { at: [pivot[0], pivot[1] + 0.049, pivot[2]] });
+  };
+  barrel(0.033, 0.256, 0.022, M.fabricBlue);
+  barrel(0.038, 0.036, 0, M.brass);
+  barrel(0.037, 0.022, -0.1, M.black);
+  barrel(0.018, 0.06, -0.138, M.chrome);
+  barrel(0.024, 0.032, -0.173, M.black);
+  barrel(0.037, 0.015, 0.12, M.brass);
+  barrel(0.042, 0.048, 0.158, M.black);
+  barrel(0.035, 0.004, 0.182, M.chrome);
+  scope.add(cylinder(0.017, 0.017, 0.084, 12), M.brass, { at: pivot, rot: [0, 0, Math.PI / 2] });
+  still.join(scope);
   spot('window', 'Window', 'window', [0.1, 1.1, 1.3], [2.52, 1.55, 0.4]);
   // The curtains were bought to match the duvet. He was six.
   const cloth = mat('#de9dff', { map: duvetMat.map, emissiveMap: duvetMat.map, emissive: '#ff7559', roughness: 1, side: THREE.DoubleSide });
