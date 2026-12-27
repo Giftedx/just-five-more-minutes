@@ -151,6 +151,7 @@ export class Game {
   private mood: MumMood = 'warm';
 
   private pauseCard: HTMLElement | null = null;
+  private pauseKeyDown: ((e: KeyboardEvent) => void) | null = null;
   private title: ReturnType<typeof showTitle> | null = null;
   private card: HTMLElement | null = null;
   /** The house is in the other room: the window is too small, or the wrong way up. */
@@ -921,22 +922,33 @@ export class Game {
     this.sound.pause(on);
     this.rig.keys.clear();
     this.rig.glance(false, this.door);
+    if (this.pauseKeyDown) {
+      document.removeEventListener('keydown', this.pauseKeyDown);
+      this.pauseKeyDown = null;
+    }
     this.pauseCard?.remove();
     this.pauseCard = null;
     this.canvas.classList.toggle('is-playing', !on);
     if (!on) return;
     // It is not always him who stops, and somebody has to press Carry on.
     if (document.pointerLockElement) document.exitPointerLock();
+    const resume = (): void => {
+      this.pause(false);
+      this.controls.grabMouse();
+      this.canvas.focus({ preventScroll: true });
+    };
     this.pauseCard = showPause(this.root, this.controls.touch, this.saturday !== null, { volume: this.sound.getVolume(), mouse: this.controls.feel, captions: this.captions }, {
       captions: (v) => this.setCaptions(v),
       volume: (v) => this.setVolume(v),
       mouse: (v) => this.controls.setFeel(v),
-      resume: () => {
-        this.pause(false);
-        this.controls.grabMouse();
-        this.canvas.focus({ preventScroll: true });
-      },
+      resume,
     });
+    this.pauseKeyDown = (e: KeyboardEvent): void => {
+      if (e.code !== 'Escape' || e.repeat || e.ctrlKey || e.metaKey || !this.paused || this.shelved) return;
+      e.preventDefault();
+      resume();
+    };
+    document.addEventListener('keydown', this.pauseKeyDown);
   }
 
   // ----- one frame ---------------------------------------------------------------------------
