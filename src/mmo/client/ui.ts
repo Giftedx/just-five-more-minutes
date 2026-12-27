@@ -273,17 +273,21 @@ export function drawDialogue(ctx: Ctx, r: Rect, view: DialogueView): void {
   const centre = tx + tw / 2;
   const asking = view.options.length > 0;
   const lines = wrapText(view.text, tw);
-  // Words with no questions attached sit in the middle of whatever they are given.
-  const top = asking ? r.y + 7 : r.y + Math.floor((r.h - 14 - lines.length * LINE_HEIGHT) / 2);
+  // Words with no questions attached sit in the middle of the paper above the continue prompt.
+  const showContinue = !asking && view.shown >= view.text.length && !view.waiting;
+  const top = asking ? r.y + 7 : r.y + Math.max(6, Math.floor((r.h - 26 - lines.length * LINE_HEIGHT) / 2));
   drawText(ctx, view.speaker, centre, top, { color: '#8a1408', shadow: null, align: 'center' });
   let left = Math.floor(view.shown);
-  let y = top + (asking ? 12 : 16);
+  let y = top + (asking ? 12 : 14);
   for (const line of lines) {
     if (left <= 0) break;
     const x = centre - textWidth(line) / 2;
     drawText(ctx, line.slice(0, left), x, y, { color: C.ink, shadow: null });
     left -= line.length + 1;
     y += LINE_HEIGHT;
+  }
+  if (showContinue) {
+    drawText(ctx, 'Click to continue', centre, r.y + r.h - 14, { color: C.blue, shadow: null, align: 'center' });
   }
   if (asking) {
     const { rows, timer } = dialogueRows(r, view);
