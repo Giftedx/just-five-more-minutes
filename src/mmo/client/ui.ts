@@ -287,7 +287,7 @@ export function drawDialogue(ctx: Ctx, r: Rect, view: DialogueView): void {
     y += LINE_HEIGHT;
   }
   if (showContinue) {
-    drawText(ctx, 'Click to continue', centre, r.y + r.h - 14, { color: C.blue, shadow: null, align: 'center' });
+    drawText(ctx, 'Click here to continue', centre, r.y + r.h - 14, { color: C.blue, shadow: null, align: 'center' });
   }
   if (asking) {
     const { rows, timer } = dialogueRows(r, view);
