@@ -192,6 +192,8 @@ export function* buildRoom(opts: { night: number; phone: boolean; curtainsClosed
   for (const [h, d, y, z] of [
     [0.06, win.w, win.y0 + 0.03, win.z], [0.06, win.w, win.y1 - 0.03, win.z],
     [win.y1 - win.y0, 0.06, (win.y0 + win.y1) / 2, wz0 + 0.03], [win.y1 - win.y0, 0.06, (win.y0 + win.y1) / 2, wz1 - 0.03],
+  ] as const) trim.add(box(0.13, h, d, 0.006), M.gloss, { at: [X + T / 2, y, z] });
+  for (const [h, d, y, z] of [
     [win.y1 - win.y0, 0.045, (win.y0 + win.y1) / 2, win.z], [0.035, win.w, win.y1 - 0.34, win.z],
   ] as const) trim.add(box(0.05, h, d, 0.006), M.gloss, { at: [wx, y, z] });
   trim.add(box(0.2, 0.035, win.w + 0.16, 0.01), M.gloss, { at: [X - 0.06, win.y0 - 0.017, win.z] });

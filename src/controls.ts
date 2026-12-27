@@ -349,6 +349,10 @@ export class Controls {
     // Mum does not stop him typing. Nothing stops him typing.
     if (!client.typing || !this.house.rig.onScreen || (talk.options.length && /^\d$/.test(e.key)) || e.key.startsWith('Arrow')) return false;
     this.sinceAct = 0;
+    if (e.code === 'Escape') {
+      client.talk(false);
+      return true;
+    }
     if (e.key === 'Enter') {
       if (e.repeat) return true;
       client.send();
