@@ -11,8 +11,8 @@ export interface Corner { x: number; y: number }
 export type Quad = readonly [Corner, Corner, Corner, Corner];
 
 export const SHEET_W = 360;
-/** Statements need less paper than questions. */
-const STATEMENT_H = 72;
+/** Statements need less paper than questions, with room for the continue line. */
+const STATEMENT_H = 82;
 /** Below this much lift, the glass has its own copy up. */
 export const LANDING = 0.25;
 

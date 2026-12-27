@@ -99,8 +99,11 @@ export class Hands {
     const live = [...this.house.spots, ...this.house.notes.list.map((n) => n.spot), ...this.house.clutter.hotspots()].filter((s) => s.id !== 'mum' || this.house.stage.onSet);
     this.ray.setFromCamera(this.aim, this.house.rig.camera);
     const hits = this.ray.intersectObjects(live.map((s) => s.proxy), false).map((hit) => ({ hit, spot: live.find((s) => s.proxy === hit.object)! }));
-    // A chair is mostly gaps, and so is a slipper. If there is something to do behind it, he means that.
-    const past = /chair|slippers/.test(hits[0]?.spot.id ?? '') ? hits.find(({ spot }) => this.house.clutter.items.some((i) => i.id === spot.id) || (this.held && this.house.clutter.targetFor(this.held)?.id === spot.id)) : undefined;
+    // A chair is mostly gaps, and so is a slipper; a desk or monitor box can overlap clutter resting on it.
+    // If there is something to pick up or place behind it, he means that.
+    const past = /chair|slippers|desk|monitor/.test(hits[0]?.spot.id ?? '')
+      ? hits.find(({ spot }) => this.house.clutter.items.some((i) => i.id === spot.id) || (this.held && this.house.clutter.targetFor(this.held)?.id === spot.id))
+      : undefined;
     const { hit, spot } = past ?? hits[0] ?? {};
     if (hit && spot) this.target = { spot, distance: hit.distance };
     const { origin, direction } = this.ray.ray;
