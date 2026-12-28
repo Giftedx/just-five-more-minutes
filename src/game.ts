@@ -428,6 +428,7 @@ export class Game {
     on(this.canvas, 'webglcontextlost', () => {
       this.lost = true;
       if (this.playable) this.pause(true);
+      this.updateResume();
     });
     on(this.canvas, 'webglcontextrestored', () => {
       this.lost = false;
@@ -435,6 +436,7 @@ export class Game {
       this.linger = 1.5;
       this.room.sun.shadow.needsUpdate = this.room.hall.shadow.needsUpdate = true;
       this.resize();
+      this.updateResume();
     });
 
     const { client, rig, sound, clutter, stage } = this;
@@ -916,12 +918,19 @@ export class Game {
     }
   }
 
+  private updateResume(): void {
+    const button = this.pauseCard?.querySelector<HTMLButtonElement>('button.go');
+    if (!button) return;
+    button.disabled = this.lost;
+    button.textContent = this.lost ? 'Waiting for the picture…' : 'Carry on';
+    if (!this.lost && !this.shelved && document.activeElement === document.body) button.focus({ preventScroll: true });
+  }
+
   pause(on: boolean): void {
     if (on === this.paused) return;
     this.paused = on;
     this.sound.pause(on);
-    this.rig.keys.clear();
-    this.rig.glance(false, this.door);
+    this.controls.letGo();
     if (this.pauseKeyDown) {
       document.removeEventListener('keydown', this.pauseKeyDown);
       this.pauseKeyDown = null;
@@ -933,6 +942,7 @@ export class Game {
     // It is not always him who stops, and somebody has to press Carry on.
     if (document.pointerLockElement) document.exitPointerLock();
     const resume = (): void => {
+      if (this.lost) return;
       this.pause(false);
       this.controls.grabMouse();
       this.canvas.focus({ preventScroll: true });

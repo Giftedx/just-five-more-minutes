@@ -72,15 +72,26 @@ export class Controls {
   /** It has been asked for, and has not arrived. */
   private grabbed = false;
   private readonly undo: (() => void)[] = [];
+  private readonly fingers: Fingers;
 
-  constructor(private readonly house: House) {}
+  constructor(private readonly house: House) {
+    this.fingers = new Fingers(this.grip);
+  }
 
   setFeel(v: number): void {
     this.feel = v;
     drawer.setItem(MOUSE, String(v));
   }
 
+  /** No key-up or touch-end is guaranteed after a focus change. */
+  letGo(): void {
+    this.fingers.letGo();
+    this.house.rig.keys.clear();
+    this.house.rig.glance(false, this.house.door);
+  }
+
   release(): void {
+    this.letGo();
     this.locked = this.loose = false;
     this.house.canvas.classList.remove('is-playing');
     if (document.pointerLockElement) document.exitPointerLock();
@@ -156,15 +167,14 @@ export class Controls {
       this.locked = has;
       if (has) this.loose = false;
     });
-    this.undo.push(listen(this.house.canvas, new Fingers(this.grip), () => this.useHand(true)));
+    this.undo.push(listen(this.house.canvas, this.fingers, () => this.useHand(true)));
     on(document, 'pointerlockerror', () => {
       this.grabbed = false;
       this.loose = true;
     });
     // Whatever he was holding down, the page will not hear about him letting go.
     const away = (): void => {
-      this.house.rig.keys.clear();
-      this.house.rig.glance(false, this.house.door);
+      this.letGo();
       if (document.hidden && this.house.playable && this.house.patient) this.house.pause(true);
     };
     on(document, 'visibilitychange', away);
@@ -226,7 +236,7 @@ export class Controls {
   useHand(on: boolean): void {
     if (on === this.touch) return;
     this.touch = on;
-    this.house.rig.glance(false, this.house.door);
+    this.letGo();
     if (on && document.pointerLockElement) {
       this.locked = false;
       document.exitPointerLock();
