@@ -15,11 +15,22 @@ export async function learn(renderer: THREE.WebGLRenderer, cast: THREE.Object3D,
   const before = renderer.getRenderTarget();
   renderer.setRenderTarget(into);
   // All of it is asked for before the first wait.
-  const learnt = renderer.compileAsync(cast, camera, scene);
-  renderer.setRenderTarget(before);
+  let learnt: Promise<unknown>;
+  try {
+    if (!renderer.extensions.has('KHR_parallel_shader_compile')) {
+      renderer.compile(cast, camera, scene);
+      return;
+    }
+    learnt = renderer.compileAsync(cast, camera, scene);
+  } finally {
+    renderer.setRenderTarget(before);
+  }
   let bell = 0;
-  await Promise.race([learnt, new Promise((done) => { bell = window.setTimeout(done, PATIENCE); })]);
-  window.clearTimeout(bell);
+  try {
+    await Promise.race([learnt, new Promise((done) => { bell = window.setTimeout(done, PATIENCE); })]);
+  } finally {
+    window.clearTimeout(bell);
+  }
 }
 
 /** And their shadows, which three.js forgets to mention. */
@@ -38,6 +49,9 @@ export async function learnShadows(renderer: THREE.WebGLRenderer, scene: THREE.S
     }
   });
   const wall = new THREE.WebGLRenderTarget(1, 1);
-  await learn(renderer, cast, camera, wall, scene);
-  wall.dispose();
+  try {
+    await learn(renderer, cast, camera, wall, scene);
+  } finally {
+    wall.dispose();
+  }
 }
