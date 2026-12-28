@@ -664,8 +664,14 @@ try {
       await page.getByRole('button', { name: 'Carry on' }).click();
       await page.keyboard.press('Enter');
       await until(page, 'him to be halfway through a word', (g) => g.client.typing);
+      await page.keyboard.type('hel');
+      assert.equal(await read(page, (g) => g.client.draft), 'hel');
+      // The first Escape cancels the draft. Only the next one should pause the game.
+      await page.keyboard.press('Escape');
+      assert.deepEqual(await read(page, (g) => [g.client.typing, g.client.draft, g.paused]), [false, '', false]);
       await page.keyboard.press('Escape');
       await page.locator('.pause').waitFor({ timeout: 5000 });
+      assert.equal(await read(page, (g) => g.paused), true);
     }),
 
     scenario('nothing he throws is gone for good', { skipTitle: 1, seed: 7 }, {}, async (page) => {
