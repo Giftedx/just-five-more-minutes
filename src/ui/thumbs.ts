@@ -100,7 +100,7 @@ export class Thumbs {
   }
 
   update(v: ThumbsView): void {
-    this.root.hidden = !v.live;
+    if (this.root.hidden === v.live) this.root.hidden = !v.live;
     if (!v.live) return;
     const asking = v.replies.length > 0;
     this.away = v.away;
@@ -121,8 +121,9 @@ export class Thumbs {
       this.slips.replaceChildren(...v.replies.map((text, i) => button('slip', text, () => this.on.answer(i + 1))));
     }
     this.root.style.setProperty('--paper-top', `${v.paper}px`);
-    this.fuse.hidden = !asking || v.patience === null;
-    if (v.patience !== null) this.fuse.style.scale = `${v.patience.toFixed(3)} 1`;
+    const showFuse = asking && v.patience !== null;
+    if (this.fuse.hidden === showFuse) this.fuse.hidden = !showFuse;
+    if (showFuse && v.patience !== null) this.fuse.style.scale = `${v.patience.toFixed(3)} 1`;
   }
 
   dispose(): void {

@@ -182,6 +182,12 @@ try {
       assert.equal(await read(page, (g) => g.client.spoke.said.text), 'hello');
       // The other mouse button.
       const grass = await onGlass(150, 140);
+      // Switching away can swallow touchend. No menu should open while away,
+      // and the next intentional hold must still work.
+      await send(['touchstart', grass]);
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      await page.waitForTimeout(450);
+      assert.equal(await read(page, (g) => g.controls.menu), null);
       await send(['touchstart', grass]);
       await until(page, 'a menu', (g) => g.client.choosing);
       await send(['touchend', grass]);
@@ -377,6 +383,8 @@ try {
       await click('laundry-0', 'Take Hoodie');
       assert.equal(await read(page, (g) => g.hands.held), null, 'his arms are not that long');
       await until(page, 'him to go and get it', (g) => g.hands.held?.id === 'laundry-0');
+      // Picking it up ends the path. The last step still moves the eye used by lookAt.
+      await until(page, 'his last step to settle', (g) => Math.hypot(g.rig.vx, g.rig.vz) < 0.01);
       const to = await read(page, (g) => ({ ...g.rig.stand }));
       assert.ok(Math.hypot(to.x - from.x, to.z - from.z) > 0.5, JSON.stringify([from, to]));
       // Halfway there, he thinks better of it.
@@ -773,6 +781,9 @@ try {
       await until(page, 'him to have hold of the mouse', (g) => g.controls.locked);
       await read(page, (g) => { window.__kettle = g.renderer.getContext().getExtension('WEBGL_lose_context'); window.__kettle.loseContext(); });
       await until(page, 'everything to wait', (g) => g.paused && g.lost);
+      await page.keyboard.press('Escape');
+      assert.ok(await read(page, (g) => g.paused), 'Escape must not resume into a blank screen');
+      assert.ok(await page.getByRole('button', { name: 'Waiting for the picture…' }).isDisabled());
       assert.equal(await page.evaluate(() => document.pointerLockElement), null, 'nobody can press Carry on without a mouse');
       await page.evaluate(() => window.__kettle.restoreContext());
       await until(page, 'it to come back', (g) => !g.lost);
