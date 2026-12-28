@@ -20,6 +20,7 @@ export class ChatHeads {
   private readonly mum = new Mum();
   private readonly mike = new MikeBust();
   private readonly pixels: Uint8Array;
+  private readonly image: ImageData;
   private readonly curve = new Uint8ClampedArray(256);
   private busy = false;
   private who: 'mum' | 'mike' | null = null;
@@ -30,6 +31,7 @@ export class ChatHeads {
     this.target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true, samples: size > SIZE ? 4 : 0 });
     this.pixels = new Uint8Array(size * size * 4);
     [this.canvas, this.ctx] = makeCanvas(this.size, this.size);
+    this.image = this.ctx.createImageData(size, size);
     this.scene.add(new THREE.HemisphereLight('#fff4e0', '#a08878', 2.1));
     const key = new THREE.DirectionalLight('#fff0d8', 2.4);
     key.position.set(-1, 1.2, 2);
@@ -88,7 +90,7 @@ export class ChatHeads {
 
   private blit(): void {
     if (this.disposed) return;
-    const image = this.ctx.createImageData(this.size, this.size);
+    const image = this.image;
     for (let y = 0; y < this.size; y++) {
       for (let x = 0; x < this.size; x++) {
         const from = ((this.size - 1 - y) * this.size + x) * 4;
