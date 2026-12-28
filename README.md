@@ -105,7 +105,7 @@ You will have to get up, go to the top of the stairs, and find out what it is li
 | `Enter` | Say something in Mudwick. People answer. So does Mum, who can read. |
 | `F` | `homework.doc` |
 | `1` to `4` | Answer your mother |
-| `Esc` | Pause. You can't pause gravy, but you can pause this. Volume and mouse speed are in here, and a box to have the noises written down: footsteps, the phone, a camera. |
+| `Esc` | Pause. If you're typing in Mudwick, press once to cancel the draft and again to pause. Volume and mouse speed are in here, and a box to have the noises written down: footsteps, the phone, a camera. |
 
 With a mouse it needs a keyboard and a window at least 900 pixels wide. If the window shrinks in the middle of an evening, the evening waits.
 
