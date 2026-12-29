@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import type { PostChain } from './post';
+import { copyStill } from './present';
 
 export interface Shot {
   from: THREE.Vector3;
@@ -47,7 +48,7 @@ export function snapshot(renderer: THREE.WebGLRenderer, post: PostChain, scene: 
   film.width = W;
   film.height = H;
   // In the same breath, before the browser wipes it.
-  film.getContext('2d')!.drawImage(renderer.domElement, 0, 0);
+  copyStill(renderer.domElement, film);
 
   bulb.position.copy(lit.at);
   bulb.color.copy(lit.color);

@@ -789,6 +789,14 @@ try {
       await until(page, 'it to come back', (g) => !g.lost);
       await page.getByRole('button', { name: 'Carry on' }).click();
       await until(page, 'the evening to carry on', (g, t) => !g.paused && g.evening.t > 1);
+      await until(page, 'the room to reach the software display', (g) => {
+        const gl = g.renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
+        if (!info || !/SwiftShader/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))) return true;
+        const screen = g.canvas.nextElementSibling;
+        if (screen.width !== g.canvas.width || screen.height !== g.canvas.height) return false;
+        const pixels = screen.getContext('2d').getImageData(0, 0, screen.width, screen.height).data;
+        return pixels.some((v, i) => i % 4 !== 3 && v > 70);
+      });
       const lit = await read(page, (g) => {
         g.paint(0.05);
         const c = document.createElement('canvas').getContext('2d');
