@@ -104,8 +104,12 @@ export class ChatHeads {
     this.ctx.putImageData(image, 0, 0);
   }
 
+  releaseTarget(): void {
+    this.target.dispose();
+  }
+
   dispose(): void {
     this.disposed = true;
-    this.target.dispose();
+    this.releaseTarget();
   }
 }

@@ -775,7 +775,7 @@ try {
       }), [true, false], 'Wyn does not deliver');
     }),
 
-    scenario('the graphics card goes to make a cup of tea', { skipTitle: 1, seed: 7 }, {}, async (page, problems) => {
+    scenario('the graphics card goes to make a cup of tea', { skipTitle: 1, seed: 7 }, {}, async (page) => {
       await until(page, 'the game', (g) => g?.rig.onScreen);
       await page.mouse.click(500, 300);
       await until(page, 'him to have hold of the mouse', (g) => g.controls.locked);
@@ -796,7 +796,7 @@ try {
         return c.getImageData(0, 0, 20, 20).data.filter((v, i) => i % 4 !== 3 && v > 40).length;
       });
       assert.ok(lit > 300, `a room again, not a black rectangle (${lit})`);
-      problems.splice(0, Infinity, ...problems.filter((p) => !/context/i.test(p)));
+      assert.equal(await read(page, (g) => g.renderer.getContext().getError()), 0, 'clean WebGL state after recovery');
     }),
 
     scenario('in writing, on the minimap', { skipTitle: 1, seed: 7 }, {}, async (page) => {

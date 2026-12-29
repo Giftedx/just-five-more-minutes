@@ -429,6 +429,13 @@ export class Game {
       this.lost = true;
       if (this.playable) this.pause(true);
       this.updateResume();
+      // Detach the old context's target listeners before three rebuilds its
+      // renderer. Otherwise the next resize deletes old buffers on a new context.
+      this.post.releaseTargets();
+      this.mirror.dispose();
+      this.heads.releaseTarget();
+      this.room.sun.shadow.dispose();
+      this.room.hall.shadow.dispose();
     });
     on(this.canvas, 'webglcontextrestored', () => {
       this.lost = false;
