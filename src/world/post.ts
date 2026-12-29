@@ -143,7 +143,7 @@ export class PostChain {
   }
 
   resize(): void {
-    this.free();
+    this.releaseTargets();
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.main = this.target(size.x, size.y, true);
     this.softA = this.target(size.x / 2, size.y / 2);
@@ -239,7 +239,7 @@ export class PostChain {
     this.pass(this.final, null);
   }
 
-  private free(): void {
+  releaseTargets(): void {
     this.main.dispose();
     this.softA.dispose();
     this.softB.dispose();
@@ -247,7 +247,7 @@ export class PostChain {
   }
 
   dispose(): void {
-    this.free();
+    this.releaseTargets();
     this.quad.geometry.dispose();
     for (const m of [this.down, this.up, this.final]) m.dispose();
   }

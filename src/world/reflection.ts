@@ -117,6 +117,7 @@ export class Reflection {
   }
 
   dispose(): void {
+    this.roomAge = this.companyAge = Infinity;
     this.room.dispose();
     this.company.dispose();
   }

@@ -22,6 +22,7 @@ export async function open(browser, params = {}, { context: options = {}, contex
   page.on('pageerror', (e) => problems.push(e.stack ?? e.message));
   page.on('console', (m) => {
     if (m.type() === 'error' && !/pointer ?lock/i.test(m.text())) problems.push(m.text());
+    if (m.type() === 'warning' && /WebGL: INVALID_|THREE\.WebGLProgram:/i.test(m.text())) problems.push(m.text());
   });
   const url = new URL(baseUrl);
   for (const [k, v] of Object.entries({ quality: 'low', ...params })) {
