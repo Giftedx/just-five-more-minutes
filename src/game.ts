@@ -47,6 +47,7 @@ import { thriftyLights } from './world/lights';
 import { Mum } from './world/mum';
 import { Notes } from './world/notes';
 import { Pace, pixelRatio } from './world/pace';
+import { softwareDisplay } from './world/present';
 import { Photographer, type Subject } from './world/photographer';
 import { PostChain } from './world/post';
 import { Reflection } from './world/reflection';
@@ -122,6 +123,7 @@ export class Game {
   private readonly practice: boolean;
   private career: Career;
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly present: ReturnType<typeof softwareDisplay>;
   private readonly scene = new THREE.Scene();
   private readonly post: PostChain;
   readonly hands: Hands;
@@ -232,6 +234,12 @@ export class Game {
     // ----- the bedroom
     this.canvas = heavy.canvas;
     this.renderer = heavy.renderer;
+    this.present = softwareDisplay(this.canvas);
+    if (this.present) {
+      this.renderer.shadowMap.type = THREE.BasicShadowMap;
+      heavy.room.sun.shadow.mapSize.setScalar(768);
+      heavy.room.hall.shadow.mapSize.setScalar(512);
+    }
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.mum = heavy.mum;
@@ -249,7 +257,7 @@ export class Game {
     this.stage = new Stage(this.room, this.mum);
     this.rig = new Rig(window.innerWidth / window.innerHeight, this.crt, () => this.room.colliders);
     this.scene.add(this.room.root, this.rig.camera);
-    this.post = new PostChain(this.renderer, opts.low ? 0 : 4);
+    this.post = new PostChain(this.renderer, opts.low || this.present ? 0 : 4);
     this.heads = heavy.heads;
     this.overlay = new Overlay(root);
     this.photographer = new Photographer(this.renderer, this.post, this.scene, this.room, this.mirror.self, this.mum, this.crt.root, () => this.resize());
@@ -983,7 +991,7 @@ export class Game {
     } else if ((this.linger -= dt) < 0) return; // A paused bedroom is a photograph.
     // Before painting: a canvas that changes size goes blank.
     if (!this.paused && !this.opts.low && !document.hidden && this.pacer.frame(raw)) this.resize();
-    this.paint(this.paused ? 0 : dt);
+    if (!this.present || this.present.ready()) this.paint(this.paused ? 0 : dt);
   };
 
   /** Everything that takes time, taking it. */
@@ -1197,6 +1205,7 @@ export class Game {
     const focus = this.state === 'report' || this.state === 'verdict' ? 0.6 : this.immersion * rig.engaged;
     this.post.focus += (focus - this.post.focus) * ease(Math.max(dt, 1 / 120), 6);
     this.post.render(this.scene, rig.camera, this.time);
+    this.present?.send();
     // Afterwards, because it borrows the shadows. Nobody has ever noticed a
     // reflection being one frame late.
     this.reflect(dt);
@@ -1297,8 +1306,11 @@ export class Game {
   }
 
   private get ratio(): number {
-    if (this.opts.low) return 0.5;
-    return pixelRatio(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1, this.pacer.scale);
+    const normal = this.opts.low ? 0.5 : pixelRatio(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1, this.pacer.scale);
+    if (!this.present) return normal;
+    // Keep the monitor legible without asking the CPU to draw a full desktop.
+    const limit = Math.sqrt(230400 / Math.max(1, window.innerWidth * window.innerHeight));
+    return Math.min(normal, limit * this.pacer.scale);
   }
 
   resize(): void {
