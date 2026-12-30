@@ -988,7 +988,12 @@ export class Game {
     if (!this.paused) {
       this.step(dt);
       this.linger = 0.1;
-    } else if ((this.linger -= dt) < 0) return; // A paused bedroom is a photograph.
+    } else {
+      // A pending frame may still be the old size. Keep the paused redraw
+      // until the renderer can actually paint it, even after a long frame.
+      if (this.linger <= 0 || (this.present && !this.present.ready())) return;
+      this.linger -= dt;
+    }
     // Before painting: a canvas that changes size goes blank.
     if (!this.paused && !this.opts.low && !document.hidden && this.pacer.frame(raw)) this.resize();
     if (!this.present || this.present.ready()) this.paint(this.paused ? 0 : dt);
