@@ -799,8 +799,27 @@ try {
       });
       const lit = await read(page, (g) => {
         g.paint(0.05);
+        // Inspect this exact frame without forcing Chrome to synchronously
+        // read the WebGL canvas through drawImage. Row order doesn't affect
+        // the brightness count.
+        const gl = g.renderer.getContext();
+        const raw = document.createElement('canvas');
+        raw.width = gl.drawingBufferWidth;
+        raw.height = gl.drawingBufferHeight;
+        const pixels = new ImageData(raw.width, raw.height);
+        const pack = gl.createBuffer();
+        try {
+          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack);
+          gl.bufferData(gl.PIXEL_PACK_BUFFER, pixels.data.byteLength, gl.STREAM_READ);
+          gl.readPixels(0, 0, raw.width, raw.height, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+          gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, pixels.data);
+        } finally {
+          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+          gl.deleteBuffer(pack);
+        }
+        raw.getContext('2d').putImageData(pixels, 0, 0);
         const c = document.createElement('canvas').getContext('2d');
-        c.drawImage(g.canvas, 0, 0, 20, 20);
+        c.drawImage(raw, 0, 0, 20, 20);
         return c.getImageData(0, 0, 20, 20).data.filter((v, i) => i % 4 !== 3 && v > 40).length;
       });
       assert.ok(lit > 300, `a room again, not a black rectangle (${lit})`);
@@ -831,11 +850,11 @@ try {
         g.frame = () => undefined;
       });
       await skip(page, 'his nose to reach the glass', (g) => g.rig.onScreen && g.rig.sit === 1);
-      const glass = () => read(page, (g) => {
+      const glass = () => read(page, async (g) => {
         for (let i = 0; i < 3; i++) g.paint(0.4);
         const { company } = g.mirror;
         const px = new Uint16Array(4 * company.width * company.height);
-        g.renderer.readRenderTargetPixels(company, 0, 0, company.width, company.height, px);
+        await g.renderer.readRenderTargetPixelsAsync(company, 0, 0, company.width, company.height, px);
         let mum = 0;
         for (let i = 3; i < px.length; i += 4) if (px[i] > 0) mum++;
         const { info } = g.renderer;
@@ -864,9 +883,28 @@ try {
 
     scenario('pause, and Mum waits', { skipTitle: 1, seed: 7 }, {}, async (page) => {
       await until(page, 'the game', (g) => g?.rig.onScreen);
+      // Hold one software frame across a resize. The paused screen must
+      // catch up when it finishes even if the player never presses Resume.
+      const release = await page.evaluateHandle(async () => {
+        const source = document.querySelector('#room-canvas');
+        if (source.style.opacity !== '0') return () => {};
+        const gl = source.getContext('webgl2'), wait = gl.clientWaitSync;
+        await new Promise(resolve => {
+          gl.clientWaitSync = () => { resolve(); return gl.TIMEOUT_EXPIRED; };
+        });
+        return () => { gl.clientWaitSync = wait; };
+      });
       await read(page, (g) => g.pause(true));
       await page.locator('.pause').waitFor();
       const t = await read(page, (g) => g.evening.t);
+      await page.setViewportSize({ width: 1080, height: 646 });
+      await page.waitForTimeout(250);
+      await release.evaluate(resume => resume());
+      await page.waitForFunction(() => {
+        const source = document.querySelector('#room-canvas');
+        const screen = source.style.opacity === '0' ? source.nextElementSibling : source;
+        return screen.width === source.width && screen.height === source.height && source.clientWidth === 1080;
+      });
       await page.getByRole('link', { name: 'Back to the bothy' }).waitFor();
       await page.waitForTimeout(400);
       assert.equal(await read(page, (g) => g.evening.t), t);
